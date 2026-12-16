@@ -225,3 +225,11 @@ __marimo__/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# ---- AI agent config / skills (local) ----
+.agent/
+.agents/
+.claude/
+.codex/
+.opencode/
+.impeccable/
