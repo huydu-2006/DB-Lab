@@ -21,7 +21,7 @@ const tones: Record<
     icon: <CheckIcon className="size-4" />,
   },
   error: {
-    ring: 'text-danger bg-red-50',
+    ring: 'text-danger bg-danger-soft',
     bar: 'bg-danger',
     icon: <AlertIcon className="size-4" />,
   },
@@ -48,8 +48,6 @@ export function Toast({
 
   return (
     <div
-      role="status"
-      aria-live="polite"
       className="pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-xl border border-line bg-surface p-3.5 shadow-lg shadow-ink/10"
     >
       <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${tone.ring}`}>
@@ -67,7 +65,7 @@ export function Toast({
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label="Dismiss notification"
-        className="-mr-1 -mt-1 grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+        className="-mr-2 -mt-2 grid size-10 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-muted hover:text-ink"
       >
         <CloseIcon className="size-3.5" />
       </button>
@@ -84,7 +82,11 @@ export function ToastStack({
   onDismiss: (id: number) => void
 }) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-60 flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:items-end">
+    // The live region is always mounted, so screen readers announce each toast added to it.
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-60 flex flex-col items-center gap-2 p-4 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:items-end">
       {toasts.map((toast) => (
         <Toast key={toast.id} toast={toast} onDismiss={onDismiss} />
       ))}

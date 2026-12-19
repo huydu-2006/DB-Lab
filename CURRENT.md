@@ -218,3 +218,39 @@ Verified via `git check-ignore` that the real secrets/artifacts were already cov
 # Task 3: README "How to run this project" ✅
 
 Rewrote `README.md` (was only a title) with clone-to-running instructions in order: prerequisites → clone → schema deploy (`mysql < backend/sql/01_schema.sql`, Workbench alternative) → backend venv/deps/`.env`/uvicorn (+ auth-mode note) → frontend `npm install`/`.env`/`npm run dev` → sign-up/sign-in walkthrough with DB verification query → test commands (backend `BK88_TEST_DATABASE_URL` pytest, frontend vitest/build/lint) → troubleshooting table → project structure. Uses `YOUR_MYSQL_PASSWORD` placeholders — the real password stays only in the gitignored `backend/.env`.
+
+---
+
+# Task 9: Frontend critique fixes (P0 + P1) ✅ (2026-12-19)
+
+An Impeccable critique and audit of the frontend scored 22/40 (UX) and 13/20 (technical). Reports: `.impeccable/critique/` and `.impeccable/audit/` (local, gitignored). This pass fixed the P0 and the four P1 groups.
+
+## Done
+- **P0 price bug:** the offline confirm path saved twice the quoted price. New `priceWindow()` in `lib/booking.ts` prices a window from the slot grid; the dialog quote and the offline save both use it. Tests in `booking.test.ts`.
+- **Focus and contrast:** one `:focus-visible` outline (2px `brand-strong`) in `index.css` replaces the per-element `ring-*` classes (all were under 3:1). `danger` is now `#b91c1c` (AA for 12px text), plus `danger-strong`, `danger-soft`, `brand-deep` (hover darkens). Placeholders at `ink-muted/90`. `Modal` reads `onClose` through a ref, so parent re-renders no longer steal focus.
+- **Live/offline certainty:** live mode never shows mock slots: the dialog has loading and error + "Try again" states, and pitch cards show "Checking…" until server counts arrive. Offline shows an "Offline demo · sample data" badge. The admin tab works offline on sample data (`lib/sampleAdmin.ts`, tested) instead of a dead end.
+- **Booking dialog:** highlights the whole selected range, disables starts that cannot fit the duration, hides past slots, splits standard vs prime-time pricing, and shows the reason instead of a total for invalid selections. Deposit is only mentioned in live mode.
+- **Navigation and roles:** one tab list feeds desktop and mobile nav (mobile now includes Staff, with `aria-current`). Stat tiles only on Find a pitch, 2 columns on phones. The admin table is scoped to the selected day ("Today / All dates"), uses token badges, readable status names, payment notes, and a named status select. My bookings date chip fixed.
+- **Ratings removed** (sample data, per PRODUCT.md): no stars, review counts or "Top rated" sort. Data fields stay in the types.
+- `frontend/DESIGN.md` and `.impeccable/design.json` updated to the new tokens and slot-grid states.
+
+## Follow-up: P2 fixes (same PR)
+- `components/ui/button.ts`: `buttonClass(variant, size)` replaces the copied button class strings; small buttons are 44px tall below `sm`.
+- Toasts announce through one always-mounted live region; `dismissToast` is stable, so timers no longer reset.
+- Field errors/hints get id `<input id>-message`, linked with `aria-describedby` on Login.
+- Cancel flow keeps focus: Confirm cancel gets focus, Keep returns it, and after cancelling it moves to search (or "Browse pitches" when the list empties).
+- MapLink: the accessible name starts with the visible address, plus "(opens Google Maps in a new tab)".
+- Clerk is lazy-loaded only when a publishable key is set (main bundle 380 kB → 295 kB).
+- `motion-reduce:` on the pitch-card lift and the availability bar; quantity steppers announce their value.
+- Title and hero label say "BK-88 Stadium"; Login eyebrow removed, dev copy reworded, demo box no longer a nested card; `bg-white` → `bg-surface`.
+
+## Follow-up: visual polish (same PR)
+- `components/ui/StatStrip.tsx`: one flat card of figures split by 1px lines replaces the separate stat tiles on Find a pitch, My bookings and Staff & revenue. The "My bookings" tile on Find a pitch is gone (the nav already shows the count).
+- Pitch card: no gradient header strip; the pitch type joins the hours/surface meta line. No hover lift (only the Book button is clickable).
+- Login hero: the pitch markings sit on the panel edge (the halfway line), desktop only, and no longer cross the headline.
+- Header shows the signed-in name and role instead of a decorative avatar.
+- My bookings date chip is neutral, not green (Green Means Go). Slot cells and duration toggles lost their shadows. Mobile filters pair type and price on one row.
+- `StarIcon` removed (unused). `frontend/DESIGN.md` and `design.json` updated (stat strip, no lift, `pitch-bg` only on login).
+
+## Notes
+- Verified offline only (no SQL Server on this machine): lint, 59 tests, build, and a browser pass at 1280×800 and 390×844. Live mode paths were checked by reading the code, not run.

@@ -25,9 +25,13 @@
   --color-brand: #16a34a;
   --color-brand-strong: #15803d;
   --color-brand-soft: #dcfce7;
+  /* Hover/pressed state of brand-strong; darkens so white text keeps 7:1. */
+  --color-brand-deep: #166534;
 
-  /* Feedback */
-  --color-danger: #ef4444;
+  /* Feedback: danger is dark enough for 12px text on white and on danger-soft. */
+  --color-danger: #b91c1c;
+  --color-danger-strong: #991b1b;
+  --color-danger-soft: #fef2f2;
 }
 
 @layer base {
@@ -37,6 +41,17 @@
 
   body {
     @apply bg-canvas text-ink antialiased;
+  }
+
+  /* One focus indicator for every control: 2px brand-strong, 5:1 on white. */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-strong);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-brand-soft);
+    color: var(--color-ink);
   }
 }
 

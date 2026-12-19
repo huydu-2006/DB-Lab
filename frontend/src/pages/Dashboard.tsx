@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import Logo from '../Logo'
 import { AdminDashboard } from '../components/AdminDashboard'
 import { BookingDialog } from '../components/BookingDialog'
@@ -6,7 +7,9 @@ import type { BookingExtra, BookingPayment } from '../components/BookingDialog'
 import { MyBookings } from '../components/MyBookings'
 import { PitchCard } from '../components/PitchCard'
 import { EmptyState, Badge } from '../components/ui/Badge'
+import { StatStrip, type Stat } from '../components/ui/StatStrip'
 import { Select } from '../components/ui/Field'
+import { buttonClass } from '../components/ui/button'
 import {
   ApiUnavailableError,
   apiBookingToBooking,
@@ -21,8 +24,6 @@ import {
 import {
   BallIcon,
   CalendarIcon,
-  ClockIcon,
-  PinIcon,
   SearchIcon,
   SparkIcon,
 } from '../components/ui/Icons'
@@ -33,8 +34,10 @@ import {
   bookingDates,
   getSlotStates,
   priceRanges,
+  priceWindow,
 } from '../lib/booking'
 import { pitches } from '../lib/data'
+import { sampleAdminBookings, sampleReport } from '../lib/sampleAdmin'
 import {
   formatCurrency,
   formatDuration,
@@ -52,18 +55,19 @@ import type {
 } from '../lib/types'
 
 const fieldClass =
-  'h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink shadow-sm outline-none transition placeholder:text-ink-muted/50 focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15'
+  'h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand'
 
 const sortLabels: Record<SortOption, string> = {
   recommended: 'Recommended',
   'price-asc': 'Price: low to high',
   'price-desc': 'Price: high to low',
-  rating: 'Top rated',
 }
 
 let toastId = 0
 
 type DashboardTab = 'pitches' | 'bookings' | 'admin'
+
+const roleLabel: Record<string, string> = { CUSTOMER: 'Customer', STAFF: 'Staff', ADMIN: 'Manager' }
 
 function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthSession | null }) {
   const today = todayISOIn(APP_TIME_ZONE)
@@ -84,9 +88,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     setToasts((current) => [...current, { id, tone, title, description }])
   }
 
-  const dismissToast = (id: number) => {
+  // Stable, so each Toast's auto-dismiss timer is not restarted on every render.
+  const dismissToast = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id))
-  }
+  }, [])
 
   // Live API state (falls back to the mock data.ts catalogue when offline)
   const [livePitches, setLivePitches] = useState<Pitch[]>([])
@@ -96,6 +101,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     { start: string; end: string; state: 'free' | 'taken' | 'past'; price: number }[] | null | undefined
   >(undefined)
   const [apiServices, setApiServices] = useState<ApiServiceItem[] | null>(null)
+  const [slotsReload, setSlotsReload] = useState(0)
   const [dialogBusy, setDialogBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
 
@@ -151,6 +157,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     let cancelled = false
     void (async () => {
       try {
+        // Drop the previous day's counts so cards show loading, not stale numbers.
+        setApiFree(new Map())
         await refreshAvailability(date)
       } catch {
         if (!cancelled) setApiUp(false)
@@ -189,18 +197,16 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     return () => {
       cancelled = true
     }
-  }, [apiUp, dialogPitch, date])
+  }, [apiUp, dialogPitch, date, slotsReload])
 
   const nowHour = nowHourIn(APP_TIME_ZONE)
   const dates = useMemo(() => bookingDates(today), [today])
   const activePitches = livePitches.length > 0 ? livePitches : pitches
 
+  // In live mode only server counts are shown; until they arrive a pitch has
+  // no entry and its card shows a loading state instead of mock numbers.
   const availability = useMemo(() => {
-    if (apiUp && apiFree.size > 0) {
-      return new Map(
-        [...apiFree.entries()].map(([fieldId, entry]) => [fieldId, entry] as const),
-      )
-    }
+    if (apiUp) return apiFree
     return new Map(
       activePitches.map((pitch) => {
         const slots = getSlotStates(pitch, date, bookings, nowHour)
@@ -233,10 +239,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     return [...filtered].sort((a, b) => {
       if (sort === 'price-asc') return a.pricePerHour - b.pricePerHour
       if (sort === 'price-desc') return b.pricePerHour - a.pricePerHour
-      if (sort === 'rating') return b.rating - a.rating
       const aFree = availability.get(a.id)?.free ?? 0
       const bFree = availability.get(b.id)?.free ?? 0
-      return bFree - aFree || b.rating - a.rating
+      return bFree - aFree || a.pricePerHour - b.pricePerHour
     })
   }, [search, type, priceRange, status, sort, availability, activePitches])
 
@@ -309,13 +314,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       return
     }
 
-    // ----- offline demo path (unchanged local behaviour) -----
-    const slots = getSlotStates(pitch, date, bookings, nowHour)
-    const startIndex = slots.findIndex((slot) => slot.start === start)
-    const endTime = slots[startIndex + durationHours * 2 - 1]?.end ?? start
-    const price = slots
-      .slice(startIndex, startIndex + durationHours * 2)
-      .reduce((sum, slot) => sum + slot.price, 0)
+    // ----- offline demo path: priced exactly like the dialog's quote -----
+    const quote = priceWindow(getSlotStates(pitch, date, bookings, nowHour), start, durationHours)
+    if (!quote) {
+      setDialogError('That time is no longer free. Pick another start time.')
+      return
+    }
+    const endTime = quote.slots[quote.slots.length - 1].end
+    const price = quote.total
 
     const booking: Booking = {
       id: `BK-${Date.now().toString(36).toUpperCase()}`,
@@ -370,32 +376,38 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     )
   }
 
-  const summary = [
+  const offline = !apiUp
+  const bookingCount = bookings.length ? ` (${bookings.length})` : ''
+  // One tab list feeds both the desktop and the mobile nav, so they never drift.
+  const tabs: { value: DashboardTab; label: string; short: string; icon: ReactNode }[] = [
     {
-      label: 'Pitches',
-      value: String(total),
-      hint: 'in your network',
+      value: 'pitches',
+      label: 'Find a pitch',
+      short: 'Pitches',
       icon: <BallIcon className="size-4" />,
     },
     {
-      label: 'Available',
-      value: String(availableCount),
-      hint: formatRelativeDate(date).toLowerCase(),
+      value: 'bookings',
+      label: `My bookings${bookingCount}`,
+      short: `Bookings${bookingCount}`,
       icon: <CalendarIcon className="size-4" />,
-      accent: true,
     },
-    {
-      label: 'Free slots',
-      value: String(totalFreeSlots),
-      hint: '30-minute blocks',
-      icon: <ClockIcon className="size-4" />,
-    },
-    {
-      label: 'My bookings',
-      value: String(bookings.length),
-      hint: bookings.length === 0 ? 'none yet' : 'upcoming',
-      icon: <SparkIcon className="size-4" />,
-    },
+    ...(isAdminLike
+      ? [
+          {
+            value: 'admin' as const,
+            label: 'Staff & revenue',
+            short: 'Staff',
+            icon: <SparkIcon className="size-4" />,
+          },
+        ]
+      : []),
+  ]
+
+  const summary: Stat[] = [
+    { label: 'Pitches', value: total, hint: 'in your network' },
+    { label: 'Available', value: availableCount, hint: formatRelativeDate(date).toLowerCase() },
+    { label: 'Free slots', value: totalFreeSlots, hint: '30-minute blocks' },
   ]
 
   return (
@@ -405,19 +417,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           <Logo />
           <nav aria-label="Sections" className="hidden sm:block">
             <div className="flex items-center gap-1 rounded-xl bg-surface-muted p-1">
-              {(
-                [
-                  ['pitches', 'Find a pitch', <BallIcon key="p" className="size-4" />],
-                  [
-                    'bookings',
-                    `My bookings${bookings.length ? ` (${bookings.length})` : ''}`,
-                    <CalendarIcon key="b" className="size-4" />,
-                  ],
-                  ...(isAdminLike
-                    ? ([['admin', 'Staff & revenue', <SparkIcon key="a" className="size-4" />]] as const)
-                    : []),
-                ] as const
-              ).map(([value, label, icon]) => (
+              {tabs.map(({ value, label, icon }) => (
                 <button
                   key={value}
                   type="button"
@@ -425,7 +425,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   onClick={() => setTab(value)}
                   className={
                     tab === value
-                      ? 'inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-ink shadow-sm'
+                      ? 'inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 text-sm font-semibold text-ink shadow-sm'
                       : 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-ink-muted transition hover:text-ink'
                   }
                 >
@@ -435,26 +435,17 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               ))}
             </div>
           </nav>
-          <div className="flex items-center gap-2.5">
-            <span className="hidden size-9 place-items-center rounded-full bg-surface-muted text-ink-muted ring-1 ring-line sm:grid">
-              <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className="size-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="8" r="3.5" />
-                <path d="M5 20a7 7 0 0 1 14 0" />
-              </svg>
-            </span>
+          <div className="flex items-center gap-3">
+            {session && (
+              <span className="hidden max-w-48 truncate text-right text-sm leading-tight text-ink lg:block">
+                {session.user.full_name}
+                <span className="block text-xs text-ink-muted">{roleLabel[session.user.role] ?? session.user.role}</span>
+              </span>
+            )}
             <button
               type="button"
               onClick={onLogout}
-              className="rounded-lg border border-line bg-white px-3.5 py-2 text-sm font-medium text-ink-muted shadow-sm transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+              className={buttonClass('secondary', 'sm')}
             >
               Sign out
             </button>
@@ -463,6 +454,26 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-8">
+        <nav aria-label="Sections" className="mb-6 sm:hidden">
+          <div className="flex gap-1 rounded-xl bg-surface-muted p-1">
+            {tabs.map(({ value, short }) => (
+              <button
+                key={value}
+                type="button"
+                aria-current={tab === value ? 'page' : undefined}
+                onClick={() => setTab(value)}
+                className={
+                  tab === value
+                    ? 'min-h-11 flex-1 rounded-lg bg-surface px-2 text-sm font-semibold text-ink shadow-sm'
+                    : 'min-h-11 flex-1 rounded-lg px-2 text-sm font-medium text-ink-muted'
+                }
+              >
+                {short}
+              </button>
+            ))}
+          </div>
+        </nav>
+
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">
@@ -474,74 +485,45 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             </h1>
             <p className="mt-1.5 text-sm text-ink-muted">
               {tab === 'pitches'
-                ? 'Compare pitches, check live availability, and lock in a slot.'
+                ? 'Compare pitches, check availability, and lock in a slot.'
                 : tab === 'admin'
-                  ? `Signed in as ${session?.user.full_name ?? 'staff'} (${session?.user.role}) — manage bookings and revenue.`
+                  ? `Signed in as ${session?.user.full_name ?? 'staff'} (${session?.user.role}). Check in teams and track payments for the day.`
                   : 'Every session you have reserved, in one place.'}
             </p>
+            {offline && tab !== 'admin' && (
+              <p className="mt-2">
+                <Badge tone="outline">
+                  <span className="size-1.5 rounded-full bg-ink-muted/60" aria-hidden="true" />
+                  Offline demo · sample data
+                </Badge>
+              </p>
+            )}
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-sm">
-            <CalendarIcon className="size-4 text-ink-muted" />
-            <label htmlFor="play-date" className="text-sm font-medium text-ink-muted">
-              Play on
-            </label>
-            <Select
-              id="play-date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-              className="w-40"
-            >
-              {dates.map((value) => (
-                <option key={value} value={value}>
-                  {formatRelativeDate(value)}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>
-
-        <dl className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {summary.map((item) => (
-            <div
-              key={item.label}
-              className="rounded-2xl border border-line bg-surface p-5 shadow-sm"
-            >
-              <dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
-                <span
-                  className={`grid size-6 place-items-center rounded-md ${item.accent ? 'bg-brand-soft text-brand-strong' : 'bg-surface-muted text-ink-muted'}`}
-                >
-                  {item.icon}
-                </span>
-                {item.label}
-              </dt>
-              <dd
-                className={`mt-2 text-2xl font-semibold tabular-nums ${
-                  item.accent ? 'text-brand-strong' : 'text-ink'
-                }`}
+          {tab !== 'bookings' && (
+            <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-sm">
+              <CalendarIcon className="size-4 text-ink-muted" />
+              <label htmlFor="play-date" className="text-sm font-medium text-ink-muted">
+                {tab === 'admin' ? 'Day' : 'Play on'}
+              </label>
+              <Select
+                id="play-date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+                className="w-40"
               >
-                {item.value}
-              </dd>
-              <p className="mt-1 text-xs text-ink-muted">{item.hint}</p>
+                {dates.map((value) => (
+                  <option key={value} value={value}>
+                    {formatRelativeDate(value)}
+                  </option>
+                ))}
+              </Select>
             </div>
-          ))}
-        </dl>
-
-        <div className="mt-6 flex gap-1 rounded-xl bg-surface-muted p-1 sm:hidden">
-          {(['pitches', 'bookings'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setTab(value)}
-              className={
-                tab === value
-                  ? 'flex-1 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-ink shadow-sm'
-                  : 'flex-1 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted'
-              }
-            >
-              {value === 'pitches' ? 'Find a pitch' : `My bookings (${bookings.length})`}
-            </button>
-          ))}
+          )}
         </div>
+
+        {tab === 'pitches' && (
+          <StatStrip items={summary} className="mt-6 grid-cols-3" />
+        )}
 
         {tab === 'pitches' ? (
           <section className="mt-8" aria-labelledby="pitches-heading">
@@ -558,7 +540,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="font-medium text-brand-strong hover:text-brand hover:underline"
+                    className={buttonClass('link')}
                   >
                     Reset
                   </button>
@@ -567,8 +549,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             </div>
 
             <div className="mt-4 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <label className="flex flex-col gap-1.5 text-sm lg:col-span-2">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                <label className="flex flex-col gap-1.5 col-span-2 text-sm">
                   <span className="font-medium text-ink-muted">Search</span>
                   <div className="relative">
                     <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
@@ -608,7 +590,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   </Select>
                 </label>
 
-                <label className="flex flex-col gap-1.5 text-sm">
+                <label className="col-span-2 flex flex-col gap-1.5 text-sm lg:col-span-1">
                   <span className="font-medium text-ink-muted">Availability</span>
                   <Select
                     value={status}
@@ -634,20 +616,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                       onClick={() => setSort(option)}
                       className={
                         sort === option
-                          ? 'rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-strong'
-                          : 'rounded-full px-3 py-1 text-xs font-medium text-ink-muted transition hover:bg-surface-muted hover:text-ink'
+                          ? 'inline-flex min-h-11 items-center rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-strong sm:min-h-7'
+                          : 'inline-flex min-h-11 items-center rounded-full px-3 text-xs font-medium text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:min-h-7'
                       }
                     >
                       {sortLabels[option]}
                     </button>
                   ))}
                 </div>
-                {status !== 'all' && (
-                  <Badge tone="brand">
-                    <PinIcon className="size-3" />
-                    {status === 'available' ? 'Free slots' : 'Fully booked'}
-                  </Badge>
-                )}
               </div>
             </div>
 
@@ -661,7 +637,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     <button
                       type="button"
                       onClick={resetFilters}
-                      className="inline-flex h-10 items-center rounded-xl border border-line bg-white px-4 text-sm font-medium text-ink shadow-sm transition hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+                      className={buttonClass('secondary', 'md')}
                     >
                       Clear filters
                     </button>
@@ -678,6 +654,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                         pitch={pitch}
                         freeSlots={entry?.free ?? 0}
                         totalSlots={entry?.total ?? 0}
+                        loading={apiUp && !entry}
                         onBook={setDialogPitch}
                       />
                     </li>
@@ -697,12 +674,18 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             <h2 id="admin-heading" className="sr-only">
               Staff & revenue
             </h2>
-            {token && token !== 'demo' ? (
-              <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} />
+            {apiUp && token && token !== 'demo' ? (
+              <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} date={date} />
             ) : (
-              <p className="text-sm text-ink-muted">
-                Admin operations need the API backend (offline demo mode is active).
-              </p>
+              <AdminDashboard
+                token={null}
+                role={session?.user.role ?? 'CUSTOMER'}
+                date={date}
+                sample={{
+                  rows: sampleAdminBookings(activePitches, bookings, today, nowHour),
+                  buildReport: (rows) => sampleReport(rows, activePitches, today),
+                }}
+              />
             )}
           </section>
         ) : (
@@ -725,7 +708,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         date={date}
         bookings={bookings}
         nowHour={nowHour}
-        slotsOverride={apiUp ? dialogSlots : undefined}
+        live={apiUp}
+        liveSlots={dialogSlots}
+        onRetrySlots={() => {
+          setDialogSlots(undefined)
+          setSlotsReload((count) => count + 1)
+        }}
         services={apiUp ? (apiServices ?? []) : undefined}
         submitting={dialogBusy}
         apiError={dialogError}

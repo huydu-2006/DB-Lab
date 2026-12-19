@@ -53,7 +53,7 @@ export function ClerkAuth({ onLogin }: { onLogin: (session: AuthSession) => void
         <div className="flex flex-col items-center gap-3 text-center">
           {error ? (
             <>
-              <p role="alert" className="max-w-sm rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-danger">
+              <p role="alert" className="max-w-sm rounded-xl bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger">
                 {error} — the backend must be running with CLERK_JWKS_URL configured.
               </p>
             </>

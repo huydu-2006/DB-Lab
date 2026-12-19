@@ -1,50 +1,296 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-19T00:00:00Z",
+  "generatedAt": "2026-12-19T16:09:57Z",
   "title": "Design System: BK-88 Stadium",
   "extensions": {
     "colorMeta": {
-      "brand-strong": { "role": "primary", "displayName": "Deep Turf Green", "canonical": "#15803d", "tonalRamp": ["#14532d", "#166534", "#15803d", "#16a34a", "#22c55e", "#86efac", "#dcfce7", "#f0fdf4"] },
-      "brand": { "role": "primary", "displayName": "Fresh Turf Green", "canonical": "#16a34a", "tonalRamp": ["#14532d", "#166534", "#15803d", "#16a34a", "#22c55e", "#86efac", "#dcfce7", "#f0fdf4"] },
-      "brand-soft": { "role": "primary", "displayName": "Pale Turf Wash", "canonical": "#dcfce7", "tonalRamp": ["#14532d", "#166534", "#15803d", "#16a34a", "#22c55e", "#86efac", "#dcfce7", "#f0fdf4"] },
-      "canvas": { "role": "neutral", "displayName": "Morning Field Mist", "canonical": "#f7faf8", "tonalRamp": ["#0b1912", "#10231a", "#2a4236", "#4f675a", "#7d9488", "#b3c4ba", "#dfe8e2", "#f7faf8"] },
-      "surface": { "role": "neutral", "displayName": "Clean Board White", "canonical": "#ffffff", "tonalRamp": ["#0b1912", "#10231a", "#2a4236", "#4f675a", "#7d9488", "#b3c4ba", "#eef4f0", "#ffffff"] },
-      "surface-muted": { "role": "neutral", "displayName": "Sideline Sage", "canonical": "#eef4f0", "tonalRamp": ["#0b1912", "#10231a", "#2a4236", "#4f675a", "#7d9488", "#b3c4ba", "#eef4f0", "#f7faf8"] },
-      "ink": { "role": "neutral", "displayName": "Deep Pitch Ink", "canonical": "#10231a", "tonalRamp": ["#0b1912", "#10231a", "#2a4236", "#4f675a", "#7d9488", "#b3c4ba", "#dfe8e2", "#f7faf8"] },
-      "ink-muted": { "role": "neutral", "displayName": "Faded Moss", "canonical": "#4f675a", "tonalRamp": ["#0b1912", "#10231a", "#2a4236", "#4f675a", "#7d9488", "#b3c4ba", "#dfe8e2", "#f7faf8"] },
-      "line": { "role": "neutral", "displayName": "Chalk Line", "canonical": "#dfe8e2", "tonalRamp": ["#0b1912", "#10231a", "#2a4236", "#4f675a", "#7d9488", "#b3c4ba", "#dfe8e2", "#f7faf8"] },
-      "danger": { "role": "feedback", "displayName": "Red Card", "canonical": "#ef4444", "tonalRamp": ["#7f1d1d", "#b91c1c", "#dc2626", "#ef4444", "#f87171", "#fca5a5", "#fee2e2", "#fef2f2"] },
-      "danger-soft": { "role": "feedback", "displayName": "Red Card Wash", "canonical": "#fef2f2", "tonalRamp": ["#7f1d1d", "#b91c1c", "#dc2626", "#ef4444", "#f87171", "#fca5a5", "#fee2e2", "#fef2f2"] },
-      "rating-amber": { "role": "feedback", "displayName": "Rating Amber", "canonical": "#f59e0b", "tonalRamp": ["#78350f", "#92400e", "#b45309", "#d97706", "#f59e0b", "#fcd34d", "#fef3c7", "#fffbeb"] }
+      "brand-strong": {
+        "role": "primary",
+        "displayName": "Turf Green",
+        "canonical": "#15803d",
+        "tonalRamp": [
+          "#14532d",
+          "#166534",
+          "#15803d",
+          "#16a34a",
+          "#22c55e",
+          "#86efac",
+          "#dcfce7",
+          "#f0fdf4"
+        ]
+      },
+      "brand": {
+        "role": "primary",
+        "displayName": "Fresh Turf Green",
+        "canonical": "#16a34a",
+        "tonalRamp": [
+          "#14532d",
+          "#166534",
+          "#15803d",
+          "#16a34a",
+          "#22c55e",
+          "#86efac",
+          "#dcfce7",
+          "#f0fdf4"
+        ]
+      },
+      "brand-soft": {
+        "role": "primary",
+        "displayName": "Pale Turf Wash",
+        "canonical": "#dcfce7",
+        "tonalRamp": [
+          "#14532d",
+          "#166534",
+          "#15803d",
+          "#16a34a",
+          "#22c55e",
+          "#86efac",
+          "#dcfce7",
+          "#f0fdf4"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Morning Field Mist",
+        "canonical": "#f7faf8",
+        "tonalRamp": [
+          "#0b1912",
+          "#10231a",
+          "#2a4236",
+          "#4f675a",
+          "#7d9488",
+          "#b3c4ba",
+          "#dfe8e2",
+          "#f7faf8"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Clean Board White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b1912",
+          "#10231a",
+          "#2a4236",
+          "#4f675a",
+          "#7d9488",
+          "#b3c4ba",
+          "#eef4f0",
+          "#ffffff"
+        ]
+      },
+      "surface-muted": {
+        "role": "neutral",
+        "displayName": "Sideline Sage",
+        "canonical": "#eef4f0",
+        "tonalRamp": [
+          "#0b1912",
+          "#10231a",
+          "#2a4236",
+          "#4f675a",
+          "#7d9488",
+          "#b3c4ba",
+          "#eef4f0",
+          "#f7faf8"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Deep Pitch Ink",
+        "canonical": "#10231a",
+        "tonalRamp": [
+          "#0b1912",
+          "#10231a",
+          "#2a4236",
+          "#4f675a",
+          "#7d9488",
+          "#b3c4ba",
+          "#dfe8e2",
+          "#f7faf8"
+        ]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Faded Moss",
+        "canonical": "#4f675a",
+        "tonalRamp": [
+          "#0b1912",
+          "#10231a",
+          "#2a4236",
+          "#4f675a",
+          "#7d9488",
+          "#b3c4ba",
+          "#dfe8e2",
+          "#f7faf8"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Chalk Line",
+        "canonical": "#dfe8e2",
+        "tonalRamp": [
+          "#0b1912",
+          "#10231a",
+          "#2a4236",
+          "#4f675a",
+          "#7d9488",
+          "#b3c4ba",
+          "#dfe8e2",
+          "#f7faf8"
+        ]
+      },
+      "danger": {
+        "role": "feedback",
+        "displayName": "Red Card",
+        "canonical": "#b91c1c",
+        "tonalRamp": [
+          "#7f1d1d",
+          "#b91c1c",
+          "#dc2626",
+          "#ef4444",
+          "#f87171",
+          "#fca5a5",
+          "#fee2e2",
+          "#fef2f2"
+        ]
+      },
+      "danger-soft": {
+        "role": "feedback",
+        "displayName": "Red Card Wash",
+        "canonical": "#fef2f2",
+        "tonalRamp": [
+          "#7f1d1d",
+          "#b91c1c",
+          "#dc2626",
+          "#ef4444",
+          "#f87171",
+          "#fca5a5",
+          "#fee2e2",
+          "#fef2f2"
+        ]
+      },
+      "brand-deep": {
+        "role": "primary",
+        "displayName": "Deep Turf Green",
+        "canonical": "#166534",
+        "tonalRamp": [
+          "#14532d",
+          "#166534",
+          "#15803d",
+          "#16a34a",
+          "#22c55e",
+          "#86efac",
+          "#dcfce7",
+          "#f0fdf4"
+        ]
+      },
+      "danger-strong": {
+        "role": "feedback",
+        "displayName": "Deep Red Card",
+        "canonical": "#991b1b",
+        "tonalRamp": [
+          "#7f1d1d",
+          "#b91c1c",
+          "#dc2626",
+          "#ef4444",
+          "#f87171",
+          "#fca5a5",
+          "#fee2e2",
+          "#fef2f2"
+        ]
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Chỉ dùng cho tiêu đề hero ở màn đăng nhập; 1.875rem trên mobile, 3rem từ md." },
-      "headline": { "displayName": "Headline", "purpose": "Tiêu đề mỗi tab." },
-      "title": { "displayName": "Title", "purpose": "Tên sân, tiêu đề modal, giá trên card." },
-      "figure": { "displayName": "Figure", "purpose": "Số liệu trong stat tile và báo cáo doanh thu, luôn tabular-nums." },
-      "body": { "displayName": "Body", "purpose": "Hầu hết chữ trong ứng dụng." },
-      "label": { "displayName": "Label", "purpose": "Badge, gợi ý field, chú thích lưới slot." },
-      "overline": { "displayName": "Overline", "purpose": "Nhãn stat tile, viết hoa." },
-      "wordmark": { "displayName": "Wordmark", "purpose": "Chỉ dùng cho chữ BK-88 Stadium trong logo, viết hoa." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "Chỉ dùng cho tiêu đề hero ở màn đăng nhập; 1.875rem trên mobile, 3rem từ md."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Tiêu đề mỗi tab."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Tên sân, tiêu đề modal, giá trên card."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Số liệu trong stat tile và báo cáo doanh thu, luôn tabular-nums."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Hầu hết chữ trong ứng dụng."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Badge, gợi ý field, chú thích lưới slot."
+      },
+      "overline": {
+        "displayName": "Overline",
+        "purpose": "Nhãn stat tile, viết hoa."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "Chỉ dùng cho chữ BK-88 Stadium trong logo, viết hoa."
+      }
     },
     "shadows": [
-      { "name": "rest", "value": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)", "purpose": "Card, input, nút phụ ở trạng thái nghỉ." },
-      { "name": "lift", "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)", "purpose": "Card sân khi hover, kèm dịch lên 2px." },
-      { "name": "brand-glow", "value": "0 1px 3px 0 rgb(21 128 61 / 0.3), 0 1px 2px -1px rgb(21 128 61 / 0.3)", "purpose": "Nút hành động chính và slot đang chọn." },
-      { "name": "float", "value": "0 10px 15px -3px rgb(16 35 26 / 0.1), 0 4px 6px -4px rgb(16 35 26 / 0.1)", "purpose": "Toast." },
-      { "name": "overlay", "value": "0 25px 50px -12px rgb(16 35 26 / 0.2)", "purpose": "Modal." },
-      { "name": "focus-ring", "value": "0 0 0 4px rgb(22 163 74 / 0.15)", "purpose": "Vòng focus của input và nút phụ; nút chính dùng 35%." }
+      {
+        "name": "rest",
+        "value": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+        "purpose": "Card, input, nút phụ ở trạng thái nghỉ."
+      },
+      {
+        "name": "brand-glow",
+        "value": "0 1px 3px 0 rgb(21 128 61 / 0.3), 0 1px 2px -1px rgb(21 128 61 / 0.3)",
+        "purpose": "Nút hành động chính và slot đang chọn."
+      },
+      {
+        "name": "float",
+        "value": "0 10px 15px -3px rgb(16 35 26 / 0.1), 0 4px 6px -4px rgb(16 35 26 / 0.1)",
+        "purpose": "Toast."
+      },
+      {
+        "name": "overlay",
+        "value": "0 25px 50px -12px rgb(16 35 26 / 0.2)",
+        "purpose": "Modal."
+      },
+      {
+        "name": "focus-outline",
+        "value": "outline: 2px solid #15803d; outline-offset: 2px",
+        "purpose": "One focus indicator for every control, declared once on :focus-visible in index.css; destructive actions switch the colour to danger."
+      }
     ],
     "motion": [
-      { "name": "ease-standard", "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Mọi chuyển trạng thái (Tailwind transition mặc định)." },
-      { "name": "press", "value": "translateY(1px)", "purpose": "Phản hồi khi nhấn nút chính." },
-      { "name": "card-lift", "value": "translateY(-2px)", "purpose": "Card sân khi hover." },
-      { "name": "toast-dismiss", "value": "4500ms", "purpose": "Thời gian toast tự ẩn." }
+      {
+        "name": "ease-standard",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Mọi chuyển trạng thái (Tailwind transition mặc định)."
+      },
+      {
+        "name": "press",
+        "value": "translateY(1px)",
+        "purpose": "Phản hồi khi nhấn nút chính."
+      },
+      {
+        "name": "toast-dismiss",
+        "value": "4500ms",
+        "purpose": "Thời gian toast tự ẩn."
+      }
     ],
     "breakpoints": [
-      { "name": "sm", "value": "640px" },
-      { "name": "md", "value": "768px" },
-      { "name": "lg", "value": "1024px" }
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
     ]
   },
   "components": [
@@ -54,7 +300,7 @@
       "refersTo": "button-primary",
       "description": "Hành động đặt hoặc xác nhận; mỗi vùng chỉ có một nút này.",
       "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15.5\" rx=\"2.5\"/><path d=\"M3.5 10h17M8 3v4M16 3v4\"/></svg>Book</button>",
-      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: none; border-radius: 8px; background: var(--color-brand-strong, #15803d); color: #fff; font: 600 14px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 1px 3px 0 rgb(21 128 61 / 0.25), 0 1px 2px -1px rgb(21 128 61 / 0.25); cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1), transform 150ms; } .ds-btn-primary:hover { background: var(--color-brand, #16a34a); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 4px rgb(22 163 74 / 0.35); } .ds-btn-primary:active { transform: translateY(1px); }"
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: none; border-radius: 8px; background: var(--color-brand-strong, #15803d); color: #fff; font: 600 14px/1 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 1px 3px 0 rgb(21 128 61 / 0.25), 0 1px 2px -1px rgb(21 128 61 / 0.25); cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1), transform 150ms; } .ds-btn-primary:hover { background: var(--color-brand-deep, #166534); } .ds-btn-primary:focus-visible { outline: none; outline: 2px solid var(--color-brand-strong, #15803d); outline-offset: 2px; } .ds-btn-primary:active { transform: translateY(1px); }"
     },
     {
       "name": "Secondary Button",
@@ -62,7 +308,7 @@
       "refersTo": "button-secondary",
       "description": "Hành động phụ như Sign out hay Cancel.",
       "html": "<button class=\"ds-btn-secondary\">Sign out</button>",
-      "css": ".ds-btn-secondary { padding: 8px 14px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 8px; background: #fff; color: var(--color-ink-muted, #4f675a); font: 500 14px/1.25 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: all 150ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-secondary:hover { background: var(--color-surface-muted, #eef4f0); color: var(--color-ink, #10231a); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 4px rgb(22 163 74 / 0.15); }"
+      "css": ".ds-btn-secondary { padding: 8px 14px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 8px; background: #fff; color: var(--color-ink-muted, #4f675a); font: 500 14px/1.25 ui-sans-serif, system-ui, sans-serif; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: all 150ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-secondary:hover { background: var(--color-surface-muted, #eef4f0); color: var(--color-ink, #10231a); } .ds-btn-secondary:focus-visible { outline: none; outline: 2px solid var(--color-brand-strong, #15803d); outline-offset: 2px; }"
     },
     {
       "name": "Danger Button",
@@ -70,7 +316,7 @@
       "refersTo": "button-danger",
       "description": "Chỉ dùng để xác nhận hủy booking.",
       "html": "<button class=\"ds-btn-danger\">Cancel booking</button>",
-      "css": ".ds-btn-danger { height: 36px; padding: 0 12px; border: none; border-radius: 8px; background: var(--color-danger, #ef4444); color: #fff; font: 600 12px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-danger:hover { background: #dc2626; } .ds-btn-danger:focus-visible { outline: none; box-shadow: 0 0 0 4px rgb(239 68 68 / 0.3); }"
+      "css": ".ds-btn-danger { height: 36px; padding: 0 12px; border: none; border-radius: 8px; background: var(--color-danger, #b91c1c); color: #fff; font: 600 12px/1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background 150ms cubic-bezier(0.4,0,0.2,1); } .ds-btn-danger:hover { background: var(--color-danger-strong, #991b1b); } .ds-btn-danger:focus-visible { outline: none; box-shadow: 0 0 0 4px rgb(185 28 28 / 0.4); }"
     },
     {
       "name": "Text Field",
@@ -78,7 +324,7 @@
       "refersTo": "input",
       "description": "Field có nhãn ở trên, gợi ý hoặc lỗi ở dưới.",
       "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Full name</span><input class=\"ds-input\" placeholder=\"Nguyễn Văn A\"><span class=\"ds-field-hint\">Shown on your booking.</span></label>",
-      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; width: 280px; font-family: ui-sans-serif, system-ui, sans-serif; } .ds-field-label { font: 500 14px/1.25 inherit; color: var(--color-ink, #10231a); } .ds-field-hint { font-size: 12px; color: var(--color-ink-muted, #4f675a); } .ds-input { height: 44px; padding: 0 14px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 12px; background: #fff; color: var(--color-ink, #10231a); font: 400 14px ui-sans-serif, system-ui, sans-serif; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); outline: none; transition: all 150ms cubic-bezier(0.4,0,0.2,1); } .ds-input::placeholder { color: rgb(79 103 90 / 0.5); } .ds-input:focus-visible { border-color: var(--color-brand, #16a34a); box-shadow: 0 0 0 4px rgb(22 163 74 / 0.15); }"
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; width: 280px; font-family: ui-sans-serif, system-ui, sans-serif; } .ds-field-label { font: 500 14px/1.25 inherit; color: var(--color-ink, #10231a); } .ds-field-hint { font-size: 12px; color: var(--color-ink-muted, #4f675a); } .ds-input { height: 44px; padding: 0 14px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 12px; background: #fff; color: var(--color-ink, #10231a); font: 400 14px ui-sans-serif, system-ui, sans-serif; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); outline: none; transition: all 150ms cubic-bezier(0.4,0,0.2,1); } .ds-input::placeholder { color: rgb(79 103 90 / 0.5); } .ds-input:focus-visible { border-color: var(--color-brand, #16a34a); outline: 2px solid var(--color-brand-strong, #15803d); outline-offset: 2px; }"
     },
     {
       "name": "Section Nav",
@@ -86,7 +332,7 @@
       "refersTo": "nav-segment",
       "description": "Segmented control chuyển tab ở header.",
       "html": "<nav class=\"ds-nav\"><button class=\"ds-nav-item is-active\">Find a pitch</button><button class=\"ds-nav-item\">My bookings (2)</button><button class=\"ds-nav-item\">Staff &amp; revenue</button></nav>",
-      "css": ".ds-nav { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--color-surface-muted, #eef4f0); font-family: ui-sans-serif, system-ui, sans-serif; } .ds-nav-item { padding: 6px 12px; border: none; border-radius: 8px; background: transparent; color: var(--color-ink-muted, #4f675a); font: 500 14px/1.25 inherit; cursor: pointer; transition: color 150ms cubic-bezier(0.4,0,0.2,1); } .ds-nav-item:hover { color: var(--color-ink, #10231a); } .ds-nav-item.is-active { background: #fff; color: var(--color-ink, #10231a); font-weight: 600; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1); } .ds-nav-item:focus-visible { outline: none; box-shadow: 0 0 0 4px rgb(22 163 74 / 0.15); }"
+      "css": ".ds-nav { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--color-surface-muted, #eef4f0); font-family: ui-sans-serif, system-ui, sans-serif; } .ds-nav-item { padding: 6px 12px; border: none; border-radius: 8px; background: transparent; color: var(--color-ink-muted, #4f675a); font: 500 14px/1.25 inherit; cursor: pointer; transition: color 150ms cubic-bezier(0.4,0,0.2,1); } .ds-nav-item:hover { color: var(--color-ink, #10231a); } .ds-nav-item.is-active { background: #fff; color: var(--color-ink, #10231a); font-weight: 600; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1); } .ds-nav-item:focus-visible { outline: none; outline: 2px solid var(--color-brand-strong, #15803d); outline-offset: 2px; }"
     },
     {
       "name": "Badge and Status Pill",
@@ -102,15 +348,15 @@
       "refersTo": "slot-free",
       "description": "Lưới ô giờ 30 phút trong modal đặt sân, gồm các trạng thái trống, đang chọn, đã có người và đã qua.",
       "html": "<div class=\"ds-slots\"><button class=\"ds-slot\">17:00<small>322k</small></button><button class=\"ds-slot is-selected\">17:30<small>322k</small></button><button class=\"ds-slot is-taken\" disabled>18:00</button><button class=\"ds-slot is-taken\" disabled>18:30</button><button class=\"ds-slot\">19:00<small>322k</small></button></div>",
-      "css": ".ds-slots { display: grid; grid-template-columns: repeat(5, 72px); gap: 8px; font-family: ui-sans-serif, system-ui, sans-serif; } .ds-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 44px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 8px; background: #fff; color: var(--color-ink, #10231a); font: 500 14px/1.2 inherit; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: all 150ms cubic-bezier(0.4,0,0.2,1); } .ds-slot small { font-size: 10px; font-weight: 400; color: var(--color-ink-muted, #4f675a); } .ds-slot:hover { border-color: var(--color-brand, #16a34a); background: rgb(220 252 231 / 0.6); } .ds-slot:focus-visible { outline: none; box-shadow: 0 0 0 4px rgb(22 163 74 / 0.25); } .ds-slot.is-selected { border-color: var(--color-brand-strong, #15803d); background: var(--color-brand-strong, #15803d); color: #fff; box-shadow: 0 1px 3px 0 rgb(21 128 61 / 0.25); } .ds-slot.is-selected small { color: rgb(255 255 255 / 0.8); } .ds-slot.is-taken { border-color: rgb(223 232 226 / 0.6); background: rgb(238 244 240 / 0.7); color: rgb(79 103 90 / 0.6); text-decoration: line-through; box-shadow: none; cursor: not-allowed; }"
+      "css": ".ds-slots { display: grid; grid-template-columns: repeat(5, 72px); gap: 8px; font-family: ui-sans-serif, system-ui, sans-serif; } .ds-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 44px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 8px; background: #fff; color: var(--color-ink, #10231a); font: 500 14px/1.2 inherit; font-variant-numeric: tabular-nums; cursor: pointer; transition: all 150ms cubic-bezier(0.4,0,0.2,1); } .ds-slot small { font-size: 12px; font-weight: 400; color: var(--color-ink-muted, #4f675a); } .ds-slot:hover { border-color: var(--color-brand, #16a34a); background: rgb(220 252 231 / 0.6); } .ds-slot:focus-visible { outline: none; outline: 2px solid var(--color-brand-strong, #15803d); outline-offset: 2px; } .ds-slot.is-selected { border-color: var(--color-brand-strong, #15803d); background: var(--color-brand-strong, #15803d); color: #fff; } .ds-slot.is-selected small { color: rgb(255 255 255 / 0.8); } .ds-slot.is-taken { border-color: rgb(223 232 226 / 0.6); background: rgb(238 244 240 / 0.7); color: rgb(79 103 90 / 0.6); text-decoration: line-through; box-shadow: none; cursor: not-allowed; }"
     },
     {
-      "name": "Stat Tile",
+      "name": "Stat Strip",
       "kind": "card",
-      "refersTo": "stat-tile",
-      "description": "Số liệu tóm tắt ở đầu tab và trong báo cáo doanh thu.",
-      "html": "<dl class=\"ds-stat\"><dt><span>₫</span>Revenue (30 days)</dt><dd>₫338,100</dd></dl>",
-      "css": ".ds-stat { margin: 0; width: 240px; padding: 20px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 16px; background: #fff; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); font-family: ui-sans-serif, system-ui, sans-serif; } .ds-stat dt { display: flex; align-items: center; gap: 8px; font: 500 12px/1.33 inherit; letter-spacing: 0.025em; text-transform: uppercase; color: var(--color-ink-muted, #4f675a); } .ds-stat dt span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--color-brand-soft, #dcfce7); color: var(--color-brand-strong, #15803d); } .ds-stat dd { margin: 8px 0 0; font: 600 24px/1.33 inherit; font-variant-numeric: tabular-nums; color: var(--color-brand-strong, #15803d); }"
+      "refersTo": "stat-strip",
+      "description": "Một card chứa các ô số liệu ngang hàng, ngăn bằng đường kẻ 1px, dùng ở đầu mỗi tab.",
+      "html": "<dl class=\"ds-stats\"><div><dt>Pitches</dt><dd>8<span>in your network</span></dd></div><div><dt>Available</dt><dd>8<span>tomorrow</span></dd></div><div><dt>Free slots</dt><dd>257<span>30-minute blocks</span></dd></div></dl>",
+      "css": ".ds-stats { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; width: 520px; overflow: hidden; border: 1px solid var(--color-line, #dfe8e2); border-radius: 16px; background: var(--color-line, #dfe8e2); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); font-family: ui-sans-serif, system-ui, sans-serif; } .ds-stats > div { padding: 16px 20px; background: #fff; } .ds-stats dt { font: 500 12px/1.33 inherit; color: var(--color-ink-muted, #4f675a); } .ds-stats dd { margin: 4px 0 0; font: 600 20px/1.4 inherit; font-variant-numeric: tabular-nums; color: var(--color-ink, #10231a); } .ds-stats dd span { display: block; margin-top: 2px; font: 400 12px/1.33 inherit; color: var(--color-ink-muted, #4f675a); }"
     },
     {
       "name": "Toast",
@@ -132,22 +378,41 @@
       "Chỉ theme sáng, font hệ thống, không có webfont."
     ],
     "rules": [
-      { "name": "The Green Means Go Rule", "body": "Xanh cỏ chỉ mang hai nghĩa: \"bấm vào đây để đặt hoặc xác nhận\" và \"còn trống\". Không dùng nó cho trang trí, tiêu đề hay icon trung tính.", "section": "colors" },
-      { "name": "The Red Card Rule", "body": "Đỏ chỉ xuất hiện khi có lỗi hoặc hành động phá hủy (hủy booking). Không dùng đỏ để tạo cảm giác khẩn cấp hay khuyến mãi.", "section": "colors" },
-      { "name": "The Scoreboard Numerals Rule", "body": "Mọi giá tiền, giờ, số slot và số liệu báo cáo đều dùng `tabular-nums`, để cột số thẳng hàng như bảng tỉ số.", "section": "typography" },
-      { "name": "The Flat Board Rule", "body": "Bề mặt nằm phẳng trên bảng. Chỉ hover, toast và modal mới được nổi lên. Không chồng nhiều tầng bóng lên một card.", "section": "elevation" }
+      {
+        "name": "The Green Means Go Rule",
+        "body": "Xanh cỏ chỉ mang hai nghĩa: \"bấm vào đây để đặt hoặc xác nhận\" và \"còn trống\". Không dùng nó cho trang trí, tiêu đề hay icon trung tính.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Card Rule",
+        "body": "Đỏ chỉ xuất hiện khi có lỗi hoặc hành động phá hủy (hủy booking). Không dùng đỏ để tạo cảm giác khẩn cấp hay khuyến mãi.",
+        "section": "colors"
+      },
+      {
+        "name": "The Scoreboard Numerals Rule",
+        "body": "Mọi giá tiền, giờ, số slot và số liệu báo cáo đều dùng `tabular-nums`, để cột số thẳng hàng như bảng tỉ số.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Board Rule",
+        "body": "Bề mặt nằm phẳng trên bảng. Chỉ toast và modal mới được nổi lên; card không nhấc lên khi hover, vì chỉ nút trên card bấm được. Không chồng nhiều tầng bóng lên một card.",
+        "section": "elevation"
+      }
     ],
     "dos": [
-      "Do dùng token màu trong `index.css` (`bg-surface`, `text-ink`, `bg-brand`…) thay vì mã hex hoặc màu Tailwind thô. Ngoại lệ đã có: `red-50` cho nền lỗi và `amber-500` cho sao đánh giá.",
+      "Do dùng token màu trong `index.css` (`bg-surface`, `text-ink`, `bg-brand`, `bg-danger-soft`…) thay vì mã hex hoặc màu Tailwind thô.",
       "Do dùng `tabular-nums` cho mọi con số: giá, giờ, số slot, doanh thu.",
       "Do giữ một nút primary `brand-strong` cho mỗi vùng hành động. Các hành động phụ dùng nút secondary.",
-      "Do cho mọi phần tử tương tác một vòng focus `ring-4` màu `brand` (hoặc `danger` cho hành động phá hủy).",
-      "Do tái sử dụng `Badge`, `StatusPill`, `Field`, `Select`, `Modal`, `Toast`, `EmptyState` trong `components/ui/` trước khi tạo cái mới.",
-      "Do thể hiện trạng thái slot bằng cả màu lẫn hình (gạch ngang, legend, `aria-label`), không chỉ bằng màu."
+      "Do tái sử dụng `Badge`, `StatusPill`, `Field`, `Select`, `Modal`, `Toast`, `EmptyState`, `StatStrip` và `buttonClass()` (primary, secondary, danger, link) trong `components/ui/` trước khi tạo cái mới. Không chép lại chuỗi class của nút.",
+      "Do cho mọi control trên mobile vùng chạm tối thiểu 44px (`buttonClass` đã lo việc này với size `sm` và `md`).",
+      "Do tắt chuyển động trang trí với `motion-reduce:` (skeleton nhấp nháy, thanh tiến độ).",
+      "Do thể hiện trạng thái slot bằng cả màu lẫn hình (gạch ngang, legend, `aria-label`), không chỉ bằng màu.",
+      "Do để outline focus chung trong `index.css` lo phần focus; chỉ đổi màu sang `danger` cho hành động phá hủy.",
+      "Do chỉ hiển thị dữ liệu có thật: không có điểm sao hay số review khi chưa có hệ thống review, và luôn gắn nhãn \"sample data\" cho dữ liệu offline."
     ],
     "donts": [
       "Don't thêm dark mode hay nền tối. Theme chỉ có chế độ sáng.",
-      "Don't dùng gradient phô trương, chữ gradient, kính mờ tràn lan hay neon. `pitch-bg`, một gradient sân cỏ rất nhạt dùng ở hero đăng nhập và đầu card sân, là ngoại lệ duy nhất.",
+      "Don't dùng gradient phô trương, chữ gradient, kính mờ tràn lan hay neon. `pitch-bg`, một gradient sân cỏ rất nhạt chỉ dùng ở hero đăng nhập, là ngoại lệ duy nhất.",
       "Don't làm giao diện giống app cá cược thể thao: không màu gắt, không nhấp nháy, không đồng hồ đếm ngược hay \"chỉ còn 1 slot!\" tạo khẩn cấp giả.",
       "Don't dùng xanh cỏ cho thứ không phải hành động hoặc \"còn trống\" (xem The Green Means Go Rule).",
       "Don't chồng nhiều lớp bóng hoặc dùng bóng lớn cho card ở trạng thái nghỉ (xem The Flat Board Rule)."
