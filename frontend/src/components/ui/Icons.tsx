@@ -51,14 +51,6 @@ export function PinIcon({ className }: IconProps) {
   )
 }
 
-export function StarIcon({ className }: IconProps) {
-  return (
-    <svg {...base(className)} fill="currentColor" stroke="none">
-      <path d="M12 3.6l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8L12 3.6Z" />
-    </svg>
-  )
-}
-
 export function CloseIcon({ className }: IconProps) {
   return (
     <svg {...base(className)}>

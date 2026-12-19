@@ -19,14 +19,7 @@ export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBoo
   const ratio = totalSlots === 0 ? 0 : freeSlots / totalSlots
 
   return (
-    <article className="flex flex-col rounded-2xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none">
-      <div className="pitch-bg relative flex items-center justify-between rounded-t-2xl border-b border-line px-4 py-3">
-        <Badge tone="brand">
-          <UsersIcon className="size-3.5" />
-          {pitch.type}
-        </Badge>
-      </div>
-
+    <article className="flex flex-col rounded-2xl border border-line bg-surface shadow-sm">
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-semibold leading-snug text-ink">{pitch.name}</h3>
@@ -45,14 +38,15 @@ export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBoo
         </MapLink>
 
         <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-          <span className="inline-flex items-center gap-1">
+          <span className="inline-flex items-center gap-1 tabular-nums">
             <ClockIcon className="size-3" />
             {pitch.openAt} – {pitch.closeAt}
           </span>
           <span className="inline-flex items-center gap-1">
-            <CalendarIcon className="size-3" />
-            {pitch.surface}
+            <UsersIcon className="size-3" />
+            {pitch.type}
           </span>
+          <span>{pitch.surface}</span>
         </p>
 
         <div className="mt-3 flex flex-wrap gap-1.5">

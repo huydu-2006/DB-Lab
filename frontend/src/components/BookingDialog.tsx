@@ -51,9 +51,9 @@ type CellKind = 'start' | 'range' | 'free' | 'short' | 'taken'
 
 const cellStyles: Record<CellKind, string> = {
   start:
-    'border-brand-strong bg-brand-strong text-white shadow-sm shadow-brand-strong/25',
+    'border-brand-strong bg-brand-strong text-white',
   range: 'border-brand bg-brand-soft text-brand-strong',
-  free: 'border-line bg-surface text-ink shadow-sm hover:border-brand hover:bg-brand-soft/60',
+  free: 'border-line bg-surface text-ink hover:border-brand hover:bg-brand-soft/60',
   short: 'cursor-not-allowed border-dashed border-line bg-surface text-ink-muted',
   taken:
     'cursor-not-allowed border-line/60 bg-surface-muted/70 text-ink-muted/60 line-through',
@@ -266,8 +266,8 @@ export function BookingDialog({
                   onClick={() => chooseDuration(option)}
                   className={
                     active
-                      ? 'h-9 rounded-lg bg-brand-strong px-3.5 text-sm font-semibold text-white shadow-sm transition'
-                      : 'h-9 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-ink-muted shadow-sm transition hover:border-brand/40 hover:text-ink'
+                      ? 'h-9 rounded-lg bg-brand-strong px-3.5 text-sm font-semibold text-white transition'
+                      : 'h-9 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-ink-muted transition hover:border-brand/40 hover:text-ink'
                   }
                 >
                   {formatDuration(option)}

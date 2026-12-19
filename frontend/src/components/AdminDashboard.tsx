@@ -14,6 +14,7 @@ import {
 } from '../lib/format'
 import { Badge, EmptyState } from './ui/Badge'
 import { buttonClass } from './ui/button'
+import { StatStrip } from './ui/StatStrip'
 import { CalendarIcon, SparkIcon } from './ui/Icons'
 
 type AdminDashboardProps = {
@@ -135,49 +136,35 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
       )}
 
       {isAdmin && report && (
-        <dl className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
-            <dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
-              <SparkIcon className="size-4" />
-              {revenueLabel}
-            </dt>
-            <dd className="mt-2 text-2xl font-semibold tabular-nums text-ink">
-              {formatCurrency(report.total_revenue)}
-            </dd>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
-            <dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
-              <CalendarIcon className="size-4" />
-              Bookings by status
-            </dt>
-            <dd className="mt-2 text-2xl font-semibold tabular-nums text-ink">
-              {Object.values(report.status_counts).reduce((sum, n) => sum + n, 0)}
-              <span className="mt-1 block text-xs font-normal text-ink-muted">
-                {Object.entries(report.status_counts)
-                  .map(([status, count]) => `${statusLabel[status] ?? status} ${count}`)
-                  .join(' · ')}
-              </span>
-            </dd>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
-            <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-              Top pitches by revenue
-            </dt>
-            <dd className="mt-2 flex flex-col gap-1 text-sm">
-              {report.revenue_by_field.slice(0, 3).map((field) => (
-                <span key={field.field_id} className="flex justify-between gap-3">
-                  <span className="truncate text-ink-muted">{field.name}</span>
-                  <span className="font-semibold tabular-nums text-ink">
-                    {formatCurrency(field.revenue)}
-                  </span>
+        <StatStrip
+          className="sm:grid-cols-3"
+          items={[
+            { label: revenueLabel, value: formatCurrency(report.total_revenue) },
+            {
+              label: 'Bookings by status',
+              value: Object.values(report.status_counts).reduce((sum, n) => sum + n, 0),
+              hint: Object.entries(report.status_counts)
+                .map(([status, count]) => `${statusLabel[status] ?? status} ${count}`)
+                .join(' · '),
+            },
+            {
+              label: 'Top pitches by revenue',
+              value: (
+                <span className="mt-1 flex flex-col gap-1 text-sm font-normal">
+                  {report.revenue_by_field.slice(0, 3).map((field) => (
+                    <span key={field.field_id} className="flex justify-between gap-3">
+                      <span className="truncate text-ink-muted">{field.name}</span>
+                      <span className="font-semibold text-ink">{formatCurrency(field.revenue)}</span>
+                    </span>
+                  ))}
+                  {report.revenue_by_field.length === 0 && (
+                    <span className="text-ink-muted">No paid bookings yet</span>
+                  )}
                 </span>
-              ))}
-              {report.revenue_by_field.length === 0 && (
-                <span className="text-ink-muted">No paid bookings yet</span>
-              )}
-            </dd>
-          </div>
-        </dl>
+              ),
+            },
+          ]}
+        />
       )}
 
       <section
@@ -318,7 +305,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                 <span className="font-medium text-ink">{customer.full_name}</span>
                 <span className="flex items-center gap-3 text-ink-muted">
                   <span>
-                    {customer.total_bookings} bookings · {customer.cancellations} cancelled
+                    {customer.total_bookings} {customer.total_bookings === 1 ? 'booking' : 'bookings'} · {customer.cancellations} cancelled
                     · {customer.no_shows} no-show
                   </span>
                   <span className="font-semibold tabular-nums text-ink">

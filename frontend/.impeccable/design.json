@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-19T06:50:32Z",
+  "generatedAt": "2026-12-19T16:09:57Z",
   "title": "Design System: BK-88 Stadium",
   "extensions": {
     "colorMeta": {
@@ -241,11 +241,6 @@
         "purpose": "Card, input, nút phụ ở trạng thái nghỉ."
       },
       {
-        "name": "lift",
-        "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)",
-        "purpose": "Card sân khi hover, kèm dịch lên 2px."
-      },
-      {
         "name": "brand-glow",
         "value": "0 1px 3px 0 rgb(21 128 61 / 0.3), 0 1px 2px -1px rgb(21 128 61 / 0.3)",
         "purpose": "Nút hành động chính và slot đang chọn."
@@ -276,11 +271,6 @@
         "name": "press",
         "value": "translateY(1px)",
         "purpose": "Phản hồi khi nhấn nút chính."
-      },
-      {
-        "name": "card-lift",
-        "value": "translateY(-2px)",
-        "purpose": "Card sân khi hover."
       },
       {
         "name": "toast-dismiss",
@@ -358,15 +348,15 @@
       "refersTo": "slot-free",
       "description": "Lưới ô giờ 30 phút trong modal đặt sân, gồm các trạng thái trống, đang chọn, đã có người và đã qua.",
       "html": "<div class=\"ds-slots\"><button class=\"ds-slot\">17:00<small>322k</small></button><button class=\"ds-slot is-selected\">17:30<small>322k</small></button><button class=\"ds-slot is-taken\" disabled>18:00</button><button class=\"ds-slot is-taken\" disabled>18:30</button><button class=\"ds-slot\">19:00<small>322k</small></button></div>",
-      "css": ".ds-slots { display: grid; grid-template-columns: repeat(5, 72px); gap: 8px; font-family: ui-sans-serif, system-ui, sans-serif; } .ds-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 44px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 8px; background: #fff; color: var(--color-ink, #10231a); font: 500 14px/1.2 inherit; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); cursor: pointer; transition: all 150ms cubic-bezier(0.4,0,0.2,1); } .ds-slot small { font-size: 12px; font-weight: 400; color: var(--color-ink-muted, #4f675a); } .ds-slot:hover { border-color: var(--color-brand, #16a34a); background: rgb(220 252 231 / 0.6); } .ds-slot:focus-visible { outline: none; outline: 2px solid var(--color-brand-strong, #15803d); outline-offset: 2px; } .ds-slot.is-selected { border-color: var(--color-brand-strong, #15803d); background: var(--color-brand-strong, #15803d); color: #fff; box-shadow: 0 1px 3px 0 rgb(21 128 61 / 0.25); } .ds-slot.is-selected small { color: rgb(255 255 255 / 0.8); } .ds-slot.is-taken { border-color: rgb(223 232 226 / 0.6); background: rgb(238 244 240 / 0.7); color: rgb(79 103 90 / 0.6); text-decoration: line-through; box-shadow: none; cursor: not-allowed; }"
+      "css": ".ds-slots { display: grid; grid-template-columns: repeat(5, 72px); gap: 8px; font-family: ui-sans-serif, system-ui, sans-serif; } .ds-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 44px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 8px; background: #fff; color: var(--color-ink, #10231a); font: 500 14px/1.2 inherit; font-variant-numeric: tabular-nums; cursor: pointer; transition: all 150ms cubic-bezier(0.4,0,0.2,1); } .ds-slot small { font-size: 12px; font-weight: 400; color: var(--color-ink-muted, #4f675a); } .ds-slot:hover { border-color: var(--color-brand, #16a34a); background: rgb(220 252 231 / 0.6); } .ds-slot:focus-visible { outline: none; outline: 2px solid var(--color-brand-strong, #15803d); outline-offset: 2px; } .ds-slot.is-selected { border-color: var(--color-brand-strong, #15803d); background: var(--color-brand-strong, #15803d); color: #fff; } .ds-slot.is-selected small { color: rgb(255 255 255 / 0.8); } .ds-slot.is-taken { border-color: rgb(223 232 226 / 0.6); background: rgb(238 244 240 / 0.7); color: rgb(79 103 90 / 0.6); text-decoration: line-through; box-shadow: none; cursor: not-allowed; }"
     },
     {
-      "name": "Stat Tile",
+      "name": "Stat Strip",
       "kind": "card",
-      "refersTo": "stat-tile",
-      "description": "Số liệu tóm tắt ở đầu tab và trong báo cáo doanh thu.",
-      "html": "<dl class=\"ds-stat\"><dt><span>₫</span>Revenue (30 days)</dt><dd>₫338,100</dd></dl>",
-      "css": ".ds-stat { margin: 0; width: 240px; padding: 20px; border: 1px solid var(--color-line, #dfe8e2); border-radius: 16px; background: #fff; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); font-family: ui-sans-serif, system-ui, sans-serif; } .ds-stat dt { display: flex; align-items: center; gap: 8px; font: 500 12px/1.33 inherit; letter-spacing: 0.025em; text-transform: uppercase; color: var(--color-ink-muted, #4f675a); } .ds-stat dt span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--color-brand-soft, #dcfce7); color: var(--color-brand-strong, #15803d); } .ds-stat dd { margin: 8px 0 0; font: 600 24px/1.33 inherit; font-variant-numeric: tabular-nums; color: var(--color-brand-strong, #15803d); }"
+      "refersTo": "stat-strip",
+      "description": "Một card chứa các ô số liệu ngang hàng, ngăn bằng đường kẻ 1px, dùng ở đầu mỗi tab.",
+      "html": "<dl class=\"ds-stats\"><div><dt>Pitches</dt><dd>8<span>in your network</span></dd></div><div><dt>Available</dt><dd>8<span>tomorrow</span></dd></div><div><dt>Free slots</dt><dd>257<span>30-minute blocks</span></dd></div></dl>",
+      "css": ".ds-stats { margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; width: 520px; overflow: hidden; border: 1px solid var(--color-line, #dfe8e2); border-radius: 16px; background: var(--color-line, #dfe8e2); box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); font-family: ui-sans-serif, system-ui, sans-serif; } .ds-stats > div { padding: 16px 20px; background: #fff; } .ds-stats dt { font: 500 12px/1.33 inherit; color: var(--color-ink-muted, #4f675a); } .ds-stats dd { margin: 4px 0 0; font: 600 20px/1.4 inherit; font-variant-numeric: tabular-nums; color: var(--color-ink, #10231a); } .ds-stats dd span { display: block; margin-top: 2px; font: 400 12px/1.33 inherit; color: var(--color-ink-muted, #4f675a); }"
     },
     {
       "name": "Toast",
@@ -405,7 +395,7 @@
       },
       {
         "name": "The Flat Board Rule",
-        "body": "Bề mặt nằm phẳng trên bảng. Chỉ hover, toast và modal mới được nổi lên. Không chồng nhiều tầng bóng lên một card.",
+        "body": "Bề mặt nằm phẳng trên bảng. Chỉ toast và modal mới được nổi lên; card không nhấc lên khi hover, vì chỉ nút trên card bấm được. Không chồng nhiều tầng bóng lên một card.",
         "section": "elevation"
       }
     ],
@@ -413,16 +403,16 @@
       "Do dùng token màu trong `index.css` (`bg-surface`, `text-ink`, `bg-brand`, `bg-danger-soft`…) thay vì mã hex hoặc màu Tailwind thô.",
       "Do dùng `tabular-nums` cho mọi con số: giá, giờ, số slot, doanh thu.",
       "Do giữ một nút primary `brand-strong` cho mỗi vùng hành động. Các hành động phụ dùng nút secondary.",
-      "Do tái sử dụng `Badge`, `StatusPill`, `Field`, `Select`, `Modal`, `Toast`, `EmptyState` và `buttonClass()` (primary, secondary, danger, link) trong `components/ui/` trước khi tạo cái mới. Không chép lại chuỗi class của nút.",
+      "Do tái sử dụng `Badge`, `StatusPill`, `Field`, `Select`, `Modal`, `Toast`, `EmptyState`, `StatStrip` và `buttonClass()` (primary, secondary, danger, link) trong `components/ui/` trước khi tạo cái mới. Không chép lại chuỗi class của nút.",
       "Do cho mọi control trên mobile vùng chạm tối thiểu 44px (`buttonClass` đã lo việc này với size `sm` và `md`).",
-      "Do tắt chuyển động trang trí với `motion-reduce:` (card nhấc lên khi hover, skeleton nhấp nháy).",
+      "Do tắt chuyển động trang trí với `motion-reduce:` (skeleton nhấp nháy, thanh tiến độ).",
       "Do thể hiện trạng thái slot bằng cả màu lẫn hình (gạch ngang, legend, `aria-label`), không chỉ bằng màu.",
       "Do để outline focus chung trong `index.css` lo phần focus; chỉ đổi màu sang `danger` cho hành động phá hủy.",
       "Do chỉ hiển thị dữ liệu có thật: không có điểm sao hay số review khi chưa có hệ thống review, và luôn gắn nhãn \"sample data\" cho dữ liệu offline."
     ],
     "donts": [
       "Don't thêm dark mode hay nền tối. Theme chỉ có chế độ sáng.",
-      "Don't dùng gradient phô trương, chữ gradient, kính mờ tràn lan hay neon. `pitch-bg`, một gradient sân cỏ rất nhạt dùng ở hero đăng nhập và đầu card sân, là ngoại lệ duy nhất.",
+      "Don't dùng gradient phô trương, chữ gradient, kính mờ tràn lan hay neon. `pitch-bg`, một gradient sân cỏ rất nhạt chỉ dùng ở hero đăng nhập, là ngoại lệ duy nhất.",
       "Don't làm giao diện giống app cá cược thể thao: không màu gắt, không nhấp nháy, không đồng hồ đếm ngược hay \"chỉ còn 1 slot!\" tạo khẩn cấp giả.",
       "Don't dùng xanh cỏ cho thứ không phải hành động hoặc \"còn trống\" (xem The Green Means Go Rule).",
       "Don't chồng nhiều lớp bóng hoặc dùng bóng lớn cho card ở trạng thái nghỉ (xem The Flat Board Rule)."

@@ -125,10 +125,11 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
         aria-label="BK-88 Stadium"
         className="pitch-bg relative flex min-h-[280px] flex-col justify-between overflow-hidden p-8 md:min-h-0 md:p-14"
       >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div className="absolute inset-x-[10%] top-1/2 h-px bg-ink/10" />
-          <div className="absolute left-1/2 top-1/2 aspect-square w-[min(62%,340px)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink/10" />
-          <div className="absolute left-1/2 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/15" />
+        {/* Pitch markings: the panel edge is the halfway line, so the form sits in the other half. */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden lg:block">
+          <div className="absolute inset-y-0 right-0 w-px bg-ink/10" />
+          <div className="absolute right-0 top-1/2 aspect-square w-[min(44%,320px)] -translate-y-1/2 translate-x-1/2 rounded-full border border-ink/10" />
+          <div className="absolute right-0 top-1/2 size-2.5 -translate-y-1/2 translate-x-1/2 rounded-full bg-ink/15" />
         </div>
 
         <div className="relative z-10">

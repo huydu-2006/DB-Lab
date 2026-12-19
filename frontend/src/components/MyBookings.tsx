@@ -5,6 +5,7 @@ import { EmptyState } from './ui/Badge'
 import { CalendarIcon, SearchIcon, TrashIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
 import { buttonClass } from './ui/button'
+import { StatStrip } from './ui/StatStrip'
 
 type MyBookingsProps = {
   bookings: Booking[]
@@ -65,23 +66,14 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid gap-4 sm:grid-cols-3">
-        {[
-          { label: 'Active bookings', value: String(bookings.length), hint: 'upcoming sessions' },
+      <StatStrip
+        className="grid-cols-2 sm:grid-cols-3"
+        items={[
+          { label: 'Active bookings', value: bookings.length, hint: 'upcoming sessions' },
           { label: 'Hours reserved', value: formatDuration(totalHours), hint: 'on the pitch' },
-          { label: 'Total spend', value: formatCurrency(totalSpend), hint: 'across all bookings' },
-        ].map((item) => (
-          <div key={item.label} className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
-            <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-              {item.label}
-            </dt>
-            <dd className="mt-2 text-2xl font-semibold tabular-nums text-ink">
-              {item.value}
-              <span className="mt-1 block text-xs font-normal text-ink-muted">{item.hint}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+          { label: 'Total spend', value: formatCurrency(totalSpend), hint: 'across all bookings', wide: true },
+        ]}
+      />
 
       <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:flex-row sm:items-center">
         <div className="relative flex-1">
@@ -129,8 +121,8 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                 className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5"
               >
                 <div className="flex min-w-0 items-start gap-4">
-                  <div className="grid w-14 shrink-0 place-items-center rounded-xl bg-brand-soft py-2 text-brand-strong">
-                    <span className="text-xs font-semibold uppercase tracking-wide">
+                  <div className="grid w-14 shrink-0 place-items-center rounded-xl border border-line bg-surface-muted py-2 text-ink">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
                       {formatDate(booking.date).split(/[ ,]/)[0]}
                     </span>
                     <span className="text-lg font-bold leading-tight tabular-nums">

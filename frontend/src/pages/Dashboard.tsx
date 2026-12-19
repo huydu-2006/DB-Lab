@@ -7,6 +7,7 @@ import type { BookingExtra, BookingPayment } from '../components/BookingDialog'
 import { MyBookings } from '../components/MyBookings'
 import { PitchCard } from '../components/PitchCard'
 import { EmptyState, Badge } from '../components/ui/Badge'
+import { StatStrip, type Stat } from '../components/ui/StatStrip'
 import { Select } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
 import {
@@ -23,7 +24,6 @@ import {
 import {
   BallIcon,
   CalendarIcon,
-  ClockIcon,
   SearchIcon,
   SparkIcon,
 } from '../components/ui/Icons'
@@ -66,6 +66,8 @@ const sortLabels: Record<SortOption, string> = {
 let toastId = 0
 
 type DashboardTab = 'pitches' | 'bookings' | 'admin'
+
+const roleLabel: Record<string, string> = { CUSTOMER: 'Customer', STAFF: 'Staff', ADMIN: 'Manager' }
 
 function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthSession | null }) {
   const today = todayISOIn(APP_TIME_ZONE)
@@ -402,32 +404,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       : []),
   ]
 
-  const summary = [
-    {
-      label: 'Pitches',
-      value: String(total),
-      hint: 'in your network',
-      icon: <BallIcon className="size-4" />,
-    },
-    {
-      label: 'Available',
-      value: String(availableCount),
-      hint: formatRelativeDate(date).toLowerCase(),
-      icon: <CalendarIcon className="size-4" />,
-      accent: true,
-    },
-    {
-      label: 'Free slots',
-      value: String(totalFreeSlots),
-      hint: '30-minute blocks',
-      icon: <ClockIcon className="size-4" />,
-    },
-    {
-      label: 'My bookings',
-      value: String(bookings.length),
-      hint: bookings.length === 0 ? 'none yet' : 'upcoming',
-      icon: <SparkIcon className="size-4" />,
-    },
+  const summary: Stat[] = [
+    { label: 'Pitches', value: total, hint: 'in your network' },
+    { label: 'Available', value: availableCount, hint: formatRelativeDate(date).toLowerCase() },
+    { label: 'Free slots', value: totalFreeSlots, hint: '30-minute blocks' },
   ]
 
   return (
@@ -455,22 +435,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               ))}
             </div>
           </nav>
-          <div className="flex items-center gap-2.5">
-            <span className="hidden size-9 place-items-center rounded-full bg-surface-muted text-ink-muted ring-1 ring-line sm:grid">
-              <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className="size-4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="8" r="3.5" />
-                <path d="M5 20a7 7 0 0 1 14 0" />
-              </svg>
-            </span>
+          <div className="flex items-center gap-3">
+            {session && (
+              <span className="hidden max-w-48 truncate text-right text-sm leading-tight text-ink lg:block">
+                {session.user.full_name}
+                <span className="block text-xs text-ink-muted">{roleLabel[session.user.role] ?? session.user.role}</span>
+              </span>
+            )}
             <button
               type="button"
               onClick={onLogout}
@@ -551,31 +522,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         </div>
 
         {tab === 'pitches' && (
-          <dl className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            {summary.map((item) => (
-              <div
-                key={item.label}
-                className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5"
-              >
-                <dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
-                  <span
-                    className={`grid size-6 shrink-0 place-items-center rounded-md ${item.accent ? 'bg-brand-soft text-brand-strong' : 'bg-surface-muted text-ink-muted'}`}
-                  >
-                    {item.icon}
-                  </span>
-                  {item.label}
-                </dt>
-                <dd
-                  className={`mt-2 text-2xl font-semibold tabular-nums ${
-                    item.accent ? 'text-brand-strong' : 'text-ink'
-                  }`}
-                >
-                  {item.value}
-                  <span className="mt-1 block text-xs font-normal text-ink-muted">{item.hint}</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <StatStrip items={summary} className="mt-6 grid-cols-3" />
         )}
 
         {tab === 'pitches' ? (
@@ -602,8 +549,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             </div>
 
             <div className="mt-4 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <label className="flex flex-col gap-1.5 text-sm lg:col-span-2">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                <label className="flex flex-col gap-1.5 col-span-2 text-sm">
                   <span className="font-medium text-ink-muted">Search</span>
                   <div className="relative">
                     <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
@@ -643,7 +590,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   </Select>
                 </label>
 
-                <label className="flex flex-col gap-1.5 text-sm">
+                <label className="col-span-2 flex flex-col gap-1.5 text-sm lg:col-span-1">
                   <span className="font-medium text-ink-muted">Availability</span>
                   <Select
                     value={status}

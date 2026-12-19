@@ -244,8 +244,13 @@ An Impeccable critique and audit of the frontend scored 22/40 (UX) and 13/20 (te
 - `motion-reduce:` on the pitch-card lift and the availability bar; quantity steppers announce their value.
 - Title and hero label say "BK-88 Stadium"; Login eyebrow removed, dev copy reworded, demo box no longer a nested card; `bg-white` → `bg-surface`.
 
-## Still open
-Decorative centre line on the login hero crosses the headline; mobile filter card is long.
+## Follow-up: visual polish (same PR)
+- `components/ui/StatStrip.tsx`: one flat card of figures split by 1px lines replaces the separate stat tiles on Find a pitch, My bookings and Staff & revenue. The "My bookings" tile on Find a pitch is gone (the nav already shows the count).
+- Pitch card: no gradient header strip; the pitch type joins the hours/surface meta line. No hover lift (only the Book button is clickable).
+- Login hero: the pitch markings sit on the panel edge (the halfway line), desktop only, and no longer cross the headline.
+- Header shows the signed-in name and role instead of a decorative avatar.
+- My bookings date chip is neutral, not green (Green Means Go). Slot cells and duration toggles lost their shadows. Mobile filters pair type and price on one row.
+- `StarIcon` removed (unused). `frontend/DESIGN.md` and `design.json` updated (stat strip, no lift, `pitch-bg` only on login).
 
 ## Notes
 - Verified offline only (no SQL Server on this machine): lint, 59 tests, build, and a browser pass at 1280×800 and 390×844. Live mode paths were checked by reading the code, not run.
