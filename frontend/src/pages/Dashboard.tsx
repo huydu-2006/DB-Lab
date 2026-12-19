@@ -128,14 +128,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [dialogError, setDialogError] = useState<string | null>(null)
   // A confirmed booking: the dialog turns into its ticket until closed.
   const [issued, setIssued] = useState<IssuedTicket | null>(null)
+  // Offline demo: keep staff desk status changes across tab/date switches.
+  const [sampleOverrides, setSampleOverrides] = useState<Record<number, string>>({})
 
   const token = session?.token
   const isAdminLike = session?.user.role === 'STAFF' || session?.user.role === 'ADMIN'
 
-  const refreshBookings = async () => {
+  const refreshBookings = async (knownPitches = livePitches) => {
     if (!token || token === 'demo') return
     const list = await bookingsApi.mine(token)
-    const mapped = list.map(apiBookingToBooking)
+    const addressByField = new Map(knownPitches.map((pitch) => [pitch.id, pitch.address]))
+    const mapped = list.map((item) =>
+      apiBookingToBooking(item, addressByField.get(item.field_id) ?? ''),
+    )
     setBookings((current) => {
       const local = current.filter((booking) => booking.dbId === undefined)
       return [...mapped, ...local]
@@ -162,10 +167,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       try {
         const [fields, services] = await Promise.all([fieldsApi.list(), servicesApi.list()])
         if (cancelled) return
-        setLivePitches(fields.filter((f) => f.status === 'ACTIVE').map(apiFieldToPitch))
+        const mappedPitches = fields.filter((f) => f.status === 'ACTIVE').map(apiFieldToPitch)
+        setLivePitches(mappedPitches)
         setApiServices(services)
         setApiUp(true)
-        await Promise.all([refreshBookings(), refreshAvailability(date)])
+        await Promise.all([refreshBookings(mappedPitches), refreshAvailability(date)])
       } catch (error) {
         if (!cancelled && error instanceof ApiUnavailableError) {
           // backend offline — remain in mock mode (already the default state)
@@ -190,7 +196,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         setApiFree(new Map())
         await refreshAvailability(date)
       } catch {
-        if (!cancelled) setApiUp(false)
+        if (!cancelled) {
+          setApiUp(false)
+          pushToast('error', 'Live availability unavailable', 'Showing sample data for this date.')
+        }
       }
     })()
     return () => {
@@ -304,15 +313,28 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       setDialogBusy(true)
       setDialogError(null)
       void (async () => {
+        let created
         try {
-          const created = await bookingsApi.create(token, {
+          created = await bookingsApi.create(token, {
             field_id: pitch.id,
             booking_date: date,
             start_time: start,
             duration_minutes: Math.round(durationHours * 60),
           })
+        } catch (error) {
+          setDialogError(bookingErrorMessage(error))
+          // The grid the user chose from is stale: reload it and the card counts.
+          setSlotsReload((count) => count + 1)
+          void refreshAvailability(date).catch(() => undefined)
+          setDialogBusy(false)
+          return
+        }
+
+        let latest = created
+        let postCreateWarning: string | null = null
+        try {
           for (const extra of extras) {
-            await bookingsApi.addService(token, created.booking_id, extra.serviceId, extra.quantity)
+            latest = await bookingsApi.addService(token, created.booking_id, extra.serviceId, extra.quantity)
           }
           if (payment.deposit) {
             await paymentsApi.record(token, {
@@ -322,22 +344,26 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               payment_method: payment.method as 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD',
             })
           }
-          await Promise.all([refreshBookings(), refreshAvailability(date)])
-          setIssued({
-            serial: `BK-${created.booking_id}`,
-            start: start.slice(0, 5),
-            durationHours,
-            total: created.total_amount,
-            status: created.status,
-          })
         } catch (error) {
-          setDialogError(bookingErrorMessage(error))
-          // The grid the user chose from is stale: reload it and the card counts.
-          setSlotsReload((count) => count + 1)
-          void refreshAvailability(date).catch(() => undefined)
-        } finally {
-          setDialogBusy(false)
+          postCreateWarning = error instanceof Error ? error.message : 'Extras or deposit failed.'
         }
+
+        await Promise.all([refreshBookings(), refreshAvailability(date)]).catch(() => undefined)
+        setIssued({
+          serial: `BK-${latest.booking_id}`,
+          start: start.slice(0, 5),
+          durationHours,
+          total: latest.total_amount,
+          status: latest.status,
+        })
+        if (postCreateWarning) {
+          pushToast(
+            'error',
+            `Booking BK-${latest.booking_id} was created`,
+            `${postCreateWarning} Check My bookings to review extras or deposit.`,
+          )
+        }
+        setDialogBusy(false)
       })()
       return
     }
@@ -402,7 +428,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       })()
       return
     }
-    setBookings((current) => current.filter((item) => item.id !== booking.id))
+    setBookings((current) =>
+      current.map((item) =>
+        item.id === booking.id ? { ...item, status: 'CANCELLED' } : item,
+      ),
+    )
     pushToast(
       'info',
       'Booking cancelled',
@@ -596,7 +626,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     type="search"
                     value={location}
                     onChange={(event) => setLocation(event.target.value)}
-                    placeholder="Name, address or district"
+                    placeholder="Name or district"
                     className={`${fieldClass} pl-9`}
                   />
                 </div>
@@ -655,16 +685,27 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-between gap-3 text-sm text-ink-muted">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-ink-muted">
               <p aria-live="polite">
                 Showing <span className="font-medium text-ink">{visiblePitches.length}</span> of{' '}
                 {total} pitches · {formatRelativeDate(date).toLowerCase()}
               </p>
-              {hasFilters && (
-                <button type="button" onClick={resetFilters} className={buttonClass('link')}>
-                  Reset filters
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-brand/30" /> Free
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-ink" /> Booked
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-[3px] w-3 rounded-sm bg-prime-strong" /> Prime {PRIME_START_HOUR}:00
+                </span>
+                {hasFilters && (
+                  <button type="button" onClick={resetFilters} className={buttonClass('link')}>
+                    Reset filters
+                  </button>
+                )}
+              </div>
             </div>
 
             {visiblePitches.length === 0 ? (
@@ -723,7 +764,20 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 role={session?.user.role ?? 'CUSTOMER'}
                 date={adminDate}
                 sample={{
-                  rows: sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today),
+                  rows: sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today).map(
+                    (row) =>
+                      sampleOverrides[row.booking_id]
+                        ? { ...row, status: sampleOverrides[row.booking_id] }
+                        : row,
+                  ),
+                  onStatusChange: (bookingId, nextStatus) => {
+                    setSampleOverrides((current) => ({ ...current, [bookingId]: nextStatus }))
+                    setBookings((current) =>
+                      current.map((item) =>
+                        item.id === `BK-${bookingId}` ? { ...item, status: nextStatus } : item,
+                      ),
+                    )
+                  },
                   buildReport: (rows) =>
                     sampleReport(
                       rows.filter((row) => row.booking_date === adminDate),

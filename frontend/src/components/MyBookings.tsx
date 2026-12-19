@@ -11,6 +11,7 @@ import {
 } from '../lib/format'
 import type { Booking } from '../lib/types'
 import { EmptyState } from './ui/Badge'
+import { Select } from './ui/Field'
 import { CalendarIcon, SearchIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
 import { buttonClass } from './ui/button'
@@ -203,7 +204,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
         items={[
           { label: 'Upcoming', value: active.length, hint: active.length === 1 ? 'booking' : 'bookings' },
           { label: 'Hours ahead', value: formatDuration(upcomingHours), hint: 'on the pitch' },
-          { label: 'Total spend', value: formatCurrency(totalSpend), hint: 'excluding cancelled', wide: true },
+          { label: 'Total spend', value: formatCurrency(totalSpend), hint: 'committed · excl. cancelled', wide: true },
         ]}
       />
 
@@ -225,15 +226,15 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="field-label">Sort</span>
-            <select
+            <Select
               value={sort}
               onChange={(event) => setSort(event.target.value as Sort)}
-              className="h-11 rounded-lg border border-line bg-surface px-3 text-sm text-ink transition focus-visible:border-brand sm:h-10"
+              className="sm:w-44"
             >
               <option value="soonest">Soonest first</option>
               <option value="latest">Latest first</option>
               <option value="price">Highest price</option>
-            </select>
+            </Select>
           </label>
         </div>
       )}

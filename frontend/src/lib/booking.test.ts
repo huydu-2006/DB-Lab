@@ -120,6 +120,12 @@ describe('getSlotStates', () => {
       freeSlotCount(court1, TOMORROW, [{ ...booked, pitchId: 1, date: '2026-11-09' }], 10),
     ).toBe(34)
   })
+
+  it('ignores cancelled and no-show bookings', () => {
+    const cancelled = booking({ pitchId: 1, date: TOMORROW, startTime: '10:00', endTime: '11:00', status: 'CANCELLED' })
+    const noShow = booking({ pitchId: 1, date: TOMORROW, startTime: '12:00', endTime: '13:00', status: 'NO_SHOW' })
+    expect(freeSlotCount(court1, TOMORROW, [cancelled, noShow], 10)).toBe(34)
+  })
 })
 
 describe('isPast', () => {

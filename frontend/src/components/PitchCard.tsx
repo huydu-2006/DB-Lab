@@ -42,10 +42,10 @@ export function PitchCard({ pitch, states, loading = false, onBook }: PitchCardP
 
         <MapLink
           location={pitch}
-          className="mt-1 flex items-start gap-1.5 text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
+          className="mt-1 flex min-h-11 items-center gap-1.5 text-sm text-ink-muted transition hover:text-brand-deep hover:underline sm:min-h-0 sm:items-start -my-2 sm:my-0"
         >
-          <PinIcon className="mt-0.5 size-3.5 shrink-0" />
-          <span>{pitch.address}</span>
+          <PinIcon className="size-3.5 shrink-0 sm:mt-0.5" />
+          <span className="truncate">{pitch.address}</span>
         </MapLink>
 
         <dl className="mt-3 grid grid-cols-3 gap-3 border-y border-line py-3">

@@ -3,7 +3,7 @@ import {
   DURATION_OPTIONS,
   PRIME_START_HOUR,
   PRIME_SURCHARGE,
-  findConflict,
+  SLOT_MINUTES,
   getSlotStates,
   APP_TIME_ZONE,
   isPrimeTime,
@@ -23,6 +23,7 @@ import type { ApiServiceItem } from '../lib/api'
 import { AlertIcon } from './ui/Icons'
 import { StatusMark } from './ui/StatusMark'
 import { Ticket, TicketField } from './ui/Ticket'
+import { Select } from './ui/Field'
 import { Modal } from './ui/Modal'
 import { buttonClass } from './ui/button'
 
@@ -162,7 +163,11 @@ export function BookingDialog({
         open
         onClose={onClose}
         title={pitch.name}
-        description={`Booking confirmed · ${formatDate(date)}`}
+        description={
+          issued.status === 'PENDING'
+            ? `Ticket issued · ${formatDate(date)}`
+            : `Booking confirmed · ${formatDate(date)}`
+        }
         footer={
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" onClick={onClose} className={buttonClass('secondary', 'lg')}>
@@ -189,27 +194,25 @@ export function BookingDialog({
                   <p className="font-display text-3xl text-ink">
                     {formatDate(date).split(' ').slice(1).join(' ')}
                   </p>
-                </div>
-                <div className="sm:mt-3">
-                  <p className="field-label text-stub-ink">Time</p>
+                  <p className="mt-2 field-label text-stub-ink">Time</p>
                   <p className="font-display text-lg text-ink">
                     {formatTimeRange(issued.start, issued.durationHours)}
                   </p>
                 </div>
+                <p className="text-xs font-semibold text-stub-ink sm:mt-3">Nº {issued.serial}</p>
               </div>
             }
           >
             <div className="relative">
-              <p className="font-display text-xl text-ink">{pitch.name}</p>
-              <p className="mt-0.5 text-sm text-ink-muted">{pitch.address}</p>
+              <p className="pr-20 font-display text-xl text-ink">{pitch.name}</p>
+              <p className="mt-0.5 pr-20 text-sm text-ink-muted">{pitch.address}</p>
               <span
                 aria-hidden="true"
                 className="absolute right-0 top-0 -rotate-6 rounded-md border-2 border-brand-strong px-2 py-0.5 font-display text-lg uppercase tracking-wider text-brand-strong"
               >
                 Issued
               </span>
-              <dl className="mt-4 grid grid-cols-3 gap-3">
-                <TicketField label="Serial">Nº {issued.serial}</TicketField>
+              <dl className="mt-4 grid grid-cols-2 gap-3">
                 <TicketField label="Status">
                   <StatusMark status={issued.status} />
                 </TicketField>
@@ -237,13 +240,14 @@ export function BookingDialog({
   if (start === null) {
     conflictMessage = 'Pick a start time to continue.'
   } else if (!quote) {
-    const conflict = live
-      ? null
-      : findConflict(pitch, date, start, durationHours, bookings, nowHour)
-    if (conflict?.kind === 'past') {
+    const startIndex = slots.findIndex((slot) => slot.start === start)
+    const needed = Math.round((durationHours * 60) / SLOT_MINUTES)
+    const windowSlots = startIndex >= 0 ? slots.slice(startIndex, startIndex + needed) : []
+    const blocked = windowSlots.find((slot) => slot.state !== 'free')
+    if (blocked?.state === 'past') {
       conflictMessage = 'That slot has already started today.'
-    } else if (conflict?.kind === 'taken') {
-      conflictMessage = `Slot ${conflict.start} is already booked. Pick another start time.`
+    } else if (blocked?.state === 'taken') {
+      conflictMessage = `Slot ${blocked.start} is already booked. Pick another start time.`
     } else {
       conflictMessage = `${formatDuration(durationHours)} from ${start} does not fit before the next booking or closing time (${pitch.closeAt}).`
     }
@@ -298,11 +302,11 @@ export function BookingDialog({
     if (start !== null && !fits(start, hours)) setStart(null)
   }
 
-  const adjustQuantity = (serviceId: number, delta: number) => {
+  const adjustQuantity = (serviceId: number, delta: number, maxStock = 99) => {
     setQuantities((current) => {
       const next = Math.max(
         0,
-        Math.min(99, (current[serviceId] ?? 0) + delta),
+        Math.min(maxStock, (current[serviceId] ?? 0) + delta),
       )
       return { ...current, [serviceId]: next }
     })
@@ -330,17 +334,15 @@ export function BookingDialog({
           <div className="min-w-0" aria-live="polite">
             {quote && start !== null ? (
               <>
-                <p className="text-xs text-ink-muted">
+                <p className="text-sm font-medium text-ink">
                   {formatTimeRange(start, durationHours)} · {formatDuration(durationHours)}
+                  <span className="ml-2 text-ink-muted sm:hidden">{formatCurrency(grandTotal)}</span>
                 </p>
-                <p className="font-display text-2xl text-ink">
-                  {formatCurrency(grandTotal)}
-                  {depositAmount > 0 && (
-                    <span className="ml-2 text-xs font-normal text-ink-muted">
-                      deposit now {formatCurrency(depositAmount)}
-                    </span>
-                  )}
-                </p>
+                {depositAmount > 0 && (
+                  <p className="text-xs text-ink-muted">
+                    Deposit now {formatCurrency(depositAmount)}
+                  </p>
+                )}
               </>
             ) : start !== null ? (
               <p className="text-sm font-medium text-danger">Selection cannot be booked</p>
@@ -381,7 +383,7 @@ export function BookingDialog({
           >
             Duration
           </h3>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
             {DURATION_OPTIONS.map((option) => {
               const active = option === durationHours
               return (
@@ -422,8 +424,8 @@ export function BookingDialog({
           {slotsLoading ? (
             <div className="mt-2">
               <p className="text-sm text-ink-muted">Loading live availability…</p>
-              <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-5" aria-hidden="true">
-                {Array.from({ length: 10 }, (_, index) => (
+              <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-6" aria-hidden="true">
+                {Array.from({ length: 12 }, (_, index) => (
                   <span
                     key={index}
                     className="h-11 animate-pulse rounded-lg bg-surface-muted motion-reduce:animate-none"
@@ -551,7 +553,7 @@ export function BookingDialog({
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => adjustQuantity(service.id, -1)}
+                        onClick={() => adjustQuantity(service.id, -1, service.stock)}
                         aria-label={`Remove one ${service.name}`}
                         disabled={quantity === 0 || submitting}
                         className="size-11 rounded-lg border border-line text-ink-muted transition hover:bg-surface-muted disabled:opacity-40 sm:size-8"
@@ -567,9 +569,9 @@ export function BookingDialog({
                       </output>
                       <button
                         type="button"
-                        onClick={() => adjustQuantity(service.id, 1)}
+                        onClick={() => adjustQuantity(service.id, 1, service.stock)}
                         aria-label={`Add one ${service.name}`}
-                        disabled={service.stock === 0 || submitting}
+                        disabled={quantity >= service.stock || submitting}
                         className="size-11 rounded-lg border border-line text-ink-muted transition hover:bg-surface-muted disabled:opacity-40 sm:size-8"
                       >
                         +
@@ -592,18 +594,19 @@ export function BookingDialog({
               </label>
               <label className="flex items-center gap-2 text-sm text-ink-muted">
                 Method
-                <select
+                <Select
                   value={method}
-                  onChange={(event) => setMethod(event.target.value)}
+                  compact
                   disabled={!payDeposit}
-                  className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink shadow-sm transition focus-visible:border-brand disabled:opacity-50"
+                  onChange={(event) => setMethod(event.target.value)}
+                  className="w-40"
                 >
                   {PAYMENT_METHODS.map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
           </section>
@@ -684,7 +687,7 @@ export function BookingDialog({
           </p>
         )}
 
-        {conflictMessage && (showErrors || start !== null) && (
+        {conflictMessage && !apiError && (showErrors || start !== null) && (
           <p
             role="alert"
             className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"

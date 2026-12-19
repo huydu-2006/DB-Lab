@@ -228,7 +228,7 @@ export function apiFieldToPitch(field: ApiField): Pitch {
   }
 }
 
-export function apiBookingToBooking(booking: ApiBooking): Booking {
+export function apiBookingToBooking(booking: ApiBooking, address = ''): Booking {
   const start = booking.start_time.slice(0, 5)
   const end = booking.end_time.slice(0, 5)
   const [sh, sm] = start.split(':').map(Number)
@@ -240,7 +240,7 @@ export function apiBookingToBooking(booking: ApiBooking): Booking {
     status: booking.status,
     pitchId: booking.field_id,
     pitchName: booking.field_name,
-    address: '',
+    address,
     date: booking.booking_date,
     startTime: start,
     endTime: end,

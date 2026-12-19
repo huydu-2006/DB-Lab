@@ -72,7 +72,7 @@ export function Toast({
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label="Dismiss notification"
-        className="-mr-2 -mt-2 grid size-10 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-muted hover:text-ink"
+        className="-mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:size-9"
       >
         <CloseIcon className="size-3.5" />
       </button>

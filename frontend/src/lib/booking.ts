@@ -139,7 +139,13 @@ export function getSlotStates(
 ): Slot[] {
   const taken = new Set<string>(sampleTaken)
   bookings
-    .filter((booking) => booking.pitchId === pitch.id && booking.date === date)
+    .filter(
+      (booking) =>
+        booking.pitchId === pitch.id &&
+        booking.date === date &&
+        booking.status !== 'CANCELLED' &&
+        booking.status !== 'NO_SHOW',
+    )
     .forEach((booking) => {
       const from = minutesOf(booking.startTime)
       const to = minutesOf(booking.endTime)

@@ -44,14 +44,17 @@ export const inputErrorClass =
   'border-danger/60 focus-visible:border-danger focus-visible:outline-danger'
 
 export const selectClass =
-  'h-11 w-full appearance-none rounded-lg border border-line bg-surface px-3 pr-9 text-sm text-ink transition focus-visible:border-brand sm:h-10'
+  'h-11 w-full appearance-none rounded-lg border border-line bg-surface px-3 pr-9 text-sm text-ink transition focus-visible:border-brand disabled:cursor-not-allowed disabled:opacity-50 sm:h-10'
 
-export function SelectChevron() {
+export const selectCompactClass =
+  'h-11 w-full appearance-none rounded-lg border border-line bg-surface px-2.5 pr-8 text-sm text-ink transition focus-visible:border-brand disabled:cursor-not-allowed disabled:opacity-50 sm:h-9'
+
+export function SelectChevron({ compact = false }: { compact?: boolean }) {
   return (
     <svg
       viewBox="0 0 20 20"
       aria-hidden="true"
-      className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
+      className={`pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-ink-muted ${compact ? 'right-2' : 'right-3'}`}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.6"
@@ -70,6 +73,9 @@ export function Select({
   onChange,
   children,
   className = '',
+  disabled = false,
+  compact = false,
+  'aria-label': ariaLabel,
   'aria-invalid': ariaInvalid,
 }: {
   id?: string
@@ -77,6 +83,9 @@ export function Select({
   onChange: (event: ChangeEvent<HTMLSelectElement>) => void
   children: ReactNode
   className?: string
+  disabled?: boolean
+  compact?: boolean
+  'aria-label'?: string
   'aria-invalid'?: boolean
 }) {
   return (
@@ -85,12 +94,14 @@ export function Select({
         id={id}
         value={value}
         onChange={onChange}
+        disabled={disabled}
+        aria-label={ariaLabel}
         aria-invalid={ariaInvalid}
-        className={selectClass}
+        className={compact ? selectCompactClass : selectClass}
       >
         {children}
       </select>
-      <SelectChevron />
+      <SelectChevron compact={compact} />
     </div>
   )
 }
