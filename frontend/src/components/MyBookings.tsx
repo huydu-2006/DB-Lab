@@ -6,6 +6,8 @@ import { CalendarIcon, SearchIcon, TrashIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
 import { buttonClass } from './ui/button'
 import { StatStrip } from './ui/StatStrip'
+import { StatusMark } from './ui/StatusMark'
+import { Ticket, TicketField } from './ui/Ticket'
 
 type MyBookingsProps = {
   bookings: Booking[]
@@ -116,82 +118,91 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
           {visible.map((booking) => {
             const confirming = pendingCancel === booking.id
             return (
-              <li
-                key={booking.id}
-                className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5"
-              >
-                <div className="flex min-w-0 items-start gap-4">
-                  <div className="grid w-14 shrink-0 place-items-center rounded-xl border border-line bg-surface-muted py-2 text-ink">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                      {formatDate(booking.date).split(/[ ,]/)[0]}
-                    </span>
-                    <span className="text-lg font-bold leading-tight tabular-nums">
-                      {Number(booking.date.slice(8, 10))}
-                    </span>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-ink">{booking.pitchName}</p>
-                    <MapLink
-                      location={{ name: booking.pitchName, address: booking.address }}
-                      className="mt-0.5 block truncate text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
-                    >
-                      {booking.address}
-                    </MapLink>
-                    <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-                      <span className="font-medium text-ink">
-                        {formatTimeRange(booking.startTime, booking.durationHours)}
-                      </span>
-                      <span>{formatDate(booking.date)}</span>
-                      <span>{formatDuration(booking.durationHours)}</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-                  <span className="text-base font-semibold tabular-nums text-ink">
-                    {formatCurrency(booking.total)}
-                  </span>
-                  {confirming ? (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        autoFocus
-                        onClick={() => {
-                          onCancel(booking)
-                          setPendingCancel(null)
-                          setCancelledOne(true)
-                          searchRef.current?.focus()
-                        }}
-                        className={buttonClass('danger', 'sm')}
-                      >
-                        Confirm cancel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPendingCancel(null)
-                          setReturnFocusId(booking.id)
-                        }}
-                        className={buttonClass('secondary', 'sm')}
-                      >
-                        Keep
-                      </button>
+              <li key={booking.id}>
+                <Ticket
+                  stub={
+                    <div className="flex items-end justify-between gap-3 sm:block">
+                      <div>
+                        <p className="field-label text-stub-ink">
+                          {formatDate(booking.date).split(' ')[0]}
+                        </p>
+                        <p className="font-display text-3xl text-ink">
+                          {formatDate(booking.date).split(' ').slice(1).join(' ')}
+                        </p>
+                        <p className="mt-1 font-display text-lg text-ink">
+                          {formatTimeRange(booking.startTime, booking.durationHours)}
+                        </p>
+                      </div>
+                      <p className="text-xs font-semibold text-stub-ink sm:mt-3">
+                        Nº {booking.id}
+                      </p>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      autoFocus={returnFocusId === booking.id}
-                      onClick={() => {
-                        setReturnFocusId(null)
-                        setPendingCancel(booking.id)
-                      }}
-                      className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink-muted shadow-sm transition hover:border-danger/40 hover:text-danger focus-visible:outline-danger sm:h-9"
-                    >
-                      <TrashIcon className="size-3.5" />
-                      Cancel
-                    </button>
-                  )}
-                </div>
+                  }
+                >
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-xl text-ink">{booking.pitchName}</p>
+                      <MapLink
+                        location={{ name: booking.pitchName, address: booking.address }}
+                        className="mt-0.5 block truncate text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
+                      >
+                        {booking.address}
+                      </MapLink>
+                      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                        <TicketField label="Duration">{formatDuration(booking.durationHours)}</TicketField>
+                        <TicketField label="Status">
+                          <StatusMark status={booking.status ?? 'CONFIRMED'} />
+                        </TicketField>
+                      </dl>
+                    </div>
+
+                    <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+                      <span className="font-display text-2xl text-ink">
+                        {formatCurrency(booking.total)}
+                      </span>
+                      {confirming ? (
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            autoFocus
+                            onClick={() => {
+                              onCancel(booking)
+                              setPendingCancel(null)
+                              setCancelledOne(true)
+                              searchRef.current?.focus()
+                            }}
+                            className={buttonClass('danger', 'sm')}
+                          >
+                            Confirm cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPendingCancel(null)
+                              setReturnFocusId(booking.id)
+                            }}
+                            className={buttonClass('secondary', 'sm')}
+                          >
+                            Keep
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          autoFocus={returnFocusId === booking.id}
+                          onClick={() => {
+                            setReturnFocusId(null)
+                            setPendingCancel(booking.id)
+                          }}
+                          className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink-muted shadow-sm transition hover:border-danger/40 hover:text-danger focus-visible:outline-danger sm:h-9"
+                        >
+                          <TrashIcon className="size-3.5" />
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </Ticket>
               </li>
             )
           })}

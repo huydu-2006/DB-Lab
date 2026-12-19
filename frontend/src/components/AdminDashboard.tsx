@@ -12,10 +12,11 @@ import {
   formatRelativeDate,
   formatTimeRange,
 } from '../lib/format'
-import { Badge, EmptyState } from './ui/Badge'
+import { EmptyState } from './ui/Badge'
+import { StatusMark } from './ui/StatusMark'
 import { buttonClass } from './ui/button'
 import { StatStrip } from './ui/StatStrip'
-import { CalendarIcon, SparkIcon } from './ui/Icons'
+import { CalendarIcon } from './ui/Icons'
 
 type AdminDashboardProps = {
   /** API token; null runs the dashboard on offline sample data. */
@@ -37,14 +38,6 @@ const statusLabel: Record<string, string> = {
   COMPLETED: 'Completed',
   NO_SHOW: 'No-show',
   CANCELLED: 'Cancelled',
-}
-
-const statusTone: Record<string, 'neutral' | 'outline' | 'danger'> = {
-  PENDING: 'outline',
-  CONFIRMED: 'neutral',
-  COMPLETED: 'neutral',
-  NO_SHOW: 'danger',
-  CANCELLED: 'danger',
 }
 
 function paymentNote(row: ApiBooking): string {
@@ -120,7 +113,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
     <div className="flex flex-col gap-6">
       {isSample && (
         <p className="flex items-start gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-muted">
-          <SparkIcon className="mt-0.5 size-4 shrink-0" />
+          <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 rounded-full bg-ink-muted/60" />
           Offline demo: these bookings and figures are sample data built from today&apos;s
           schedule. Status changes stay in this browser tab.
         </p>
@@ -149,8 +142,8 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
             },
             {
               label: 'Top pitches by revenue',
-              value: (
-                <span className="mt-1 flex flex-col gap-1 text-sm font-normal">
+              hint: (
+                <span className="flex flex-col gap-1 text-sm">
                   {report.revenue_by_field.slice(0, 3).map((field) => (
                     <span key={field.field_id} className="flex justify-between gap-3">
                       <span className="truncate text-ink-muted">{field.name}</span>
@@ -172,7 +165,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
         className="rounded-2xl border border-line bg-surface p-4 shadow-sm"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 id="admin-bookings-heading" className="text-base font-semibold text-ink">
+          <h3 id="admin-bookings-heading" className="font-display text-xl uppercase text-ink">
             Bookings
           </h3>
           <div className="flex items-center gap-3">
@@ -234,13 +227,13 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
           <div className="mt-3 overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <thead>
-                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
-                  <th className="py-2 pr-3 font-medium">Customer</th>
-                  <th className="py-2 pr-3 font-medium">Pitch</th>
-                  <th className="py-2 pr-3 font-medium">When</th>
-                  <th className="py-2 pr-3 font-medium">Total · payment</th>
-                  <th className="py-2 pr-3 font-medium">Status</th>
-                  <th className="py-2 font-medium">Set status</th>
+                <tr className="border-b-2 border-line-strong text-left [&>th]:field-label">
+                  <th className="py-2 pr-3">Customer</th>
+                  <th className="py-2 pr-3">Pitch</th>
+                  <th className="py-2 pr-3">When</th>
+                  <th className="py-2 pr-3">Total · payment</th>
+                  <th className="py-2 pr-3">Status</th>
+                  <th className="py-2">Set status</th>
                 </tr>
               </thead>
               <tbody>
@@ -261,9 +254,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                         <span className="block text-xs text-ink-muted">{paymentNote(raw)}</span>
                       </td>
                       <td className="py-2.5 pr-3">
-                        <Badge tone={statusTone[raw.status] ?? 'neutral'}>
-                          {statusLabel[raw.status] ?? raw.status}
-                        </Badge>
+                        <StatusMark status={raw.status} />
                       </td>
                       <td className="py-2.5">
                         <select
@@ -293,7 +284,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
 
       {isAdmin && report && report.top_customers.length > 0 && (
         <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
-          <h3 className="text-base font-semibold text-ink">
+          <h3 className="font-display text-xl uppercase text-ink">
             Top customers{report.from_date === report.to_date ? ' (today)' : ' (30 days)'}
           </h3>
           <ul className="mt-3 flex flex-col gap-2 text-sm">

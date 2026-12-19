@@ -1,7 +1,7 @@
 export default function Logo() {
   return (
     <span className="inline-flex items-center gap-2.5">
-      <span className="grid size-9 place-items-center rounded-xl bg-brand-strong text-white shadow-sm shadow-brand-strong/30">
+      <span className="grid size-9 place-items-center rounded-lg bg-surface text-board">
         <svg
           viewBox="0 0 24 24"
           aria-hidden="true"
@@ -17,7 +17,7 @@ export default function Logo() {
           <path d="M12 3v4.5M4.3 9.4l3.8 1M19.7 9.4l-3.8 1M7.4 19l2.2-4.1M16.6 19l-2.2-4.1M12 21v-6" />
         </svg>
       </span>
-      <span className="text-sm font-semibold uppercase tracking-[0.18em] text-ink">
+      <span className="font-display text-lg uppercase tracking-[0.08em] text-white">
         BK-88 Stadium
       </span>
     </span>

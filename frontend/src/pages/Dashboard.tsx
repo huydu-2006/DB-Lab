@@ -7,7 +7,6 @@ import type { BookingExtra, BookingPayment } from '../components/BookingDialog'
 import { MyBookings } from '../components/MyBookings'
 import { PitchCard } from '../components/PitchCard'
 import { EmptyState, Badge } from '../components/ui/Badge'
-import { StatStrip, type Stat } from '../components/ui/StatStrip'
 import { Select } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
 import {
@@ -25,7 +24,7 @@ import {
   BallIcon,
   CalendarIcon,
   SearchIcon,
-  SparkIcon,
+  ChartIcon,
 } from '../components/ui/Icons'
 import { ToastStack } from '../components/ui/Toast'
 import type { ToastMessage, ToastTone } from '../components/ui/Toast'
@@ -246,13 +245,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   }, [search, type, priceRange, status, sort, availability, activePitches])
 
   const total = activePitches.length
-  const availableCount = activePitches.filter(
-    (pitch) => (availability.get(pitch.id)?.free ?? 0) > 0,
-  ).length
-  const totalFreeSlots = [...availability.values()].reduce(
-    (sum, entry) => sum + entry.free,
-    0,
-  )
   const hasFilters =
     location !== '' || type !== 'all' || priceRange !== 'all' || status !== 'all'
 
@@ -398,59 +390,60 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             value: 'admin' as const,
             label: 'Staff & revenue',
             short: 'Staff',
-            icon: <SparkIcon className="size-4" />,
+            icon: <ChartIcon className="size-4" />,
           },
         ]
       : []),
   ]
 
-  const summary: Stat[] = [
-    { label: 'Pitches', value: total, hint: 'in your network' },
-    { label: 'Available', value: availableCount, hint: formatRelativeDate(date).toLowerCase() },
-    { label: 'Free slots', value: totalFreeSlots, hint: '30-minute blocks' },
-  ]
-
   return (
     <div className="min-h-svh bg-canvas text-ink">
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/85 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
-          <Logo />
-          <nav aria-label="Sections" className="hidden sm:block">
-            <div className="flex items-center gap-1 rounded-xl bg-surface-muted p-1">
-              {tabs.map(({ value, label, icon }) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-current={tab === value ? 'page' : undefined}
-                  onClick={() => setTab(value)}
-                  className={
-                    tab === value
-                      ? 'inline-flex items-center gap-1.5 rounded-lg bg-surface px-3 py-1.5 text-sm font-semibold text-ink shadow-sm'
-                      : 'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-ink-muted transition hover:text-ink'
-                  }
-                >
-                  {icon}
-                  {label}
-                </button>
-              ))}
+      <header className="sticky top-0 z-20 text-white [&_:focus-visible]:outline-white">
+        <div className="bg-board">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
+            <Logo />
+            <nav aria-label="Sections" className="hidden sm:block">
+              <div className="flex items-center gap-1">
+                {tabs.map(({ value, label, icon }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-current={tab === value ? 'page' : undefined}
+                    onClick={() => setTab(value)}
+                    className={
+                      tab === value
+                        ? 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface px-3 text-sm font-semibold text-ink'
+                        : 'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-board-muted transition hover:bg-white/10 hover:text-white'
+                    }
+                  >
+                    {icon}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </nav>
+            <div className="flex items-center gap-3">
+              {session && (
+                <span className="hidden max-w-48 truncate text-right text-sm font-medium leading-tight text-white lg:block">
+                  {session.user.full_name}
+                  <span className="block text-xs font-normal text-board-muted">{roleLabel[session.user.role] ?? session.user.role}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={onLogout}
+                className="inline-flex h-11 items-center rounded-lg border border-white/25 px-3 text-sm font-semibold text-white transition hover:bg-white/10 sm:h-9"
+              >
+                Sign out
+              </button>
             </div>
-          </nav>
-          <div className="flex items-center gap-3">
-            {session && (
-              <span className="hidden max-w-48 truncate text-right text-sm leading-tight text-ink lg:block">
-                {session.user.full_name}
-                <span className="block text-xs text-ink-muted">{roleLabel[session.user.role] ?? session.user.role}</span>
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={onLogout}
-              className={buttonClass('secondary', 'sm')}
-            >
-              Sign out
-            </button>
           </div>
         </div>
+        {/* Perforated bottom edge, punched through to the page like a ticket's tear line. */}
+        <div
+          aria-hidden="true"
+          className="h-1.5 bg-[radial-gradient(circle_at_50%_100%,transparent_3px,var(--color-board)_3.5px)] bg-[length:12px_6px] bg-repeat-x"
+        />
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-8">
@@ -476,14 +469,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight">
+            <h1 className="font-display text-4xl uppercase sm:text-5xl">
               {tab === 'pitches'
                 ? 'Find a pitch'
                 : tab === 'admin'
                   ? 'Staff & revenue'
                   : 'My bookings'}
             </h1>
-            <p className="mt-1.5 text-sm text-ink-muted">
+            <p className="mt-2 text-sm text-ink-muted">
               {tab === 'pitches'
                 ? 'Compare pitches, check availability, and lock in a slot.'
                 : tab === 'admin'
@@ -502,7 +495,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           {tab !== 'bookings' && (
             <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-sm">
               <CalendarIcon className="size-4 text-ink-muted" />
-              <label htmlFor="play-date" className="text-sm font-medium text-ink-muted">
+              <label htmlFor="play-date" className="field-label">
                 {tab === 'admin' ? 'Day' : 'Play on'}
               </label>
               <Select
@@ -521,14 +514,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           )}
         </div>
 
-        {tab === 'pitches' && (
-          <StatStrip items={summary} className="mt-6 grid-cols-3" />
-        )}
-
         {tab === 'pitches' ? (
           <section className="mt-8" aria-labelledby="pitches-heading">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="pitches-heading" className="text-xl font-semibold tracking-tight">
+              <h2 id="pitches-heading" className="font-display text-2xl uppercase">
                 Pitches
               </h2>
               <div className="flex items-center gap-3 text-sm text-ink-muted">
@@ -605,7 +594,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+                  <span className="field-label mr-1">
                     Sort
                   </span>
                   {(Object.keys(sortLabels) as SortOption[]).map((option) => (
@@ -683,7 +672,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 date={date}
                 sample={{
                   rows: sampleAdminBookings(activePitches, bookings, today, nowHour),
-                  buildReport: (rows) => sampleReport(rows, activePitches, today),
+                  buildReport: (rows) =>
+                    sampleReport(
+                      rows.filter((row) => row.booking_date === today),
+                      activePitches,
+                      today,
+                    ),
                 }}
               />
             )}
