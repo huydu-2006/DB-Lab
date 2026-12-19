@@ -175,7 +175,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
                 onClick={() => switchMode(option)}
                 className={`h-9 rounded-lg text-sm font-semibold transition ${
                   mode === option
-                    ? 'bg-brand-strong text-white shadow-sm'
+                    ? 'bg-board text-white'
                     : 'text-ink-muted hover:text-ink'
                 }`}
               >
@@ -296,7 +296,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             <p className="field-label">
               Demo account
             </p>
-            <p className="mt-1 font-mono text-xs text-ink">
+            <p className="mt-1 text-sm font-semibold text-ink">
               {DEMO_EMAIL} · {DEMO_PASSWORD}
             </p>
             <p className="mt-1 text-xs text-ink-muted">

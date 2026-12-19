@@ -74,7 +74,7 @@ async def list_fields(
 
 @router.get("/availability")
 async def fields_availability(day: date = Query(alias="date")) -> list[dict]:
-    """Free/total slot counts for every ACTIVE field on a date (public)."""
+    """Free/total slot counts and per-slot states for every ACTIVE field on a date (public)."""
     with engine.connect() as conn:
         fields = conn.execute(
             text(
@@ -90,6 +90,8 @@ async def fields_availability(day: date = Query(alias="date")) -> list[dict]:
                     "field_id": field_id,
                     "free": sum(1 for slot in slots if slot["state"] == "free"),
                     "total": len(slots),
+                    # One entry per 30-minute slot, in grid order, for the pitch card's day strip.
+                    "states": [slot["state"] for slot in slots],
                 }
             )
     return summary

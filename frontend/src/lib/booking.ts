@@ -63,6 +63,36 @@ export function buildSlots(pitch: Pitch): string[] {
   return slots
 }
 
+/** One pitch's availability for a date: counts plus per-slot states in grid order. */
+export type DayAvailability = { free: number; total: number; states: SlotState[] }
+
+/** A pitch's day at a glance, for the card's day strip and the evening filter. */
+export type DaySummary = {
+  freeHours: number
+  /** Free time from PRIME_START_HOUR on, when most teams want to play. */
+  eveningFreeHours: number
+  /** Every slot has started: the pitch is closed for the rest of today. */
+  closed: boolean
+}
+
+/** Summarise per-slot states (in buildSlots order) into hours. */
+export function summarizeDay(pitch: Pitch, states: SlotState[]): DaySummary {
+  const starts = buildSlots(pitch)
+  let free = 0
+  let evening = 0
+  states.forEach((state, index) => {
+    if (state !== 'free') return
+    free += 1
+    if (starts[index] !== undefined && isPrimeTime(starts[index])) evening += 1
+  })
+  const hours = SLOT_MINUTES / 60
+  return {
+    freeHours: free * hours,
+    eveningFreeHours: evening * hours,
+    closed: states.length > 0 && states.every((state) => state === 'past'),
+  }
+}
+
 export function isPrimeTime(start: string): boolean {
   return toDecimalHours(start) >= PRIME_START_HOUR
 }

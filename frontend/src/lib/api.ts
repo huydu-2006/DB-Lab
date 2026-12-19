@@ -126,7 +126,13 @@ export type ApiSlot = {
   price_per_hour: number
 }
 
-export type ApiAvailabilitySummary = { field_id: number; free: number; total: number }
+export type ApiAvailabilitySummary = {
+  field_id: number
+  free: number
+  total: number
+  /** Per-slot states in grid order (absent on older backends). */
+  states?: ('free' | 'taken' | 'past')[]
+}
 
 export type ApiServiceItem = {
   id: number

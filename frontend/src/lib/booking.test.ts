@@ -10,12 +10,14 @@ import {
   getSlotStates,
   hasAvailability,
   isPast,
+  summarizeDay,
   isPrimeTime,
   priceBooking,
   priceRanges,
   priceWindow,
   slotPrice,
 } from './booking'
+import type { SlotState } from './booking'
 import { pitches } from './data'
 import type { Booking, Pitch } from './types'
 
@@ -306,5 +308,23 @@ describe('duration options', () => {
     for (const option of DURATION_OPTIONS) {
       expect((option * 60) % 30).toBe(0)
     }
+  })
+})
+
+describe('summarizeDay', () => {
+  it('counts free and evening hours from per-slot states', () => {
+    // Court 1 runs 06:00-23:00: 34 slots, 12 of them from 17:00. 18:00 is taken.
+    const states = buildSlots(court1).map((start): SlotState => (start === '18:00' ? 'taken' : 'free'))
+    const day = summarizeDay(court1, states)
+    expect(states).toHaveLength(34)
+    expect(day.freeHours).toBe(16.5)
+    expect(day.eveningFreeHours).toBe(5.5)
+    expect(day.closed).toBe(false)
+  })
+
+  it('reports a pitch whose slots have all started as closed', () => {
+    const states = buildSlots(court1).map((): SlotState => 'past')
+    expect(summarizeDay(court1, states)).toEqual({ freeHours: 0, eveningFreeHours: 0, closed: true })
+    expect(summarizeDay(court1, []).closed).toBe(false)
   })
 })

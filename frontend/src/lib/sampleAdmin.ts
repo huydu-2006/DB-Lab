@@ -65,7 +65,8 @@ export function sampleAdminBookings(
       const pending = !finished && teamIndex % 3 === 2
       const team = teamIndex % SAMPLE_TEAMS.length
       rows.push({
-        booking_id: 1000 + rows.length,
+        // Kept clear of the BK-1001… serials the offline demo issues to the user.
+        booking_id: 2000 + rows.length,
         user_id: 900 + team,
         user_name: SAMPLE_TEAMS[team],
         field_id: pitch.id,
@@ -86,7 +87,8 @@ export function sampleAdminBookings(
   }
   for (const booking of bookings) {
     rows.push({
-      booking_id: 5000 + rows.length,
+      // The desk sees the same serial that is printed on the user's ticket.
+      booking_id: Number(booking.id.slice(3)) || 5000 + rows.length,
       user_id: DEMO_USER_ID,
       user_name: DEMO_USER_NAME,
       field_id: booking.pitchId,

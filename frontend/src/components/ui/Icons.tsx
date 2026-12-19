@@ -86,16 +86,6 @@ export function UsersIcon({ className }: IconProps) {
   )
 }
 
-export function BallIcon({ className }: IconProps) {
-  return (
-    <svg {...base(className)}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7.5 15.9 10.4 14.4 14.9h-4.8L8.1 10.4 12 7.5Z" />
-      <path d="M12 3v4.5M4.3 9.4l3.8 1M19.7 9.4l-3.8 1M7.4 19l2.2-4.1M16.6 19l-2.2-4.1M12 21v-6" />
-    </svg>
-  )
-}
-
 export function ArrowRightIcon({ className }: IconProps) {
   return (
     <svg {...base(className)}>
@@ -178,11 +168,3 @@ export function InfoIcon({ className }: IconProps) {
   )
 }
 
-export function ChartIcon({ className }: IconProps) {
-  return (
-    <svg {...base(className)}>
-      <path d="M4 20h16" />
-      <path d="M7 20v-6M12 20V8M17 20v-9" />
-    </svg>
-  )
-}

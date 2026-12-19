@@ -44,7 +44,7 @@ export const inputErrorClass =
   'border-danger/60 focus-visible:border-danger focus-visible:outline-danger'
 
 export const selectClass =
-  'h-10 w-full appearance-none rounded-lg border border-line bg-surface px-3 pr-9 text-sm text-ink shadow-sm transition focus-visible:border-brand'
+  'h-11 w-full appearance-none rounded-lg border border-line bg-surface px-3 pr-9 text-sm text-ink transition focus-visible:border-brand sm:h-10'
 
 export function SelectChevron() {
   return (

@@ -58,6 +58,12 @@ describe('sampleAdminBookings', () => {
     const mine = rows.at(-1)
     expect(mine).toMatchObject({ user_name: 'You (demo account)', paid_amount: 0, total_amount: 280_000 })
   })
+
+  it('keeps the serial printed on the user ticket, clear of the sample rows', () => {
+    const rows = sampleAdminBookings(pitches, [{ ...demoBooking, id: 'BK-1001' }], TODAY, 10)
+    expect(rows.at(-1)?.booking_id).toBe(1001)
+    expect(rows.filter((row) => row.booking_id === 1001)).toHaveLength(1)
+  })
 })
 
 describe('sampleReport', () => {

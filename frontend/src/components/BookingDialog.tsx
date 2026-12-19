@@ -5,6 +5,7 @@ import {
   PRIME_SURCHARGE,
   findConflict,
   getSlotStates,
+  isPrimeTime,
   priceWindow,
 } from '../lib/booking'
 import {
@@ -17,12 +18,15 @@ import type { Booking, Pitch } from '../lib/types'
 import type { Slot } from '../lib/booking'
 import type { ApiServiceItem } from '../lib/api'
 import { AlertIcon, CheckIcon } from './ui/Icons'
-import { Ticket } from './ui/Ticket'
+import { StatusMark } from './ui/StatusMark'
+import { Ticket, TicketField } from './ui/Ticket'
 import { Modal } from './ui/Modal'
 import { buttonClass } from './ui/button'
 
 export type BookingExtra = { serviceId: number; quantity: number }
 export type BookingPayment = { deposit: boolean; method: string }
+/** A booking the server (or the offline demo) has just accepted. */
+export type IssuedTicket = { serial: string; start: string; durationHours: number; total: number }
 
 type BookingDialogProps = {
   pitch: Pitch | null
@@ -38,6 +42,9 @@ type BookingDialogProps = {
   services?: ApiServiceItem[]
   submitting?: boolean
   apiError?: string | null
+  /** Set once the booking is confirmed: the dialog shows the issued ticket. */
+  issued?: IssuedTicket | null
+  onViewBookings?: () => void
   onClose: () => void
   onConfirm: (
     pitch: Pitch,
@@ -60,6 +67,33 @@ const cellStyles: Record<CellKind, string> = {
     'cursor-not-allowed border-line/60 bg-surface-muted/70 text-ink-muted/60 line-through',
 }
 
+const GROUPS = [
+  { name: 'Morning', until: 12 },
+  { name: 'Afternoon', until: PRIME_START_HOUR },
+  { name: 'Evening', until: 24 },
+] as const
+
+/** Split the day into morning, afternoon and evening, each with its hourly rate stated once. */
+function slotGroups(slots: Slot[]) {
+  let from = 0
+  return GROUPS.map((group) => {
+    const inGroup = slots.filter((slot) => {
+      const hour = Number(slot.start.slice(0, 2))
+      return hour >= from && hour < group.until
+    })
+    from = group.until
+    const prices = [...new Set(inGroup.map((slot) => slot.price))].sort((a, b) => a - b)
+    const rate =
+      prices.length === 0
+        ? ''
+        : prices.length === 1
+          ? `${formatCurrency(prices[0])}/h`
+          : `${formatCurrency(prices[0])}–${formatCurrency(prices[prices.length - 1])}/h`
+    const prime = group.until === 24
+    return { name: prime ? `Evening · prime time` : group.name, rate, prime, slots: inGroup }
+  }).filter((group) => group.slots.length > 0)
+}
+
 const PAYMENT_METHODS = [
   ['CASH', 'Cash'],
   ['BANK_TRANSFER', 'Bank transfer'],
@@ -80,6 +114,8 @@ export function BookingDialog({
   services,
   submitting = false,
   apiError,
+  issued,
+  onViewBookings,
   onClose,
   onConfirm,
 }: BookingDialogProps) {
@@ -103,6 +139,75 @@ export function BookingDialog({
   )
 
   if (!pitch) return null
+
+  if (issued) {
+    return (
+      <Modal
+        open
+        onClose={onClose}
+        title={pitch.name}
+        description={`Booking confirmed · ${formatDate(date)}`}
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={onClose} className={buttonClass('secondary', 'lg')}>
+              Book another
+            </button>
+            <button
+              type="button"
+              autoFocus
+              onClick={onViewBookings ?? onClose}
+              className={buttonClass('primary', 'lg')}
+            >
+              View in My bookings
+            </button>
+          </div>
+        }
+      >
+        <section aria-label="Your ticket" aria-live="polite">
+          <Ticket
+            on="surface"
+            stub={
+              <div className="flex items-end justify-between gap-3 sm:block">
+                <div>
+                  <p className="field-label text-stub-ink">{formatDate(date).split(' ')[0]}</p>
+                  <p className="font-display text-3xl text-ink">
+                    {formatDate(date).split(' ').slice(1).join(' ')}
+                  </p>
+                </div>
+                <div className="sm:mt-3">
+                  <p className="field-label text-stub-ink">Time</p>
+                  <p className="font-display text-lg text-ink">
+                    {formatTimeRange(issued.start, issued.durationHours)}
+                  </p>
+                </div>
+              </div>
+            }
+          >
+            <div className="relative">
+              <p className="font-display text-xl text-ink">{pitch.name}</p>
+              <p className="mt-0.5 text-sm text-ink-muted">{pitch.address}</p>
+              <span
+                aria-hidden="true"
+                className="absolute right-0 top-0 -rotate-6 rounded-md border-2 border-brand-strong px-2 py-0.5 font-display text-lg uppercase tracking-wider text-brand-strong"
+              >
+                Issued
+              </span>
+              <dl className="mt-4 grid grid-cols-3 gap-3">
+                <TicketField label="Serial">Nº {issued.serial}</TicketField>
+                <TicketField label="Status">
+                  <StatusMark status="CONFIRMED" />
+                </TicketField>
+                <TicketField label="Total">{formatCurrency(issued.total)}</TicketField>
+              </dl>
+            </div>
+          </Ticket>
+          <p className="mt-4 text-sm text-ink-muted">
+            The pitch is held for you. Show the serial at the counter on match day.
+          </p>
+        </section>
+      </Modal>
+    )
+  }
 
   const quote = start === null ? null : priceWindow(slots, start, durationHours)
 
@@ -163,7 +268,7 @@ export function BookingDialog({
     if (kind === 'taken') return `${slot.start}, already booked`
     if (kind === 'short')
       return `${slot.start}, not enough time for ${formatDuration(durationHours)}`
-    return `${slot.start}, available, ${formatCurrency(slot.price)} per hour`
+    return `${slot.start}, available${isPrimeTime(slot.start) ? ', prime time' : ''}, ${formatCurrency(slot.price)} per hour`
   }
 
   const chooseDuration = (hours: number) => {
@@ -267,8 +372,8 @@ export function BookingDialog({
                   onClick={() => chooseDuration(option)}
                   className={
                     active
-                      ? 'h-9 rounded-lg bg-brand-strong px-3.5 text-sm font-semibold text-white transition'
-                      : 'h-9 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-ink-muted transition hover:border-brand/40 hover:text-ink'
+                      ? 'h-11 rounded-lg bg-brand-strong px-3.5 text-sm font-semibold text-white transition sm:h-9'
+                      : 'h-11 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-ink-muted transition hover:border-brand/40 hover:text-ink sm:h-9'
                   }
                 >
                   {formatDuration(option)}
@@ -332,40 +437,46 @@ export function BookingDialog({
                   {pastCount} earlier slots today have already started and are hidden.
                 </p>
               )}
-              <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-5">
-                {bookable.map((slot) => {
-                  const kind = cellKind(slot)
-                  const selectable = kind === 'free' || kind === 'start' || kind === 'range'
-                  return (
-                    <button
-                      key={slot.start}
-                      type="button"
-                      disabled={!selectable || submitting}
-                      aria-pressed={kind === 'start'}
-                      aria-label={cellLabel(slot, kind)}
-                      onClick={() => {
-                        setStart(slot.start)
-                        setShowErrors(false)
-                      }}
-                      className={`relative flex h-11 flex-col items-center justify-center rounded-lg border text-sm font-medium tabular-nums transition ${cellStyles[kind]}`}
-                    >
-                      {kind !== 'taken' && Number(slot.start.slice(0, 2)) >= PRIME_START_HOUR && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-x-2 top-0 h-[3px] rounded-b-sm bg-prime-strong"
-                        />
+              <div className="mt-2 flex flex-col gap-4">
+                {slotGroups(bookable).map((group) => (
+                  <div key={group.name} role="group" aria-label={`${group.name}, ${group.rate}`}>
+                    <p className="flex items-center gap-2 text-xs text-ink-muted">
+                      {group.prime && (
+                        <span aria-hidden="true" className="h-[3px] w-3 rounded-sm bg-prime-strong" />
                       )}
-                      <span>{slot.start}</span>
-                      {slot.state === 'free' && kind !== 'short' && (
-                        <span
-                          className={`text-xs font-normal ${kind === 'start' ? 'text-white' : kind === 'range' ? 'text-brand-strong' : 'text-ink-muted'}`}
-                        >
-                          {Math.round(slot.price / 1000)}k
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
+                      <span className="font-semibold text-ink">{group.name}</span>
+                      <span>{group.rate}</span>
+                    </p>
+                    <div className="mt-1.5 grid grid-cols-4 gap-2 sm:grid-cols-6">
+                      {group.slots.map((slot) => {
+                        const kind = cellKind(slot)
+                        const selectable = kind === 'free' || kind === 'start' || kind === 'range'
+                        return (
+                          <button
+                            key={slot.start}
+                            type="button"
+                            disabled={!selectable || submitting}
+                            aria-pressed={kind === 'start'}
+                            aria-label={cellLabel(slot, kind)}
+                            onClick={() => {
+                              setStart(slot.start)
+                              setShowErrors(false)
+                            }}
+                            className={`relative h-11 rounded-lg border text-sm font-medium tabular-nums transition sm:h-10 ${cellStyles[kind]}`}
+                          >
+                            {group.prime && kind !== 'taken' && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute inset-x-2 top-0 h-[3px] rounded-b-sm bg-prime-strong"
+                              />
+                            )}
+                            {slot.start}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
@@ -490,7 +601,7 @@ export function BookingDialog({
                   </p>
                 </div>
                 <div className="sm:mt-3">
-                  <p className="field-label text-stub-ink">Kick-off</p>
+                  <p className="field-label text-stub-ink">Time</p>
                   <p className="font-display text-lg text-ink">
                     {quote && start !== null ? formatTimeRange(start, durationHours) : '–'}
                   </p>

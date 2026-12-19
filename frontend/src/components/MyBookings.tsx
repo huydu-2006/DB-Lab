@@ -1,8 +1,17 @@
 import { useMemo, useRef, useState } from 'react'
-import { formatCurrency, formatDate, formatDuration, formatTimeRange } from '../lib/format'
+import { APP_TIME_ZONE } from '../lib/booking'
+import {
+  formatCurrency,
+  formatDate,
+  formatDuration,
+  formatTimeRange,
+  nowHourIn,
+  toDecimalHours,
+  todayISOIn,
+} from '../lib/format'
 import type { Booking } from '../lib/types'
 import { EmptyState } from './ui/Badge'
-import { CalendarIcon, SearchIcon, TrashIcon } from './ui/Icons'
+import { CalendarIcon, SearchIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
 import { buttonClass } from './ui/button'
 import { StatStrip } from './ui/StatStrip'
@@ -17,6 +26,12 @@ type MyBookingsProps = {
 
 type Sort = 'soonest' | 'latest' | 'price'
 
+// Below this many bookings, search and sort are clutter, not help.
+const TOOLS_FROM = 4
+
+const isVoid = (booking: Booking) =>
+  booking.status === 'CANCELLED' || booking.status === 'NO_SHOW'
+
 export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('soonest')
@@ -24,14 +39,22 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
   // Focus targets for the cancel flow, so keyboard users never drop to <body>.
   const [returnFocusId, setReturnFocusId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const browseRef = useRef<HTMLButtonElement>(null)
   const [cancelledOne, setCancelledOne] = useState(false)
+
+  const today = todayISOIn(APP_TIME_ZONE)
+  const nowHour = nowHourIn(APP_TIME_ZONE)
+  const isOver = (booking: Booking) =>
+    booking.status === 'COMPLETED' ||
+    booking.date < today ||
+    (booking.date === today && toDecimalHours(booking.endTime) <= nowHour)
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
     const filtered = bookings.filter(
       (booking) =>
         needle === '' ||
-        `${booking.pitchName} ${booking.address} ${booking.date}`
+        `${booking.pitchName} ${booking.address} ${booking.date} ${formatDate(booking.date)} ${booking.id}`
           .toLowerCase()
           .includes(needle),
     )
@@ -43,15 +66,19 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
     })
   }, [bookings, query, sort])
 
-  const totalSpend = bookings.reduce((sum, booking) => sum + booking.total, 0)
-  const totalHours = bookings.reduce((sum, booking) => sum + booking.durationHours, 0)
+  const upcoming = visible.filter((booking) => !isVoid(booking) && !isOver(booking))
+  const history = visible.filter((booking) => isVoid(booking) || isOver(booking))
+  const active = bookings.filter((booking) => !isVoid(booking) && !isOver(booking))
+  const kept = bookings.filter((booking) => !isVoid(booking))
+  const upcomingHours = active.reduce((sum, booking) => sum + booking.durationHours, 0)
+  const totalSpend = kept.reduce((sum, booking) => sum + booking.total, 0)
 
   if (bookings.length === 0) {
     return (
       <EmptyState
         icon={<CalendarIcon className="size-6" />}
         title="No bookings yet"
-        description="Pick a pitch and a slot and your reservations will show up here, ready to manage."
+        description="Pick a pitch and a time. Every booking comes back here as a ticket with its own serial."
         action={
           <button
             type="button"
@@ -66,147 +93,188 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
     )
   }
 
+  const renderTicket = (booking: Booking) => {
+    const confirming = pendingCancel === booking.id
+    const voided = isVoid(booking)
+    const over = isOver(booking)
+    const [weekday, ...dayMonth] = formatDate(booking.date).split(' ')
+    return (
+      <li key={booking.id}>
+        <Ticket
+          className={voided ? 'opacity-70' : ''}
+          stub={
+            <div className="flex items-end justify-between gap-3 sm:block">
+              <div>
+                <p className="field-label text-stub-ink">{weekday}</p>
+                <p className="font-display text-3xl text-ink">{dayMonth.join(' ')}</p>
+                <p className="mt-1 font-display text-lg text-ink">
+                  {formatTimeRange(booking.startTime, booking.durationHours)}
+                </p>
+              </div>
+              <p className="text-xs font-semibold text-stub-ink sm:mt-3">Nº {booking.id}</p>
+            </div>
+          }
+        >
+          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            {voided && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 top-0 -rotate-6 rounded-md border-2 border-danger px-2 py-0.5 font-display text-lg uppercase tracking-wider text-danger sm:right-1/3"
+              >
+                Void
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-display text-xl text-ink">{booking.pitchName}</p>
+              {booking.address && (
+                <MapLink
+                  location={{ name: booking.pitchName, address: booking.address }}
+                  className="mt-0.5 block truncate text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
+                >
+                  {booking.address}
+                </MapLink>
+              )}
+              <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                <TicketField label="Duration">{formatDuration(booking.durationHours)}</TicketField>
+                <TicketField label="Status">
+                  <StatusMark
+                    status={booking.status ?? (over ? 'COMPLETED' : 'CONFIRMED')}
+                  />
+                </TicketField>
+                <TicketField label="Total">{formatCurrency(booking.total)}</TicketField>
+              </dl>
+            </div>
+
+            {!voided && !over && (
+              <div className="flex shrink-0 items-center gap-2 sm:justify-end">
+                {confirming ? (
+                  <>
+                    <button
+                      type="button"
+                      autoFocus
+                      onClick={() => {
+                        onCancel(booking)
+                        setPendingCancel(null)
+                        setCancelledOne(true)
+                        // The list may empty out; land on whatever control is left.
+                        ;(searchRef.current ?? browseRef.current)?.focus()
+                      }}
+                      className={buttonClass('danger', 'sm')}
+                    >
+                      Yes, cancel it
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingCancel(null)
+                        setReturnFocusId(booking.id)
+                      }}
+                      className={buttonClass('secondary', 'sm')}
+                    >
+                      Keep
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    autoFocus={returnFocusId === booking.id}
+                    onClick={() => {
+                      setReturnFocusId(null)
+                      setPendingCancel(booking.id)
+                    }}
+                    className={`${buttonClass('secondary', 'sm')} hover:border-danger/40 hover:text-danger focus-visible:outline-danger`}
+                  >
+                    Cancel booking
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </Ticket>
+      </li>
+    )
+  }
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex max-w-3xl flex-col gap-6">
       <StatStrip
         className="grid-cols-2 sm:grid-cols-3"
         items={[
-          { label: 'Active bookings', value: bookings.length, hint: 'upcoming sessions' },
-          { label: 'Hours reserved', value: formatDuration(totalHours), hint: 'on the pitch' },
-          { label: 'Total spend', value: formatCurrency(totalSpend), hint: 'across all bookings', wide: true },
+          { label: 'Upcoming', value: active.length, hint: active.length === 1 ? 'booking' : 'bookings' },
+          { label: 'Hours ahead', value: formatDuration(upcomingHours), hint: 'on the pitch' },
+          { label: 'Total spend', value: formatCurrency(totalSpend), hint: 'excluding cancelled', wide: true },
         ]}
       />
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-          <input
-            ref={searchRef}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search your bookings"
-            aria-label="Search your bookings"
-            className="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand"
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <label htmlFor="booking-sort" className="text-sm text-ink-muted">
-            Sort
+      {bookings.length >= TOOLS_FROM && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label className="flex flex-1 flex-col gap-1.5">
+            <span className="field-label">Search</span>
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+              <input
+                ref={searchRef}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Pitch, date or serial"
+                className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-brand sm:h-10"
+              />
+            </div>
           </label>
-          <select
-            id="booking-sort"
-            value={sort}
-            onChange={(event) => setSort(event.target.value as Sort)}
-            className="h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-sm transition focus-visible:border-brand"
-          >
-            <option value="soonest">Soonest first</option>
-            <option value="latest">Latest first</option>
-            <option value="price">Highest price</option>
-          </select>
+          <label className="flex flex-col gap-1.5">
+            <span className="field-label">Sort</span>
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as Sort)}
+              className="h-11 rounded-lg border border-line bg-surface px-3 text-sm text-ink transition focus-visible:border-brand sm:h-10"
+            >
+              <option value="soonest">Soonest first</option>
+              <option value="latest">Latest first</option>
+              <option value="price">Highest price</option>
+            </select>
+          </label>
         </div>
-      </div>
+      )}
 
       {visible.length === 0 ? (
         <EmptyState
           icon={<SearchIcon className="size-6" />}
           title="No bookings match your search"
-          description="Try a different pitch name or clear the search box."
+          description="Try a pitch name, a date like “20 Dec”, or a serial."
         />
       ) : (
-        <ul className="flex flex-col gap-3">
-          {visible.map((booking) => {
-            const confirming = pendingCancel === booking.id
-            return (
-              <li key={booking.id}>
-                <Ticket
-                  stub={
-                    <div className="flex items-end justify-between gap-3 sm:block">
-                      <div>
-                        <p className="field-label text-stub-ink">
-                          {formatDate(booking.date).split(' ')[0]}
-                        </p>
-                        <p className="font-display text-3xl text-ink">
-                          {formatDate(booking.date).split(' ').slice(1).join(' ')}
-                        </p>
-                        <p className="mt-1 font-display text-lg text-ink">
-                          {formatTimeRange(booking.startTime, booking.durationHours)}
-                        </p>
-                      </div>
-                      <p className="text-xs font-semibold text-stub-ink sm:mt-3">
-                        Nº {booking.id}
-                      </p>
-                    </div>
-                  }
+        <>
+          <section aria-labelledby="upcoming-heading">
+            <h2 id="upcoming-heading" className="font-display text-2xl uppercase">
+              Upcoming
+            </h2>
+            {upcoming.length > 0 ? (
+              <ul className="mt-3 flex flex-col gap-3">{upcoming.map(renderTicket)}</ul>
+            ) : (
+              <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
+                Nothing booked ahead.
+                <button
+                  ref={browseRef}
+                  type="button"
+                  onClick={onBrowse}
+                  className={buttonClass('link')}
                 >
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="truncate font-display text-xl text-ink">{booking.pitchName}</p>
-                      <MapLink
-                        location={{ name: booking.pitchName, address: booking.address }}
-                        className="mt-0.5 block truncate text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
-                      >
-                        {booking.address}
-                      </MapLink>
-                      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-                        <TicketField label="Duration">{formatDuration(booking.durationHours)}</TicketField>
-                        <TicketField label="Status">
-                          <StatusMark status={booking.status ?? 'CONFIRMED'} />
-                        </TicketField>
-                      </dl>
-                    </div>
+                  Browse pitches
+                </button>
+              </p>
+            )}
+          </section>
 
-                    <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
-                      <span className="font-display text-2xl text-ink">
-                        {formatCurrency(booking.total)}
-                      </span>
-                      {confirming ? (
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            autoFocus
-                            onClick={() => {
-                              onCancel(booking)
-                              setPendingCancel(null)
-                              setCancelledOne(true)
-                              searchRef.current?.focus()
-                            }}
-                            className={buttonClass('danger', 'sm')}
-                          >
-                            Confirm cancel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPendingCancel(null)
-                              setReturnFocusId(booking.id)
-                            }}
-                            className={buttonClass('secondary', 'sm')}
-                          >
-                            Keep
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          autoFocus={returnFocusId === booking.id}
-                          onClick={() => {
-                            setReturnFocusId(null)
-                            setPendingCancel(booking.id)
-                          }}
-                          className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink-muted shadow-sm transition hover:border-danger/40 hover:text-danger focus-visible:outline-danger sm:h-9"
-                        >
-                          <TrashIcon className="size-3.5" />
-                          Cancel
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </Ticket>
-              </li>
-            )
-          })}
-        </ul>
+          {history.length > 0 && (
+            <section aria-labelledby="history-heading">
+              <h2 id="history-heading" className="font-display text-2xl uppercase text-ink-muted">
+                Played & cancelled
+              </h2>
+              <ul className="mt-3 flex flex-col gap-3">{history.map(renderTicket)}</ul>
+            </section>
+          )}
+        </>
       )}
     </div>
   )

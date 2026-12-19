@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AlertIcon, CheckIcon, CloseIcon, InfoIcon } from './Icons'
 
@@ -39,15 +39,22 @@ export function Toast({
   toast: ToastMessage
   onDismiss: (id: number) => void
 }) {
+  // Hover or focus holds the toast; leaving restarts the full timer.
+  const [paused, setPaused] = useState(false)
   useEffect(() => {
+    if (paused) return
     const timer = window.setTimeout(() => onDismiss(toast.id), 4500)
     return () => window.clearTimeout(timer)
-  }, [toast.id, onDismiss])
+  }, [toast.id, onDismiss, paused])
 
   const tone = tones[toast.tone]
 
   return (
     <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
       className="pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-xl border border-line bg-surface p-3.5 shadow-lg shadow-ink/10"
     >
       <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${tone.ring}`}>

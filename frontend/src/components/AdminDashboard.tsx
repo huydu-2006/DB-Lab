@@ -40,6 +40,15 @@ const statusLabel: Record<string, string> = {
   CANCELLED: 'Cancelled',
 }
 
+// The one action the desk most often takes next, shown as a button on the row.
+const NEXT_STEP: Record<string, { status: string; label: string }> = {
+  PENDING: { status: 'CONFIRMED', label: 'Confirm' },
+  CONFIRMED: { status: 'COMPLETED', label: 'Mark played' },
+}
+
+// Statuses that end a booking for good: ask before applying them.
+const FINAL = new Set(['CANCELLED', 'NO_SHOW'])
+
 function paymentNote(row: ApiBooking): string {
   if (row.paid_amount <= 0) return 'Unpaid'
   if (row.paid_amount >= row.total_amount) return 'Paid in full'
@@ -53,6 +62,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [scope, setScope] = useState<'day' | 'all'>('day')
+  const [confirming, setConfirming] = useState<{ id: number; status: string } | null>(null)
 
   const isAdmin = role === 'ADMIN'
   const isSample = token === null
@@ -106,8 +116,11 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
     [rows, scope, date],
   )
 
-  const revenueLabel =
-    report && report.from_date === report.to_date ? 'Revenue (today)' : 'Revenue (30 days)'
+  const period =
+    report && report.from_date === report.to_date
+      ? formatRelativeDate(report.from_date).toLowerCase()
+      : '30 days'
+  const revenueLabel = `Revenue (${period})`
 
   return (
     <div className="flex flex-col gap-6">
@@ -172,7 +185,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
             <div
               role="group"
               aria-label="Which bookings to show"
-              className="flex gap-1 rounded-xl bg-surface-muted p-1"
+              className="flex gap-1"
             >
               {(
                 [
@@ -187,8 +200,8 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                   onClick={() => setScope(value)}
                   className={
                     scope === value
-                      ? 'min-h-9 rounded-lg bg-surface px-3 text-sm font-semibold text-ink shadow-sm'
-                      : 'min-h-9 rounded-lg px-3 text-sm font-medium text-ink-muted transition hover:text-ink'
+                      ? 'min-h-11 rounded-lg bg-board px-3 text-sm font-semibold text-white sm:min-h-9'
+                      : 'min-h-11 rounded-lg border border-line px-3 text-sm font-medium text-ink-muted transition hover:border-line-strong hover:text-ink sm:min-h-9'
                   }
                 >
                   {label}
@@ -228,12 +241,13 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b-2 border-line-strong text-left [&>th]:field-label">
+                  <th className="py-2 pr-3">Serial</th>
                   <th className="py-2 pr-3">Customer</th>
                   <th className="py-2 pr-3">Pitch</th>
                   <th className="py-2 pr-3">When</th>
                   <th className="py-2 pr-3">Total · payment</th>
                   <th className="py-2 pr-3">Status</th>
-                  <th className="py-2">Set status</th>
+                  <th className="py-2">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -241,6 +255,9 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                   const booking = apiBookingToBooking(raw)
                   return (
                     <tr key={raw.booking_id} className="border-b border-line/60">
+                      <td className="py-2.5 pr-3 text-xs font-semibold whitespace-nowrap text-stub-ink">
+                        Nº BK-{raw.booking_id}
+                      </td>
                       <td className="py-2.5 pr-3 font-medium text-ink">{raw.user_name}</td>
                       <td className="py-2.5 pr-3 text-ink-muted">{raw.field_name}</td>
                       <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-ink-muted">
@@ -257,21 +274,67 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                         <StatusMark status={raw.status} />
                       </td>
                       <td className="py-2.5">
-                        <select
-                          value={raw.status}
-                          disabled={busyId === raw.booking_id}
-                          aria-label={`Set status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
-                          onChange={(event) =>
-                            void changeStatus(raw.booking_id, event.target.value)
-                          }
-                          className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink shadow-sm transition focus-visible:border-brand"
-                        >
-                          {STATUS_OPTIONS.map((option) => (
-                            <option key={option} value={option}>
-                              {statusLabel[option]}
-                            </option>
-                          ))}
-                        </select>
+                        {confirming?.id === raw.booking_id ? (
+                          <div className="flex items-center gap-2 whitespace-nowrap">
+                            <span className="text-sm text-ink">
+                              Mark {statusLabel[confirming.status].toLowerCase()}?
+                            </span>
+                            <button
+                              type="button"
+                              autoFocus
+                              onClick={() => {
+                                setConfirming(null)
+                                void changeStatus(raw.booking_id, confirming.status)
+                              }}
+                              className={buttonClass('danger', 'sm')}
+                            >
+                              Yes
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirming(null)}
+                              className={buttonClass('secondary', 'sm')}
+                            >
+                              Keep
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            {NEXT_STEP[raw.status] && (
+                              <button
+                                type="button"
+                                disabled={busyId === raw.booking_id}
+                                onClick={() =>
+                                  void changeStatus(raw.booking_id, NEXT_STEP[raw.status].status)
+                                }
+                                aria-label={`${NEXT_STEP[raw.status].label}: ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
+                                className={buttonClass('primary', 'sm')}
+                              >
+                                {NEXT_STEP[raw.status].label}
+                              </button>
+                            )}
+                            <select
+                              value=""
+                              disabled={busyId === raw.booking_id}
+                              aria-label={`Change status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
+                              onChange={(event) => {
+                                const next = event.target.value
+                                if (FINAL.has(next)) setConfirming({ id: raw.booking_id, status: next })
+                                else void changeStatus(raw.booking_id, next)
+                              }}
+                              className="h-11 rounded-lg border border-line bg-surface px-2 text-sm text-ink-muted transition focus-visible:border-brand sm:h-9"
+                            >
+                              <option value="" disabled>
+                                Change…
+                              </option>
+                              {STATUS_OPTIONS.filter((option) => option !== raw.status).map((option) => (
+                                <option key={option} value={option}>
+                                  {statusLabel[option]}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   )
@@ -285,7 +348,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
       {isAdmin && report && report.top_customers.length > 0 && (
         <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
           <h3 className="font-display text-xl uppercase text-ink">
-            Top customers{report.from_date === report.to_date ? ' (today)' : ' (30 days)'}
+            Top customers ({period})
           </h3>
           <ul className="mt-3 flex flex-col gap-2 text-sm">
             {report.top_customers.slice(0, 5).map((customer) => (

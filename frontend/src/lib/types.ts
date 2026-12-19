@@ -53,7 +53,7 @@ export type Booking = {
 
 export type PriceRange = 'all' | 'low' | 'mid' | 'high'
 
-export type StatusFilter = 'all' | 'available' | 'booked'
+export type StatusFilter = 'all' | 'available' | 'evening' | 'booked'
 
 export type SortOption = 'recommended' | 'price-asc' | 'price-desc'
 
