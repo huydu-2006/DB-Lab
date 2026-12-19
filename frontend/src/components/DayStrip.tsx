@@ -1,15 +1,16 @@
 import { PRIME_START_HOUR, buildSlots, isPrimeTime, type SlotState } from '../lib/booking'
 import type { Pitch } from '../lib/types'
 
+// Bookings print in ink so they stand out; free time is a pale ultramarine field.
 const cell: Record<SlotState, string> = {
-  free: 'bg-brand',
-  taken: 'bg-line-strong',
+  free: 'bg-brand/30',
+  taken: 'bg-ink',
   past: 'bg-surface-muted',
 }
 
 /**
- * A pitch's day printed as a strip: one cell per 30-minute slot, ultramarine
- * where it is free, grey where it is booked or already started, with the
+ * A pitch's day printed as a strip: one cell per 30-minute slot, pale
+ * ultramarine where it is free, ink where it is booked, blank once started, with the
  * prime-time stretch underlined in marigold. States come in buildSlots order.
  */
 export function DayStrip({ pitch, states, label }: { pitch: Pitch; states: SlotState[]; label: string }) {

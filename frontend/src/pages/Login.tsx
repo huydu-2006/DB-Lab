@@ -130,11 +130,11 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
 
         <div className="max-w-lg">
           <p className="font-display text-5xl uppercase leading-[0.95] md:text-7xl">
-            Your matchday command centre.
+            Never double-booked.
           </p>
           <p className="mt-5 hidden max-w-sm text-sm leading-relaxed text-board-muted md:block">
-            Find a pitch, lock in a slot, and keep every booking in one place. Every booking
-            comes back as a ticket with its own serial.
+            Every slot is guarded by the stadium database, so two teams can never hold the same
+            pitch at the same time. Your booking comes back as a ticket with its own serial.
           </p>
         </div>
 
@@ -154,7 +154,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
           className="w-full max-w-sm rounded-xl border border-line bg-surface p-6 shadow-sm md:p-8"
         >
           <h1 className="font-display text-3xl uppercase text-ink">
-            {mode === 'signin' ? 'Welcome back' : 'Create your account'}
+            {mode === 'signin' ? 'Sign in' : 'Create your account'}
           </h1>
           <p className="mt-1.5 text-sm text-ink-muted">
             {mode === 'signin'
@@ -348,7 +348,7 @@ function SampleTicket({ on, className }: { on: 'board' | 'canvas'; className?: s
             <p className="font-display text-3xl text-ink">26 Dec</p>
           </div>
           <div className="sm:mt-3">
-            <p className="field-label text-stub-ink">Kick-off</p>
+            <p className="field-label text-stub-ink">Time</p>
             <p className="font-display text-lg text-ink">19:00 – 20:30</p>
           </div>
         </div>

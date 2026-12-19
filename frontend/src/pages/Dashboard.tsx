@@ -9,6 +9,7 @@ import { EmptyState, Badge } from '../components/ui/Badge'
 import { Select } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
 import {
+  ApiError,
   ApiUnavailableError,
   apiBookingToBooking,
   apiFieldToPitch,
@@ -32,6 +33,7 @@ import {
   getSlotStates,
   priceRanges,
   priceWindow,
+  sampleTakenSlots,
   summarizeDay,
   type DayAvailability,
 } from '../lib/booking'
@@ -56,6 +58,17 @@ import type {
 
 const fieldClass =
   'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-brand sm:h-10'
+
+/** Plain words for the API's refusals; the 409 is the database's no-overlap guarantee at work. */
+function bookingErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 409) {
+    return 'Another team just took part of that time. The stadium database blocked the overlap, so nothing was booked. Pick another start time.'
+  }
+  if (error instanceof ApiError && error.status === 422) {
+    return 'That time is not on the 30-minute grid. Pick a start time from the list.'
+  }
+  return error instanceof Error ? error.message : 'Could not create the booking.'
+}
 
 const sortLabels: Record<SortOption, string> = {
   recommended: 'Bookable first',
@@ -82,6 +95,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [priceRange, setPriceRange] = useState<PriceRange>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [sort, setSort] = useState<SortOption>('recommended')
+  // The desk works on today even after closing; players are moved on to tomorrow.
+  const [adminDate, setAdminDate] = useState(today)
   // Phones show format and search; the rest opens on request so the pitches stay in view.
   const [moreFilters, setMoreFilters] = useState(false)
 
@@ -223,7 +238,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     if (apiUp) return apiFree
     return new Map(
       activePitches.map((pitch) => {
-        const slots = getSlotStates(pitch, date, bookings, nowHour)
+        const slots = getSlotStates(pitch, date, bookings, nowHour, sampleTakenSlots(pitch, date, today))
         return [
           pitch.id,
           {
@@ -234,7 +249,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         ] as const
       }),
     )
-  }, [apiUp, apiFree, activePitches, date, bookings, nowHour])
+  }, [apiUp, apiFree, activePitches, date, bookings, nowHour, today])
 
   const search = location.trim().toLowerCase()
   const visiblePitches = useMemo(() => {
@@ -313,12 +328,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             start: start.slice(0, 5),
             durationHours,
             total: created.total_amount,
+            status: created.status,
           })
         } catch (error) {
-          setDialogError(
-            error instanceof Error ? error.message : 'Could not create the booking.',
-          )
-          // the slot map may be stale — reload it
+          setDialogError(bookingErrorMessage(error))
+          // The grid the user chose from is stale: reload it and the card counts.
+          setSlotsReload((count) => count + 1)
           void refreshAvailability(date).catch(() => undefined)
         } finally {
           setDialogBusy(false)
@@ -328,7 +343,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     }
 
     // ----- offline demo path: priced exactly like the dialog's quote -----
-    const quote = priceWindow(getSlotStates(pitch, date, bookings, nowHour), start, durationHours)
+    const quote = priceWindow(
+      getSlotStates(pitch, date, bookings, nowHour, sampleTakenSlots(pitch, date, today)),
+      start,
+      durationHours,
+    )
     if (!quote) {
       setDialogError('That time is no longer free. Pick another start time.')
       return
@@ -352,11 +371,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       durationHours,
       pricePerHour: pitch.pricePerHour,
       total: price,
+      // Like the API: a new booking waits for the desk to confirm it.
+      status: 'PENDING',
       createdAt: new Date().toISOString(),
     }
 
     setBookings((current) => [...current, booking])
-    setIssued({ serial: booking.id, start, durationHours, total: price })
+    setIssued({ serial: booking.id, start, durationHours, total: price, status: 'PENDING' })
   }
 
   const cancelBooking = (booking: Booking) => {
@@ -520,8 +541,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               </label>
               <Select
                 id="play-date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
+                value={tab === 'admin' ? adminDate : date}
+                onChange={(event) =>
+                  (tab === 'admin' ? setAdminDate : setDate)(event.target.value)
+                }
                 className="w-40"
               >
                 {dates.map((value) => (
@@ -536,28 +559,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
         {tab === 'pitches' ? (
           <section className="mt-8" aria-labelledby="pitches-heading">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="pitches-heading" className="font-display text-2xl uppercase">
-                Pitches
-              </h2>
-              <div className="flex items-center gap-3 text-sm text-ink-muted">
-                <span>
-                  Showing <span className="font-medium text-ink">{visiblePitches.length}</span> of{' '}
-                  {total}
-                </span>
-                {hasFilters && (
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className={buttonClass('link')}
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-            </div>
+            {/* The page title already names the task; the heading stays for screen readers. */}
+            <h2 id="pitches-heading" className="sr-only">
+              Pitches
+            </h2>
 
-            <div className="mt-4 flex flex-col gap-3 border-y border-line-strong py-4 lg:flex-row lg:items-end">
+            <div className="flex flex-col gap-3 border-y border-line-strong py-4 lg:flex-row lg:items-end">
               <div className="flex flex-col gap-1.5">
                 <span id="format-label" className="field-label">
                   Format
@@ -569,7 +576,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                       type="button"
                       aria-pressed={type === option}
                       onClick={() => setType(option)}
-                      className={`h-11 rounded-lg px-3 text-sm font-semibold transition sm:h-10 ${
+                      className={`h-11 whitespace-nowrap rounded-lg px-1.5 text-sm font-semibold transition sm:h-10 sm:px-3 ${
                         type === option
                           ? 'bg-board text-white'
                           : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
@@ -648,6 +655,18 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               </div>
             </div>
 
+            <div className="mt-3 flex items-center justify-between gap-3 text-sm text-ink-muted">
+              <p aria-live="polite">
+                Showing <span className="font-medium text-ink">{visiblePitches.length}</span> of{' '}
+                {total} pitches · {formatRelativeDate(date).toLowerCase()}
+              </p>
+              {hasFilters && (
+                <button type="button" onClick={resetFilters} className={buttonClass('link')}>
+                  Reset filters
+                </button>
+              )}
+            </div>
+
             {visiblePitches.length === 0 ? (
               <div className="mt-4">
                 <EmptyState
@@ -695,19 +714,21 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               Staff & revenue
             </h2>
             {apiUp && token && token !== 'demo' ? (
-              <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} date={date} />
+              <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} date={adminDate} />
             ) : (
               <AdminDashboard
+                // A new day gets a fresh sample schedule.
+                key={adminDate}
                 token={null}
                 role={session?.user.role ?? 'CUSTOMER'}
-                date={date}
+                date={adminDate}
                 sample={{
-                  rows: sampleAdminBookings(activePitches, bookings, today, nowHour),
+                  rows: sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today),
                   buildReport: (rows) =>
                     sampleReport(
-                      rows.filter((row) => row.booking_date === date),
+                      rows.filter((row) => row.booking_date === adminDate),
                       activePitches,
-                      date,
+                      adminDate,
                     ),
                 }}
               />

@@ -112,16 +112,32 @@ export function isPast(start: string, today: string, nowHour: number): boolean {
  * Bookings made through the app are layered on top of the pitch's own
  * `takenSlots`, which only describe today.
  */
+/**
+ * Offline demo only: the catalogue's busy slots, moved by up to two hours either
+ * way depending on the date and the pitch, so every day in the booking window
+ * has believable contention instead of an empty grid.
+ */
+export function sampleTakenSlots(pitch: Pitch, date: string, today: string): string[] {
+  if (date === today) return pitch.takenSlots
+  const days = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000)
+  const shift = (((days + pitch.id) % 5) + 5) % 5 - 2
+  const open = minutesOf(pitch.openAt)
+  const close = minutesOf(pitch.closeAt)
+  return pitch.takenSlots
+    .map((start) => minutesOf(start) + shift * 60)
+    .filter((minute) => minute >= open && minute + SLOT_MINUTES <= close)
+    .map((minute) => fromDecimalHours(minute / 60))
+}
+
 export function getSlotStates(
   pitch: Pitch,
   date: string,
   bookings: Booking[],
   nowHour: number,
+  /** Sample bookings already on the pitch. Defaults to the catalogue's for today only. */
+  sampleTaken: string[] = date === todayISOIn(APP_TIME_ZONE) ? pitch.takenSlots : [],
 ): Slot[] {
-  const taken = new Set<string>()
-  if (date === todayISOIn(APP_TIME_ZONE)) {
-    pitch.takenSlots.forEach((slot) => taken.add(slot))
-  }
+  const taken = new Set<string>(sampleTaken)
   bookings
     .filter((booking) => booking.pitchId === pitch.id && booking.date === date)
     .forEach((booking) => {

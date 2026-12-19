@@ -1,3 +1,5 @@
+import { APP_TIME_ZONE } from './booking'
+
 const VND = new Intl.NumberFormat('vi-VN', {
   maximumFractionDigits: 0,
 })
@@ -92,7 +94,11 @@ export function formatDate(isoDate: string): string {
 }
 
 /** "2026-11-07" -> "Today" / "Tomorrow" / "Sat 7 Nov" */
-export function formatRelativeDate(isoDate: string, today = todayISO()): string {
+export function formatRelativeDate(
+  isoDate: string,
+  // The stadium's today, not the viewer's machine.
+  today = todayISOIn(APP_TIME_ZONE),
+): string {
   if (isoDate === today) return 'Today'
   if (isoDate === addDays(today, 1)) return 'Tomorrow'
   return formatDate(isoDate)

@@ -10,6 +10,7 @@ import {
   getSlotStates,
   hasAvailability,
   isPast,
+  sampleTakenSlots,
   summarizeDay,
   isPrimeTime,
   priceBooking,
@@ -326,5 +327,27 @@ describe('summarizeDay', () => {
     const states = buildSlots(court1).map((): SlotState => 'past')
     expect(summarizeDay(court1, states)).toEqual({ freeHours: 0, eveningFreeHours: 0, closed: true })
     expect(summarizeDay(court1, []).closed).toBe(false)
+  })
+})
+
+describe('sampleTakenSlots', () => {
+  it('keeps the catalogue slots today and shifts them whole hours on other days', () => {
+    expect(sampleTakenSlots(court1, TODAY, TODAY)).toEqual(court1.takenSlots)
+    const tomorrow = sampleTakenSlots(court1, TOMORROW, TODAY)
+    expect(tomorrow.length).toBeGreaterThan(0)
+    const shifts = tomorrow.map(
+      (start, index) => Number(start.slice(0, 2)) - Number(court1.takenSlots[index].slice(0, 2)),
+    )
+    expect(new Set(shifts).size).toBe(1)
+    expect(Math.abs(shifts[0])).toBeLessThanOrEqual(2)
+  })
+
+  it('never places a sample booking outside opening hours', () => {
+    for (let day = 1; day < 14; day += 1) {
+      const date = `2026-11-${String(7 + day).padStart(2, '0')}`
+      for (const start of sampleTakenSlots(court1, date, TODAY)) {
+        expect(buildSlots(court1)).toContain(start)
+      }
+    }
   })
 })

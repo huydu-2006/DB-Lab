@@ -5,19 +5,22 @@ import {
   PRIME_SURCHARGE,
   findConflict,
   getSlotStates,
+  APP_TIME_ZONE,
   isPrimeTime,
   priceWindow,
+  sampleTakenSlots,
 } from '../lib/booking'
 import {
   formatCurrency,
   formatDate,
   formatDuration,
   formatTimeRange,
+  todayISOIn,
 } from '../lib/format'
 import type { Booking, Pitch } from '../lib/types'
 import type { Slot } from '../lib/booking'
 import type { ApiServiceItem } from '../lib/api'
-import { AlertIcon, CheckIcon } from './ui/Icons'
+import { AlertIcon } from './ui/Icons'
 import { StatusMark } from './ui/StatusMark'
 import { Ticket, TicketField } from './ui/Ticket'
 import { Modal } from './ui/Modal'
@@ -26,7 +29,14 @@ import { buttonClass } from './ui/button'
 export type BookingExtra = { serviceId: number; quantity: number }
 export type BookingPayment = { deposit: boolean; method: string }
 /** A booking the server (or the offline demo) has just accepted. */
-export type IssuedTicket = { serial: string; start: string; durationHours: number; total: number }
+export type IssuedTicket = {
+  serial: string
+  start: string
+  durationHours: number
+  total: number
+  /** As stored: PENDING until the desk confirms it. */
+  status: string
+}
 
 type BookingDialogProps = {
   pitch: Pitch | null
@@ -133,7 +143,13 @@ export function BookingDialog({
       live
         ? (liveSlots ?? [])
         : pitch
-          ? getSlotStates(pitch, date, bookings, nowHour)
+          ? getSlotStates(
+              pitch,
+              date,
+              bookings,
+              nowHour,
+              sampleTakenSlots(pitch, date, todayISOIn(APP_TIME_ZONE)),
+            )
           : [],
     [live, liveSlots, pitch, date, bookings, nowHour],
   )
@@ -195,14 +211,19 @@ export function BookingDialog({
               <dl className="mt-4 grid grid-cols-3 gap-3">
                 <TicketField label="Serial">Nº {issued.serial}</TicketField>
                 <TicketField label="Status">
-                  <StatusMark status="CONFIRMED" />
+                  <StatusMark status={issued.status} />
                 </TicketField>
                 <TicketField label="Total">{formatCurrency(issued.total)}</TicketField>
               </dl>
             </div>
           </Ticket>
           <p className="mt-4 text-sm text-ink-muted">
-            The pitch is held for you. Show the serial at the counter on match day.
+            No other team can book {pitch.name} from{' '}
+            {formatTimeRange(issued.start, issued.durationHours).replace(' – ', ' to ')}
+            {live ? ': the stadium database refuses any overlapping booking.' : '.'}{' '}
+            {issued.status === 'PENDING'
+              ? 'The desk confirms it; show the serial when you arrive.'
+              : 'Show the serial at the desk when you arrive.'}
           </p>
         </section>
       </Modal>
@@ -342,7 +363,6 @@ export function BookingDialog({
               disabled={!canConfirm}
               className={`${buttonClass('primary', 'lg')} flex-1 sm:flex-none`}
             >
-              <CheckIcon className="size-4" />
               {submitting
                 ? 'Saving…'
                 : depositAmount > 0

@@ -47,10 +47,21 @@ describe('sampleAdminBookings', () => {
     expect(Math.max(...hours)).toBeLessThanOrEqual(2)
   })
 
-  it('marks finished games completed and fully paid', () => {
+  it('settles finished games: completed and paid, the odd no-show keeping its deposit', () => {
     const rows = sampleAdminBookings(pitches, [], TODAY, 23.5)
-    expect(rows.every((row) => row.status === 'COMPLETED')).toBe(true)
-    expect(rows.every((row) => row.paid_amount === row.total_amount)).toBe(true)
+    expect(rows.every((row) => row.status === 'COMPLETED' || row.status === 'NO_SHOW')).toBe(true)
+    expect(rows.some((row) => row.status === 'NO_SHOW')).toBe(true)
+    for (const row of rows) {
+      const settled = row.status === 'COMPLETED' ? row.total_amount : Math.round(row.total_amount * 0.3)
+      expect(row.paid_amount).toBe(settled)
+    }
+  })
+
+  it('builds a future day of confirmed and pending games for that date', () => {
+    const rows = sampleAdminBookings(pitches, [], '2026-11-09', 23.5, TODAY)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.booking_date === '2026-11-09')).toBe(true)
+    expect(new Set(rows.map((row) => row.status))).toEqual(new Set(['CONFIRMED', 'PENDING']))
   })
 
   it('adds the demo user bookings unpaid', () => {

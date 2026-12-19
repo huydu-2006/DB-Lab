@@ -1,4 +1,4 @@
-import { PRIME_START_HOUR, summarizeDay, type SlotState } from '../lib/booking'
+import { PRIME_START_HOUR, PRIME_SURCHARGE, summarizeDay, type SlotState } from '../lib/booking'
 import { formatCurrency, formatDuration } from '../lib/format'
 import type { Pitch } from '../lib/types'
 import { Badge, StatusPill } from './ui/Badge'
@@ -51,7 +51,9 @@ export function PitchCard({ pitch, states, loading = false, onBook }: PitchCardP
         <dl className="mt-3 grid grid-cols-3 gap-3 border-y border-line py-3">
           <TicketField label="Format">{pitch.type}</TicketField>
           <TicketField label="Surface">{pitch.surface}</TicketField>
-          <TicketField label="Rate">{formatCurrency(pitch.pricePerHour)}/h</TicketField>
+          <TicketField label="Open">
+            {pitch.openAt}–{pitch.closeAt}
+          </TicketField>
         </dl>
 
         <div className="mt-3">
@@ -69,14 +71,21 @@ export function PitchCard({ pitch, states, loading = false, onBook }: PitchCardP
           )}
         </div>
 
-        <div className="mt-auto flex items-end justify-between gap-3 pt-4">
-          <ul className="flex flex-wrap gap-1.5" aria-label="Amenities">
-            {pitch.amenities.map((amenity) => (
-              <li key={amenity}>
-                <Badge tone="outline">{amenity}</Badge>
-              </li>
-            ))}
-          </ul>
+        <ul className="mb-4 mt-3 flex flex-wrap gap-1.5" aria-label="Amenities">
+          {pitch.amenities.map((amenity) => (
+            <li key={amenity}>
+              <Badge tone="outline">{amenity}</Badge>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-auto flex items-end justify-between gap-3 border-t border-line pt-3">
+          <p>
+            <span className="font-display text-2xl text-ink">{formatCurrency(pitch.pricePerHour)}</span>
+            <span className="block text-xs text-ink-muted">
+              per hour · from {PRIME_START_HOUR}:00 +{Math.round(PRIME_SURCHARGE * 100)}%
+            </span>
+          </p>
           <button
             type="button"
             onClick={() => onBook(pitch)}

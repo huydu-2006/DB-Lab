@@ -107,7 +107,8 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
               <div>
                 <p className="field-label text-stub-ink">{weekday}</p>
                 <p className="font-display text-3xl text-ink">{dayMonth.join(' ')}</p>
-                <p className="mt-1 font-display text-lg text-ink">
+                <p className="mt-2 field-label text-stub-ink">Time</p>
+                <p className="font-display text-lg text-ink">
                   {formatTimeRange(booking.startTime, booking.durationHours)}
                 </p>
               </div>

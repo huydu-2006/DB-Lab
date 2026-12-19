@@ -11,7 +11,11 @@ import {
   formatDate,
   formatRelativeDate,
   formatTimeRange,
+  nowHourIn,
+  toDecimalHours,
+  todayISOIn,
 } from '../lib/format'
+import { APP_TIME_ZONE } from '../lib/booking'
 import { EmptyState } from './ui/Badge'
 import { StatusMark } from './ui/StatusMark'
 import { buttonClass } from './ui/button'
@@ -65,6 +69,15 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
   const [confirming, setConfirming] = useState<{ id: number; status: string } | null>(null)
 
   const isAdmin = role === 'ADMIN'
+  const today = todayISOIn(APP_TIME_ZONE)
+  const nowHour = nowHourIn(APP_TIME_ZONE)
+  // A game can only be marked played once its time is over.
+  const nextStep = (row: ApiBooking) => {
+    const ended =
+      row.booking_date < today ||
+      (row.booking_date === today && toDecimalHours(row.end_time.slice(0, 5)) <= nowHour)
+    return row.status === 'CONFIRMED' && !ended ? undefined : NEXT_STEP[row.status]
+  }
   const isSample = token === null
 
   const load = useCallback(async () => {
@@ -253,6 +266,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
               <tbody>
                 {visible.map((raw) => {
                   const booking = apiBookingToBooking(raw)
+                  const next = nextStep(raw)
                   return (
                     <tr key={raw.booking_id} className="border-b border-line/60">
                       <td className="py-2.5 pr-3 text-xs font-semibold whitespace-nowrap text-stub-ink">
@@ -300,17 +314,17 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                           </div>
                         ) : (
                           <div className="flex items-center gap-2">
-                            {NEXT_STEP[raw.status] && (
+                            {next && (
                               <button
                                 type="button"
                                 disabled={busyId === raw.booking_id}
                                 onClick={() =>
-                                  void changeStatus(raw.booking_id, NEXT_STEP[raw.status].status)
+                                  void changeStatus(raw.booking_id, next.status)
                                 }
-                                aria-label={`${NEXT_STEP[raw.status].label}: ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
+                                aria-label={`${next.label}: ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
                                 className={buttonClass('primary', 'sm')}
                               >
-                                {NEXT_STEP[raw.status].label}
+                                {next.label}
                               </button>
                             )}
                             <select

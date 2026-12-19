@@ -1,4 +1,4 @@
-import { SLOT_MINUTES, slotPrice } from './booking'
+import { SLOT_MINUTES, sampleTakenSlots, slotPrice } from './booking'
 import { endTimeOf, toDecimalHours } from './format'
 import type { ApiBooking, ApiReport } from './api'
 import type { Booking, Pitch } from './types'
@@ -7,7 +7,8 @@ import type { Booking, Pitch } from './types'
 // lifecycle and the revenue report without SQL Server. The UI labels all of it
 // as sample data.
 
-const SAMPLE_TEAMS = ['Sample team A', 'Sample team B', 'Sample team C', 'Sample team D']
+// Invented teams; the admin page labels every row here as sample data.
+const SAMPLE_TEAMS = ['FC Bình Thạnh', 'Sài Gòn Old Boys', 'Kỹ sư Bách Khoa', 'Hội đá thứ Năm']
 const DEMO_USER_ID = 1
 const DEMO_USER_NAME = 'You (demo account)'
 const MAX_GAME_SLOTS = 4
@@ -42,14 +43,15 @@ function pitchAmount(pitch: Pitch, slots: string[]): number {
 export function sampleAdminBookings(
   pitches: Pitch[],
   bookings: Booking[],
-  today: string,
+  date: string,
   nowHour: number,
+  today = date,
 ): ApiBooking[] {
   const rows: ApiBooking[] = []
   let teamIndex = 0
   for (const pitch of pitches) {
     // A fully booked day is one long run; split it into games of up to 2 hours.
-    const games = slotRuns(pitch.takenSlots).flatMap((run) =>
+    const games = slotRuns(sampleTakenSlots(pitch, date, today)).flatMap((run) =>
       Array.from({ length: Math.ceil(run.slots.length / MAX_GAME_SLOTS) }, (_, index) => {
         const slots = run.slots.slice(index * MAX_GAME_SLOTS, (index + 1) * MAX_GAME_SLOTS)
         return {
@@ -61,8 +63,10 @@ export function sampleAdminBookings(
     )
     for (const run of games) {
       const amount = pitchAmount(pitch, run.slots)
-      const finished = toDecimalHours(run.end) <= nowHour
+      const finished = date < today || (date === today && toDecimalHours(run.end) <= nowHour)
       const pending = !finished && teamIndex % 3 === 2
+      // One finished game in six is a no-show: the team forfeits its 30% deposit.
+      const noShow = finished && teamIndex % 6 === 5
       const team = teamIndex % SAMPLE_TEAMS.length
       rows.push({
         // Kept clear of the BK-1001… serials the offline demo issues to the user.
@@ -71,15 +75,16 @@ export function sampleAdminBookings(
         user_name: SAMPLE_TEAMS[team],
         field_id: pitch.id,
         field_name: pitch.name,
-        booking_date: today,
+        booking_date: date,
         start_time: run.start,
         end_time: run.end,
-        status: finished ? 'COMPLETED' : pending ? 'PENDING' : 'CONFIRMED',
+        status: noShow ? 'NO_SHOW' : finished ? 'COMPLETED' : pending ? 'PENDING' : 'CONFIRMED',
         pitch_amount: amount,
         service_amount: 0,
         total_amount: amount,
-        // Completed games are settled; confirmed ones carry a 30% deposit.
-        paid_amount: finished ? amount : pending ? 0 : Math.round(amount * 0.3),
+        // Completed games are settled; confirmed ones and no-shows carry a 30% deposit.
+        paid_amount:
+          finished && !noShow ? amount : pending ? 0 : Math.round(amount * 0.3),
         services: [],
       })
       teamIndex += 1
