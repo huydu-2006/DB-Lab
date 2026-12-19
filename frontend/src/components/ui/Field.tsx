@@ -2,6 +2,7 @@ import type { ChangeEvent, ReactNode } from 'react'
 
 type FieldProps = {
   label: string
+  /** Input id; the error/hint gets id `${htmlFor}-message` for aria-describedby. */
   htmlFor?: string
   hint?: string
   error?: string
@@ -24,24 +25,26 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <p className="text-xs font-medium text-danger" role="alert">
+        <p id={htmlFor && `${htmlFor}-message`} className="text-xs font-medium text-danger" role="alert">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-ink-muted">{hint}</p>
+        <p id={htmlFor && `${htmlFor}-message`} className="text-xs text-ink-muted">
+          {hint}
+        </p>
       ) : null}
     </div>
   )
 }
 
 export const inputClass =
-  'h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand disabled:cursor-not-allowed disabled:bg-surface-muted/60 disabled:text-ink-muted'
+  'h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand disabled:cursor-not-allowed disabled:bg-surface-muted/60 disabled:text-ink-muted'
 
 export const inputErrorClass =
   'border-danger/60 focus-visible:border-danger focus-visible:outline-danger'
 
 export const selectClass =
-  'h-10 w-full appearance-none rounded-lg border border-line bg-white px-3 pr-9 text-sm text-ink shadow-sm transition focus-visible:border-brand'
+  'h-10 w-full appearance-none rounded-lg border border-line bg-surface px-3 pr-9 text-sm text-ink shadow-sm transition focus-visible:border-brand'
 
 export function SelectChevron() {
   return (

@@ -234,8 +234,18 @@ An Impeccable critique and audit of the frontend scored 22/40 (UX) and 13/20 (te
 - **Ratings removed** (sample data, per PRODUCT.md): no stars, review counts or "Top rated" sort. Data fields stay in the types.
 - `frontend/DESIGN.md` and `.impeccable/design.json` updated to the new tokens and slot-grid states.
 
-## Left (P2 from the audit)
-Shared `ui/Button`, toast live region and stable `onDismiss`, `aria-describedby` on field errors, focus after cancelling a booking, MapLink label, lazy-loaded Clerk, `prefers-reduced-motion`, "DB-Lab Football" title, dev copy on Login.
+## Follow-up: P2 fixes (same PR)
+- `components/ui/button.ts`: `buttonClass(variant, size)` replaces the copied button class strings; small buttons are 44px tall below `sm`.
+- Toasts announce through one always-mounted live region; `dismissToast` is stable, so timers no longer reset.
+- Field errors/hints get id `<input id>-message`, linked with `aria-describedby` on Login.
+- Cancel flow keeps focus: Confirm cancel gets focus, Keep returns it, and after cancelling it moves to search (or "Browse pitches" when the list empties).
+- MapLink: the accessible name starts with the visible address, plus "(opens Google Maps in a new tab)".
+- Clerk is lazy-loaded only when a publishable key is set (main bundle 380 kB → 295 kB).
+- `motion-reduce:` on the pitch-card lift and the availability bar; quantity steppers announce their value.
+- Title and hero label say "BK-88 Stadium"; Login eyebrow removed, dev copy reworded, demo box no longer a nested card; `bg-white` → `bg-surface`.
+
+## Still open
+Decorative centre line on the login hero crosses the headline; mobile filter card is long.
 
 ## Notes
 - Verified offline only (no SQL Server on this machine): lint, 59 tests, build, and a browser pass at 1280×800 and 390×844. Live mode paths were checked by reading the code, not run.

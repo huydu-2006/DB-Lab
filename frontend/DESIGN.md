@@ -352,7 +352,9 @@ Thân thiện, chắc chắn: nhìn là biết bấm được, và có phản h�
 - **Do** giữ một nút primary `brand-strong` cho mỗi vùng hành động. Các hành động phụ dùng nút secondary.
 - **Do** để outline focus chung trong `index.css` lo phần focus; chỉ đổi màu sang `danger` cho hành động phá hủy.
 - **Do** chỉ hiển thị dữ liệu có thật: không có điểm sao hay số review khi chưa có hệ thống review, và luôn gắn nhãn "sample data" cho dữ liệu offline.
-- **Do** tái sử dụng `Badge`, `StatusPill`, `Field`, `Select`, `Modal`, `Toast`, `EmptyState` trong `components/ui/` trước khi tạo cái mới.
+- **Do** tái sử dụng `Badge`, `StatusPill`, `Field`, `Select`, `Modal`, `Toast`, `EmptyState` và `buttonClass()` (primary, secondary, danger, link) trong `components/ui/` trước khi tạo cái mới. Không chép lại chuỗi class của nút.
+- **Do** cho mọi control trên mobile vùng chạm tối thiểu 44px (`buttonClass` đã lo việc này với size `sm` và `md`).
+- **Do** tắt chuyển động trang trí với `motion-reduce:` (card nhấc lên khi hover, skeleton nhấp nháy).
 - **Do** thể hiện trạng thái slot bằng cả màu lẫn hình (gạch ngang, legend, `aria-label`), không chỉ bằng màu.
 
 ### Don't:

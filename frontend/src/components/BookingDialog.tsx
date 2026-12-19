@@ -18,6 +18,7 @@ import type { Slot } from '../lib/booking'
 import type { ApiServiceItem } from '../lib/api'
 import { AlertIcon, CheckIcon, ClockIcon } from './ui/Icons'
 import { Modal } from './ui/Modal'
+import { buttonClass } from './ui/button'
 
 export type BookingExtra = { serviceId: number; quantity: number }
 export type BookingPayment = { deposit: boolean; method: string }
@@ -225,7 +226,7 @@ export function BookingDialog({
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="h-11 flex-1 whitespace-nowrap rounded-xl border border-line bg-surface px-4 text-sm font-medium text-ink-muted shadow-sm transition hover:bg-surface-muted hover:text-ink sm:flex-none"
+              className={`${buttonClass('secondary', 'lg')} flex-1 sm:flex-none`}
             >
               Cancel
             </button>
@@ -233,7 +234,7 @@ export function BookingDialog({
               type="button"
               onClick={submit}
               disabled={!canConfirm}
-              className="inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand-strong px-5 text-sm font-semibold text-white shadow-sm shadow-brand-strong/30 transition hover:bg-brand-deep active:translate-y-px disabled:cursor-not-allowed disabled:bg-ink-muted/40 disabled:shadow-none sm:flex-none"
+              className={`${buttonClass('primary', 'lg')} flex-1 sm:flex-none`}
             >
               <CheckIcon className="size-4" />
               {submitting
@@ -415,19 +416,23 @@ export function BookingDialog({
                         onClick={() => adjustQuantity(service.id, -1)}
                         aria-label={`Remove one ${service.name}`}
                         disabled={quantity === 0 || submitting}
-                        className="size-8 rounded-lg border border-line text-ink-muted transition hover:bg-surface-muted disabled:opacity-40"
+                        className="size-11 rounded-lg border border-line text-ink-muted transition hover:bg-surface-muted disabled:opacity-40 sm:size-8"
                       >
                         −
                       </button>
-                      <span className="w-6 text-center text-sm font-semibold tabular-nums">
+                      <output
+                        aria-live="polite"
+                        aria-label={`${quantity} ${service.name}`}
+                        className="w-6 text-center text-sm font-semibold tabular-nums"
+                      >
                         {quantity}
-                      </span>
+                      </output>
                       <button
                         type="button"
                         onClick={() => adjustQuantity(service.id, 1)}
                         aria-label={`Add one ${service.name}`}
                         disabled={service.stock === 0 || submitting}
-                        className="size-8 rounded-lg border border-line text-ink-muted transition hover:bg-surface-muted disabled:opacity-40"
+                        className="size-11 rounded-lg border border-line text-ink-muted transition hover:bg-surface-muted disabled:opacity-40 sm:size-8"
                       >
                         +
                       </button>

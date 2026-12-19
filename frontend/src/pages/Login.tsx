@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import Logo from '../Logo'
 import { Field, inputClass, inputErrorClass } from '../components/ui/Field'
+import { buttonClass } from '../components/ui/button'
 import {
   DEMO_EMAIL,
   DEMO_PASSWORD,
@@ -14,7 +15,6 @@ import {
   saveSession,
   type AuthSession,
 } from '../lib/api'
-import { ClerkAuth } from '../components/ClerkAuth'
 import {
   AlertIcon,
   EyeIcon,
@@ -31,9 +31,17 @@ type Mode = 'signin' | 'signup'
 // to the backend's /api/auth/dev/* endpoints.
 const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ?? ''
 
+const ClerkAuth = lazy(() =>
+  import('../components/ClerkAuth').then((module) => ({ default: module.ClerkAuth })),
+)
+
 function Login({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   if (clerkKey) {
-    return <ClerkAuth onLogin={onLogin} />
+    return (
+      <Suspense fallback={null}>
+        <ClerkAuth onLogin={onLogin} />
+      </Suspense>
+    )
   }
   return <DevLogin onLogin={onLogin} />
 }
@@ -114,13 +122,13 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   return (
     <div className="grid min-h-svh md:grid-cols-[1.05fr_1fr]">
       <aside
-        aria-label="DB-Lab Football"
+        aria-label="BK-88 Stadium"
         className="pitch-bg relative flex min-h-[280px] flex-col justify-between overflow-hidden p-8 md:min-h-0 md:p-14"
       >
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div className="absolute inset-x-[10%] top-1/2 h-px bg-emerald-900/10" />
-          <div className="absolute left-1/2 top-1/2 aspect-square w-[min(62%,340px)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-emerald-900/10" />
-          <div className="absolute left-1/2 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-900/15" />
+          <div className="absolute inset-x-[10%] top-1/2 h-px bg-ink/10" />
+          <div className="absolute left-1/2 top-1/2 aspect-square w-[min(62%,340px)] -translate-x-1/2 -translate-y-1/2 rounded-full border border-ink/10" />
+          <div className="absolute left-1/2 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink/15" />
         </div>
 
         <div className="relative z-10">
@@ -128,10 +136,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
         </div>
 
         <div className="relative z-10 max-w-md py-10">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-brand-strong">
-            Matchday, sorted
-          </p>
-          <p className="mt-3 text-3xl font-semibold leading-tight tracking-tight text-ink md:text-5xl">
+          <p className="text-3xl font-semibold leading-tight tracking-tight text-ink md:text-5xl">
             Your matchday command centre.
           </p>
           <p className="mt-4 hidden max-w-sm text-sm leading-relaxed text-ink-muted md:block">
@@ -170,16 +175,15 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
           </p>
 
           <div
-            role="tablist"
-            aria-label="Authentication mode"
+            role="group"
+            aria-label="Sign in or create an account"
             className="mt-5 grid grid-cols-2 rounded-xl border border-line bg-surface-muted p-1"
           >
             {(['signin', 'signup'] as const).map((option) => (
               <button
                 key={option}
                 type="button"
-                role="tab"
-                aria-selected={mode === option}
+                aria-pressed={mode === option}
                 onClick={() => switchMode(option)}
                 className={`h-9 rounded-lg text-sm font-semibold transition ${
                   mode === option
@@ -217,6 +221,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
                     setErrors((current) => ({ ...current, name: undefined, form: undefined }))
                   }}
                   aria-invalid={Boolean(errors.name)}
+                  aria-describedby={errors.name ? 'name-message' : undefined}
                   className={`${inputClass} ${errors.name ? inputErrorClass : ''}`}
                 />
               </Field>
@@ -237,6 +242,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
                     setErrors((current) => ({ ...current, email: undefined, form: undefined }))
                   }}
                   aria-invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? 'email-message' : undefined}
                   className={`${inputClass} pl-10 ${errors.email ? inputErrorClass : ''}`}
                 />
               </div>
@@ -257,6 +263,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
                     setErrors((current) => ({ ...current, password: undefined, form: undefined }))
                   }}
                   aria-invalid={Boolean(errors.password)}
+                  aria-describedby={errors.password ? 'password-message' : undefined}
                   className={`${inputClass} pl-10 pr-11 ${errors.password ? inputErrorClass : ''}`}
                 />
                 <button
@@ -277,14 +284,14 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
 
             <p className="text-xs leading-relaxed text-ink-muted">
               {mode === 'signin'
-                ? 'Accounts live in the SQL Server database via the FastAPI backend. The dev API signs you in on email alone; passwords and Google OAuth are verified by Clerk in production.'
-                : 'Creating an account stores your profile in the SQL Server USERS table.'}
+                ? 'Development sign-in: your email is enough, the password is not checked yet.'
+                : 'Your profile is saved to the stadium database.'}
             </p>
 
             <button
               type="submit"
               disabled={submitting}
-              className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-strong px-4 text-sm font-semibold text-white shadow-sm shadow-brand-strong/30 transition hover:bg-brand-deep active:translate-y-px disabled:cursor-wait disabled:bg-brand-strong/80"
+              className={`${buttonClass('primary', 'lg')} mt-1 w-full`}
             >
               {submitting && <SpinnerIcon className="size-4" />}
               {submitting
@@ -297,7 +304,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             </button>
           </div>
 
-          <div className="mt-6 rounded-xl border border-dashed border-line bg-surface-muted/50 p-3.5">
+          <div className="mt-6 border-t border-line pt-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
               Demo account
             </p>
@@ -310,7 +317,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             <button
               type="button"
               onClick={fillDemo}
-              className="mt-2 text-xs font-medium text-brand-strong hover:text-brand-deep hover:underline"
+              className={`${buttonClass('link')} mt-1`}
             >
               Fill demo credentials
             </button>

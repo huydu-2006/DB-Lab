@@ -13,6 +13,7 @@ import {
   formatTimeRange,
 } from '../lib/format'
 import { Badge, EmptyState } from './ui/Badge'
+import { buttonClass } from './ui/button'
 import { CalendarIcon, SparkIcon } from './ui/Icons'
 
 type AdminDashboardProps = {
@@ -218,7 +219,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
               <button
                 type="button"
                 onClick={() => void load()}
-                className="min-h-9 rounded-lg px-2 text-sm font-medium text-brand-strong hover:text-brand-deep hover:underline"
+                className={`${buttonClass('link')} px-2`}
               >
                 Refresh
               </button>

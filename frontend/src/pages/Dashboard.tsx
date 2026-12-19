@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import Logo from '../Logo'
 import { AdminDashboard } from '../components/AdminDashboard'
@@ -8,6 +8,7 @@ import { MyBookings } from '../components/MyBookings'
 import { PitchCard } from '../components/PitchCard'
 import { EmptyState, Badge } from '../components/ui/Badge'
 import { Select } from '../components/ui/Field'
+import { buttonClass } from '../components/ui/button'
 import {
   ApiUnavailableError,
   apiBookingToBooking,
@@ -23,7 +24,6 @@ import {
   BallIcon,
   CalendarIcon,
   ClockIcon,
-  PinIcon,
   SearchIcon,
   SparkIcon,
 } from '../components/ui/Icons'
@@ -55,7 +55,7 @@ import type {
 } from '../lib/types'
 
 const fieldClass =
-  'h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand'
+  'h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand'
 
 const sortLabels: Record<SortOption, string> = {
   recommended: 'Recommended',
@@ -86,9 +86,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     setToasts((current) => [...current, { id, tone, title, description }])
   }
 
-  const dismissToast = (id: number) => {
+  // Stable, so each Toast's auto-dismiss timer is not restarted on every render.
+  const dismissToast = useCallback((id: number) => {
     setToasts((current) => current.filter((toast) => toast.id !== id))
-  }
+  }, [])
 
   // Live API state (falls back to the mock data.ts catalogue when offline)
   const [livePitches, setLivePitches] = useState<Pitch[]>([])
@@ -473,7 +474,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             <button
               type="button"
               onClick={onLogout}
-              className="rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink-muted shadow-sm transition hover:bg-surface-muted hover:text-ink"
+              className={buttonClass('secondary', 'sm')}
             >
               Sign out
             </button>
@@ -592,7 +593,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="font-medium text-brand-strong hover:text-brand-deep hover:underline"
+                    className={buttonClass('link')}
                   >
                     Reset
                   </button>
@@ -668,20 +669,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                       onClick={() => setSort(option)}
                       className={
                         sort === option
-                          ? 'rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-strong'
-                          : 'rounded-full px-3 py-1 text-xs font-medium text-ink-muted transition hover:bg-surface-muted hover:text-ink'
+                          ? 'inline-flex min-h-11 items-center rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-strong sm:min-h-7'
+                          : 'inline-flex min-h-11 items-center rounded-full px-3 text-xs font-medium text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:min-h-7'
                       }
                     >
                       {sortLabels[option]}
                     </button>
                   ))}
                 </div>
-                {status !== 'all' && (
-                  <Badge tone="brand">
-                    <PinIcon className="size-3" />
-                    {status === 'available' ? 'Free slots' : 'Fully booked'}
-                  </Badge>
-                )}
               </div>
             </div>
 
@@ -695,7 +690,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     <button
                       type="button"
                       onClick={resetFilters}
-                      className="inline-flex h-10 items-center rounded-xl border border-line bg-white px-4 text-sm font-medium text-ink shadow-sm transition hover:bg-surface-muted"
+                      className={buttonClass('secondary', 'md')}
                     >
                       Clear filters
                     </button>

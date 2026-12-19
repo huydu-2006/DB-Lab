@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { formatCurrency, formatDate, formatDuration, formatTimeRange } from '../lib/format'
 import type { Booking } from '../lib/types'
 import { EmptyState } from './ui/Badge'
 import { CalendarIcon, SearchIcon, TrashIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
+import { buttonClass } from './ui/button'
 
 type MyBookingsProps = {
   bookings: Booking[]
@@ -17,6 +18,10 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('soonest')
   const [pendingCancel, setPendingCancel] = useState<string | null>(null)
+  // Focus targets for the cancel flow, so keyboard users never drop to <body>.
+  const [returnFocusId, setReturnFocusId] = useState<string | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const [cancelledOne, setCancelledOne] = useState(false)
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -48,7 +53,8 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
           <button
             type="button"
             onClick={onBrowse}
-            className="inline-flex h-10 items-center rounded-xl bg-brand-strong px-4 text-sm font-semibold text-white shadow-sm shadow-brand-strong/30 transition hover:bg-brand-deep"
+            autoFocus={cancelledOne}
+            className={buttonClass('primary', 'md')}
           >
             Browse pitches
           </button>
@@ -63,14 +69,16 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
         {[
           { label: 'Active bookings', value: String(bookings.length), hint: 'upcoming sessions' },
           { label: 'Hours reserved', value: formatDuration(totalHours), hint: 'on the pitch' },
-          { label: 'Total spend', value: formatCurrency(totalSpend), hint: 'incl. prime time' },
+          { label: 'Total spend', value: formatCurrency(totalSpend), hint: 'across all bookings' },
         ].map((item) => (
           <div key={item.label} className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
             <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">
               {item.label}
             </dt>
-            <dd className="mt-2 text-2xl font-semibold tabular-nums text-ink">{item.value}</dd>
-            <p className="mt-1 text-xs text-ink-muted">{item.hint}</p>
+            <dd className="mt-2 text-2xl font-semibold tabular-nums text-ink">
+              {item.value}
+              <span className="mt-1 block text-xs font-normal text-ink-muted">{item.hint}</span>
+            </dd>
           </div>
         ))}
       </dl>
@@ -79,12 +87,13 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
         <div className="relative flex-1">
           <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <input
+            ref={searchRef}
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search your bookings"
             aria-label="Search your bookings"
-            className="h-10 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand"
+            className="h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand"
           />
         </div>
         <div className="flex items-center gap-2">
@@ -95,7 +104,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
             id="booking-sort"
             value={sort}
             onChange={(event) => setSort(event.target.value as Sort)}
-            className="h-10 rounded-lg border border-line bg-white px-3 text-sm text-ink shadow-sm transition focus-visible:border-brand"
+            className="h-10 rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-sm transition focus-visible:border-brand"
           >
             <option value="soonest">Soonest first</option>
             <option value="latest">Latest first</option>
@@ -154,18 +163,24 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        autoFocus
                         onClick={() => {
                           onCancel(booking)
                           setPendingCancel(null)
+                          setCancelledOne(true)
+                          searchRef.current?.focus()
                         }}
-                        className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition hover:bg-danger-strong focus-visible:outline-danger"
+                        className={buttonClass('danger', 'sm')}
                       >
                         Confirm cancel
                       </button>
                       <button
                         type="button"
-                        onClick={() => setPendingCancel(null)}
-                        className="h-9 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink-muted transition hover:bg-surface-muted hover:text-ink"
+                        onClick={() => {
+                          setPendingCancel(null)
+                          setReturnFocusId(booking.id)
+                        }}
+                        className={buttonClass('secondary', 'sm')}
                       >
                         Keep
                       </button>
@@ -173,8 +188,12 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setPendingCancel(booking.id)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink-muted shadow-sm transition hover:border-danger/40 hover:text-danger focus-visible:outline-danger"
+                      autoFocus={returnFocusId === booking.id}
+                      onClick={() => {
+                        setReturnFocusId(null)
+                        setPendingCancel(booking.id)
+                      }}
+                      className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-ink-muted shadow-sm transition hover:border-danger/40 hover:text-danger focus-visible:outline-danger sm:h-9"
                     >
                       <TrashIcon className="size-3.5" />
                       Cancel

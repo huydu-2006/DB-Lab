@@ -3,6 +3,7 @@ import type { Pitch } from '../lib/types'
 import { Badge, StatusPill } from './ui/Badge'
 import { CalendarIcon, ClockIcon, PinIcon, UsersIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
+import { buttonClass } from './ui/button'
 
 type PitchCardProps = {
   pitch: Pitch
@@ -18,9 +19,9 @@ export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBoo
   const ratio = totalSlots === 0 ? 0 : freeSlots / totalSlots
 
   return (
-    <article className="flex flex-col rounded-2xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md">
+    <article className="flex flex-col rounded-2xl border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none">
       <div className="pitch-bg relative flex items-center justify-between rounded-t-2xl border-b border-line px-4 py-3">
-        <Badge tone="brand" className="bg-white/80 backdrop-blur">
+        <Badge tone="brand">
           <UsersIcon className="size-3.5" />
           {pitch.type}
         </Badge>
@@ -37,7 +38,6 @@ export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBoo
 
         <MapLink
           location={pitch}
-          label={pitch.name}
           className="mt-1.5 flex items-start gap-1.5 text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
         >
           <PinIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -73,7 +73,7 @@ export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBoo
             aria-label={loading ? 'Checking live availability' : `${freeSlots} of ${totalSlots} slots available`}
           >
             <div
-              className={`h-full rounded-full transition-all ${available ? 'bg-brand' : 'bg-ink-muted/30'}`}
+              className={`h-full rounded-full transition-[width] motion-reduce:transition-none ${available ? 'bg-brand' : 'bg-ink-muted/30'}`}
               style={{ width: `${Math.max(ratio * 100, available ? 6 : 0)}%` }}
             />
           </div>
@@ -94,7 +94,7 @@ export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBoo
             onClick={() => onBook(pitch)}
             disabled={!available}
             aria-label={`Book ${pitch.name}`}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-strong px-3.5 text-sm font-semibold text-white shadow-sm shadow-brand-strong/25 transition hover:bg-brand-deep active:translate-y-px disabled:cursor-not-allowed disabled:bg-ink-muted/30 disabled:shadow-none"
+            className={`${buttonClass('primary', 'sm')} shrink-0`}
           >
             <CalendarIcon className="size-3.5" />
             Book
