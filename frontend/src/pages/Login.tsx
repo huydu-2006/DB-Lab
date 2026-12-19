@@ -195,7 +195,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
           {errors.form && (
             <p
               role="alert"
-              className="mt-5 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-danger"
+              className="mt-5 flex items-start gap-2 rounded-xl bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
             >
               <AlertIcon className="mt-0.5 size-4 shrink-0" />
               {errors.form}
@@ -264,7 +264,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
-                  className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+                  className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink"
                 >
                   {showPassword ? (
                     <EyeOffIcon className="size-4" />
@@ -284,7 +284,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             <button
               type="submit"
               disabled={submitting}
-              className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-strong px-4 text-sm font-semibold text-white shadow-sm shadow-brand-strong/30 transition hover:bg-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/35 active:translate-y-px disabled:cursor-wait disabled:bg-brand-strong/80"
+              className="mt-1 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-strong px-4 text-sm font-semibold text-white shadow-sm shadow-brand-strong/30 transition hover:bg-brand-deep active:translate-y-px disabled:cursor-wait disabled:bg-brand-strong/80"
             >
               {submitting && <SpinnerIcon className="size-4" />}
               {submitting
@@ -310,7 +310,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             <button
               type="button"
               onClick={fillDemo}
-              className="mt-2 text-xs font-medium text-brand-strong hover:text-brand hover:underline"
+              className="mt-2 text-xs font-medium text-brand-strong hover:text-brand-deep hover:underline"
             >
               Fill demo credentials
             </button>

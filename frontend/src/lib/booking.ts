@@ -202,6 +202,58 @@ export function priceBooking(
   }
 }
 
+export type WindowQuote = {
+  /** The 30-minute slots the booking covers, in order. */
+  slots: Slot[]
+  standardHours: number
+  primeHours: number
+  standardSubtotal: number
+  primeSubtotal: number
+  total: number
+}
+
+/**
+ * Prices a booking window straight from a slot grid (live or offline), so the
+ * quote in the dialog and the total that gets saved always agree. Slot prices
+ * are hourly rates; each slot covers SLOT_MINUTES. Returns null when the
+ * window runs past the last slot or touches a slot that is not free.
+ */
+export function priceWindow(
+  slots: Slot[],
+  start: string,
+  durationHours: number,
+): WindowQuote | null {
+  const startIndex = slots.findIndex((slot) => slot.start === start)
+  const needed = Math.round((durationHours * 60) / SLOT_MINUTES)
+  if (startIndex < 0 || needed <= 0) return null
+  const window = slots.slice(startIndex, startIndex + needed)
+  if (window.length < needed || window.some((slot) => slot.state !== 'free')) {
+    return null
+  }
+
+  const slotHours = SLOT_MINUTES / 60
+  const quote: WindowQuote = {
+    slots: window,
+    standardHours: 0,
+    primeHours: 0,
+    standardSubtotal: 0,
+    primeSubtotal: 0,
+    total: 0,
+  }
+  for (const slot of window) {
+    const amount = Math.round(slot.price * slotHours)
+    if (isPrimeTime(slot.start)) {
+      quote.primeHours += slotHours
+      quote.primeSubtotal += amount
+    } else {
+      quote.standardHours += slotHours
+      quote.standardSubtotal += amount
+    }
+    quote.total += amount
+  }
+  return quote
+}
+
 /** Valid booking start times for the given duration, in chronological order. */
 export function availableStarts(
   pitch: Pitch,

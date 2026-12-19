@@ -13,6 +13,7 @@ import {
   isPrimeTime,
   priceBooking,
   priceRanges,
+  priceWindow,
   slotPrice,
 } from './booking'
 import { pitches } from './data'
@@ -236,6 +237,41 @@ describe('priceBooking', () => {
     const breakdown = priceBooking(court1, '09:00', 0.5)
     expect(breakdown.standardHours).toBe(0.5)
     expect(breakdown.total).toBe(140_000)
+  })
+})
+
+describe('priceWindow', () => {
+  const grid = () => getSlotStates(court1, TOMORROW, [], 10)
+
+  it('charges each 30-minute slot half its hourly rate', () => {
+    const quote = priceWindow(grid(), '09:00', 2)
+    expect(quote?.total).toBe(560_000)
+    expect(quote?.slots).toHaveLength(4)
+  })
+
+  it('agrees with priceBooking, so the quote and the saved total match', () => {
+    for (const [start, duration] of [['09:00', 2], ['16:30', 2], ['18:00', 1.5]] as const) {
+      expect(priceWindow(grid(), start, duration)?.total).toBe(
+        priceBooking(court1, start, duration).total,
+      )
+    }
+  })
+
+  it('splits standard and prime hours across 17:00', () => {
+    const quote = priceWindow(grid(), '16:30', 2)
+    expect(quote?.standardHours).toBe(0.5)
+    expect(quote?.primeHours).toBe(1.5)
+    expect(quote?.standardSubtotal).toBe(140_000)
+    expect(quote?.total).toBe((quote?.standardSubtotal ?? 0) + (quote?.primeSubtotal ?? 0))
+  })
+
+  it('returns null for windows that hit a taken slot or run past closing', () => {
+    const taken = getSlotStates(court1, TOMORROW, [
+      booking({ pitchId: 1, date: TOMORROW, startTime: '10:00', endTime: '11:00' }),
+    ], 10)
+    expect(priceWindow(taken, '09:30', 1)).toBeNull()
+    expect(priceWindow(grid(), court1.closeAt === '23:00' ? '22:00' : '22:30', 2)).toBeNull()
+    expect(priceWindow(grid(), '05:00', 1)).toBeNull()
   })
 })
 

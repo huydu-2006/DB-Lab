@@ -21,7 +21,7 @@ const tones: Record<
     icon: <CheckIcon className="size-4" />,
   },
   error: {
-    ring: 'text-danger bg-red-50',
+    ring: 'text-danger bg-danger-soft',
     bar: 'bg-danger',
     icon: <AlertIcon className="size-4" />,
   },
@@ -67,7 +67,7 @@ export function Toast({
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label="Dismiss notification"
-        className="-mr-1 -mt-1 grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+        className="-mr-1 -mt-1 grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-muted hover:text-ink"
       >
         <CloseIcon className="size-3.5" />
       </button>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   apiBookingToBooking,
   bookingsApi,
@@ -6,51 +6,68 @@ import {
   type ApiBooking,
   type ApiReport,
 } from '../lib/api'
-import { formatCurrency, formatDate, formatTimeRange } from '../lib/format'
-import { EmptyState } from './ui/Badge'
+import {
+  formatCurrency,
+  formatDate,
+  formatRelativeDate,
+  formatTimeRange,
+} from '../lib/format'
+import { Badge, EmptyState } from './ui/Badge'
 import { CalendarIcon, SparkIcon } from './ui/Icons'
 
 type AdminDashboardProps = {
-  token: string
+  /** API token; null runs the dashboard on offline sample data. */
+  token: string | null
   role: string
+  /** The "Play on" date; the bookings table defaults to this day. */
+  date: string
+  sample?: {
+    rows: ApiBooking[]
+    buildReport: (rows: ApiBooking[]) => ApiReport
+  }
 }
 
 const STATUS_OPTIONS = ['PENDING', 'CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED']
 
-const statusTone: Record<string, string> = {
-  PENDING: 'bg-amber-100 text-amber-800',
-  CONFIRMED: 'bg-emerald-100 text-emerald-800',
-  COMPLETED: 'bg-sky-100 text-sky-800',
-  CANCELLED: 'bg-red-100 text-red-700',
-  NO_SHOW: 'bg-zinc-200 text-zinc-700',
+const statusLabel: Record<string, string> = {
+  PENDING: 'Pending',
+  CONFIRMED: 'Confirmed',
+  COMPLETED: 'Completed',
+  NO_SHOW: 'No-show',
+  CANCELLED: 'Cancelled',
 }
 
-function StatusPill({ status }: { status: string }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusTone[status] ?? 'bg-surface-muted text-ink-muted'}`}
-    >
-      {status.replaceAll('_', ' ').toLowerCase()}
-    </span>
-  )
+const statusTone: Record<string, 'neutral' | 'outline' | 'danger'> = {
+  PENDING: 'outline',
+  CONFIRMED: 'neutral',
+  COMPLETED: 'neutral',
+  NO_SHOW: 'danger',
+  CANCELLED: 'danger',
+}
+
+function paymentNote(row: ApiBooking): string {
+  if (row.paid_amount <= 0) return 'Unpaid'
+  if (row.paid_amount >= row.total_amount) return 'Paid in full'
+  return `Deposit ${formatCurrency(row.paid_amount)}`
 }
 
 /** Staff/Admin command centre: booking lifecycle + revenue analytics. */
-export function AdminDashboard({ token, role }: AdminDashboardProps) {
-  const [bookings, setBookings] = useState<ApiBooking[]>([])
-  const [report, setReport] = useState<ApiReport | null>(null)
+export function AdminDashboard({ token, role, date, sample }: AdminDashboardProps) {
+  const [rows, setRows] = useState<ApiBooking[]>(sample?.rows ?? [])
+  const [liveReport, setLiveReport] = useState<ApiReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
+  const [scope, setScope] = useState<'day' | 'all'>('day')
 
   const isAdmin = role === 'ADMIN'
+  const isSample = token === null
 
   const load = useCallback(async () => {
+    if (!token) return
     try {
-      const list = await bookingsApi.all(token)
-      setBookings(list)
-      if (isAdmin) {
-        setReport(await reportsApi.revenue(token, 30))
-      }
+      setRows(await bookingsApi.all(token))
+      if (isAdmin) setLiveReport(await reportsApi.revenue(token, 30))
+      setError(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load admin data')
     }
@@ -61,7 +78,18 @@ export function AdminDashboard({ token, role }: AdminDashboardProps) {
     void load()
   }, [load])
 
+  const report = useMemo(
+    () => (sample ? sample.buildReport(rows) : liveReport),
+    [sample, rows, liveReport],
+  )
+
   const changeStatus = async (bookingId: number, status: string) => {
+    if (!token) {
+      setRows((current) =>
+        current.map((row) => (row.booking_id === bookingId ? { ...row, status } : row)),
+      )
+      return
+    }
     setBusyId(bookingId)
     try {
       await bookingsApi.updateStatus(token, bookingId, status)
@@ -73,12 +101,33 @@ export function AdminDashboard({ token, role }: AdminDashboardProps) {
     }
   }
 
+  const visible = useMemo(
+    () =>
+      rows
+        .filter((row) => scope === 'all' || row.booking_date === date)
+        .sort((a, b) =>
+          `${a.booking_date} ${a.start_time}`.localeCompare(`${b.booking_date} ${b.start_time}`),
+        ),
+    [rows, scope, date],
+  )
+
+  const revenueLabel =
+    report && report.from_date === report.to_date ? 'Revenue (today)' : 'Revenue (30 days)'
+
   return (
     <div className="flex flex-col gap-6">
+      {isSample && (
+        <p className="flex items-start gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink-muted">
+          <SparkIcon className="mt-0.5 size-4 shrink-0" />
+          Offline demo: these bookings and figures are sample data built from today&apos;s
+          schedule. Status changes stay in this browser tab.
+        </p>
+      )}
+
       {error && (
         <p
           role="alert"
-          className="rounded-xl bg-red-50 px-3 py-2.5 text-sm font-medium text-danger"
+          className="rounded-xl bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
         >
           {error}
         </p>
@@ -89,25 +138,25 @@ export function AdminDashboard({ token, role }: AdminDashboardProps) {
           <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
             <dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
               <SparkIcon className="size-4" />
-              Revenue (30 days)
+              {revenueLabel}
             </dt>
-            <dd className="mt-2 text-2xl font-semibold tabular-nums text-brand-strong">
+            <dd className="mt-2 text-2xl font-semibold tabular-nums text-ink">
               {formatCurrency(report.total_revenue)}
             </dd>
           </div>
           <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
             <dt className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
               <CalendarIcon className="size-4" />
-              Booked statuses
+              Bookings by status
             </dt>
             <dd className="mt-2 text-2xl font-semibold tabular-nums text-ink">
               {Object.values(report.status_counts).reduce((sum, n) => sum + n, 0)}
+              <span className="mt-1 block text-xs font-normal text-ink-muted">
+                {Object.entries(report.status_counts)
+                  .map(([status, count]) => `${statusLabel[status] ?? status} ${count}`)
+                  .join(' · ')}
+              </span>
             </dd>
-            <p className="mt-1 text-xs text-ink-muted">
-              {Object.entries(report.status_counts)
-                .map(([status, count]) => `${status.toLowerCase()} ${count}`)
-                .join(' · ')}
-            </p>
           </div>
           <div className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
             <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">
@@ -115,9 +164,9 @@ export function AdminDashboard({ token, role }: AdminDashboardProps) {
             </dt>
             <dd className="mt-2 flex flex-col gap-1 text-sm">
               {report.revenue_by_field.slice(0, 3).map((field) => (
-                <span key={field.field_id} className="flex justify-between">
+                <span key={field.field_id} className="flex justify-between gap-3">
                   <span className="truncate text-ink-muted">{field.name}</span>
-                  <span className="tabular-nums font-semibold text-ink">
+                  <span className="font-semibold tabular-nums text-ink">
                     {formatCurrency(field.revenue)}
                   </span>
                 </span>
@@ -130,24 +179,67 @@ export function AdminDashboard({ token, role }: AdminDashboardProps) {
         </dl>
       )}
 
-      <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-ink">All bookings</h3>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="text-sm font-medium text-brand-strong hover:text-brand hover:underline"
-          >
-            Refresh
-          </button>
+      <section
+        aria-labelledby="admin-bookings-heading"
+        className="rounded-2xl border border-line bg-surface p-4 shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 id="admin-bookings-heading" className="text-base font-semibold text-ink">
+            Bookings
+          </h3>
+          <div className="flex items-center gap-3">
+            <div
+              role="group"
+              aria-label="Which bookings to show"
+              className="flex gap-1 rounded-xl bg-surface-muted p-1"
+            >
+              {(
+                [
+                  ['day', formatRelativeDate(date)],
+                  ['all', 'All dates'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={scope === value}
+                  onClick={() => setScope(value)}
+                  className={
+                    scope === value
+                      ? 'min-h-9 rounded-lg bg-surface px-3 text-sm font-semibold text-ink shadow-sm'
+                      : 'min-h-9 rounded-lg px-3 text-sm font-medium text-ink-muted transition hover:text-ink'
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {!isSample && (
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="min-h-9 rounded-lg px-2 text-sm font-medium text-brand-strong hover:text-brand-deep hover:underline"
+              >
+                Refresh
+              </button>
+            )}
+          </div>
         </div>
 
-        {bookings.length === 0 ? (
+        {visible.length === 0 ? (
           <div className="mt-4">
             <EmptyState
               icon={<CalendarIcon className="size-6" />}
-              title="No bookings in the database"
-              description="Bookings created by customers will appear here for check-in and settlement."
+              title={
+                scope === 'day'
+                  ? `No bookings for ${formatRelativeDate(date).toLowerCase()}`
+                  : 'No bookings yet'
+              }
+              description={
+                scope === 'day'
+                  ? 'Pick another day with "Play on", or show all dates.'
+                  : 'Bookings created by customers will appear here for check-in and settlement.'
+              }
             />
           </div>
         ) : (
@@ -155,52 +247,49 @@ export function AdminDashboard({ token, role }: AdminDashboardProps) {
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-ink-muted">
-                  <th className="py-2 pr-3">Customer</th>
-                  <th className="py-2 pr-3">Pitch</th>
-                  <th className="py-2 pr-3">When</th>
-                  <th className="py-2 pr-3">Total / paid</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2">Set status</th>
+                  <th className="py-2 pr-3 font-medium">Customer</th>
+                  <th className="py-2 pr-3 font-medium">Pitch</th>
+                  <th className="py-2 pr-3 font-medium">When</th>
+                  <th className="py-2 pr-3 font-medium">Total · payment</th>
+                  <th className="py-2 pr-3 font-medium">Status</th>
+                  <th className="py-2 font-medium">Set status</th>
                 </tr>
               </thead>
               <tbody>
-                {bookings.map((raw) => {
+                {visible.map((raw) => {
                   const booking = apiBookingToBooking(raw)
                   return (
                     <tr key={raw.booking_id} className="border-b border-line/60">
-                      <td className="py-2.5 pr-3 font-medium text-ink">
-                        {raw.user_name}
-                      </td>
-                      <td className="py-2.5 pr-3 text-ink-muted">
-                        {raw.field_name}
-                      </td>
-                      <td className="py-2.5 pr-3 text-ink-muted">
-                        {formatDate(booking.date)} ·{' '}
+                      <td className="py-2.5 pr-3 font-medium text-ink">{raw.user_name}</td>
+                      <td className="py-2.5 pr-3 text-ink-muted">{raw.field_name}</td>
+                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-ink-muted">
+                        {scope === 'all' && <>{formatDate(booking.date)} · </>}
                         {formatTimeRange(booking.startTime, booking.durationHours)}
                       </td>
                       <td className="py-2.5 pr-3 tabular-nums">
                         <span className="font-semibold text-ink">
                           {formatCurrency(raw.total_amount)}
                         </span>
-                        <span className="ml-1 text-xs text-ink-muted">
-                          / {formatCurrency(raw.paid_amount)}
-                        </span>
+                        <span className="block text-xs text-ink-muted">{paymentNote(raw)}</span>
                       </td>
                       <td className="py-2.5 pr-3">
-                        <StatusPill status={raw.status} />
+                        <Badge tone={statusTone[raw.status] ?? 'neutral'}>
+                          {statusLabel[raw.status] ?? raw.status}
+                        </Badge>
                       </td>
                       <td className="py-2.5">
                         <select
                           value={raw.status}
                           disabled={busyId === raw.booking_id}
+                          aria-label={`Set status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
                           onChange={(event) =>
                             void changeStatus(raw.booking_id, event.target.value)
                           }
-                          className="h-9 rounded-lg border border-line bg-white px-2 text-sm text-ink shadow-sm outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15"
+                          className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink shadow-sm transition focus-visible:border-brand"
                         >
                           {STATUS_OPTIONS.map((option) => (
                             <option key={option} value={option}>
-                              {option.replaceAll('_', ' ')}
+                              {statusLabel[option]}
                             </option>
                           ))}
                         </select>
@@ -216,17 +305,19 @@ export function AdminDashboard({ token, role }: AdminDashboardProps) {
 
       {isAdmin && report && report.top_customers.length > 0 && (
         <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
-          <h3 className="text-base font-semibold text-ink">Top customers (30 days)</h3>
+          <h3 className="text-base font-semibold text-ink">
+            Top customers{report.from_date === report.to_date ? ' (today)' : ' (30 days)'}
+          </h3>
           <ul className="mt-3 flex flex-col gap-2 text-sm">
             {report.top_customers.slice(0, 5).map((customer) => (
               <li
                 key={customer.user_id}
-                className="flex items-center justify-between rounded-xl bg-surface-muted/60 px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-surface-muted/60 px-3 py-2"
               >
                 <span className="font-medium text-ink">{customer.full_name}</span>
                 <span className="flex items-center gap-3 text-ink-muted">
                   <span>
-                    {customer.total_bookings} bookings · {customer.cancellations} cancel
+                    {customer.total_bookings} bookings · {customer.cancellations} cancelled
                     · {customer.no_shows} no-show
                   </span>
                   <span className="font-semibold tabular-nums text-ink">

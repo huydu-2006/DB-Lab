@@ -1,18 +1,20 @@
 import { formatCurrency } from '../lib/format'
 import type { Pitch } from '../lib/types'
 import { Badge, StatusPill } from './ui/Badge'
-import { CalendarIcon, ClockIcon, PinIcon, StarIcon, UsersIcon } from './ui/Icons'
+import { CalendarIcon, ClockIcon, PinIcon, UsersIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
 
 type PitchCardProps = {
   pitch: Pitch
   freeSlots: number
   totalSlots: number
+  /** Live mode: the server's slot count for this pitch has not arrived yet. */
+  loading?: boolean
   onBook: (pitch: Pitch) => void
 }
 
-export function PitchCard({ pitch, freeSlots, totalSlots, onBook }: PitchCardProps) {
-  const available = freeSlots > 0
+export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBook }: PitchCardProps) {
+  const available = !loading && freeSlots > 0
   const ratio = totalSlots === 0 ? 0 : freeSlots / totalSlots
 
   return (
@@ -22,23 +24,21 @@ export function PitchCard({ pitch, freeSlots, totalSlots, onBook }: PitchCardPro
           <UsersIcon className="size-3.5" />
           {pitch.type}
         </Badge>
-        <span className="inline-flex items-center gap-1 rounded-md bg-white/80 px-2 py-1 text-xs font-semibold text-ink shadow-sm backdrop-blur">
-          <StarIcon className="size-3 text-amber-500" />
-          {pitch.rating.toFixed(1)}
-          <span className="font-normal text-ink-muted">({pitch.reviews})</span>
-        </span>
       </div>
 
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-3">
           <h3 className="font-semibold leading-snug text-ink">{pitch.name}</h3>
-          <StatusPill available={available} label={available ? `${freeSlots} free` : 'Fully booked'} />
+          <StatusPill
+            available={available}
+            label={loading ? 'Checking…' : available ? `${freeSlots} free` : 'Fully booked'}
+          />
         </div>
 
         <MapLink
           location={pitch}
           label={pitch.name}
-          className="mt-1.5 flex items-start gap-1.5 text-sm text-ink-muted transition hover:text-brand hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/35"
+          className="mt-1.5 flex items-start gap-1.5 text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
         >
           <PinIcon className="mt-0.5 size-3.5 shrink-0" />
           <span>{pitch.address}</span>
@@ -70,7 +70,7 @@ export function PitchCard({ pitch, freeSlots, totalSlots, onBook }: PitchCardPro
           <div
             className="h-1.5 overflow-hidden rounded-full bg-surface-muted"
             role="img"
-            aria-label={`${freeSlots} of ${totalSlots} slots available`}
+            aria-label={loading ? 'Checking live availability' : `${freeSlots} of ${totalSlots} slots available`}
           >
             <div
               className={`h-full rounded-full transition-all ${available ? 'bg-brand' : 'bg-ink-muted/30'}`}
@@ -78,7 +78,7 @@ export function PitchCard({ pitch, freeSlots, totalSlots, onBook }: PitchCardPro
             />
           </div>
           <p className="mt-1.5 text-xs tabular-nums text-ink-muted">
-            {freeSlots} of {totalSlots} slots free
+            {loading ? 'Checking live availability…' : `${freeSlots} of ${totalSlots} slots free`}
           </p>
         </div>
 
@@ -94,7 +94,7 @@ export function PitchCard({ pitch, freeSlots, totalSlots, onBook }: PitchCardPro
             onClick={() => onBook(pitch)}
             disabled={!available}
             aria-label={`Book ${pitch.name}`}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-strong px-3.5 text-sm font-semibold text-white shadow-sm shadow-brand-strong/25 transition hover:bg-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/35 active:translate-y-px disabled:cursor-not-allowed disabled:bg-ink-muted/30 disabled:shadow-none"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-strong px-3.5 text-sm font-semibold text-white shadow-sm shadow-brand-strong/25 transition hover:bg-brand-deep active:translate-y-px disabled:cursor-not-allowed disabled:bg-ink-muted/30 disabled:shadow-none"
           >
             <CalendarIcon className="size-3.5" />
             Book

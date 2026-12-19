@@ -48,7 +48,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
           <button
             type="button"
             onClick={onBrowse}
-            className="inline-flex h-10 items-center rounded-xl bg-brand-strong px-4 text-sm font-semibold text-white shadow-sm shadow-brand-strong/30 transition hover:bg-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/35"
+            className="inline-flex h-10 items-center rounded-xl bg-brand-strong px-4 text-sm font-semibold text-white shadow-sm shadow-brand-strong/30 transition hover:bg-brand-deep"
           >
             Browse pitches
           </button>
@@ -84,7 +84,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search your bookings"
             aria-label="Search your bookings"
-            className="h-10 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-sm text-ink shadow-sm outline-none transition placeholder:text-ink-muted/50 focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15"
+            className="h-10 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand"
           />
         </div>
         <div className="flex items-center gap-2">
@@ -95,7 +95,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
             id="booking-sort"
             value={sort}
             onChange={(event) => setSort(event.target.value as Sort)}
-            className="h-10 rounded-lg border border-line bg-white px-3 text-sm text-ink shadow-sm outline-none transition focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/15"
+            className="h-10 rounded-lg border border-line bg-white px-3 text-sm text-ink shadow-sm transition focus-visible:border-brand"
           >
             <option value="soonest">Soonest first</option>
             <option value="latest">Latest first</option>
@@ -121,8 +121,8 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
               >
                 <div className="flex min-w-0 items-start gap-4">
                   <div className="grid w-14 shrink-0 place-items-center rounded-xl bg-brand-soft py-2 text-brand-strong">
-                    <span className="text-[10px] font-semibold uppercase tracking-wide">
-                      {formatDate(booking.date).split(',')[0]}
+                    <span className="text-xs font-semibold uppercase tracking-wide">
+                      {formatDate(booking.date).split(/[ ,]/)[0]}
                     </span>
                     <span className="text-lg font-bold leading-tight tabular-nums">
                       {Number(booking.date.slice(8, 10))}
@@ -132,7 +132,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                     <p className="truncate font-semibold text-ink">{booking.pitchName}</p>
                     <MapLink
                       location={{ name: booking.pitchName, address: booking.address }}
-                      className="mt-0.5 block truncate text-sm text-ink-muted transition hover:text-brand hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/35"
+                      className="mt-0.5 block truncate text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
                     >
                       {booking.address}
                     </MapLink>
@@ -158,14 +158,14 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                           onCancel(booking)
                           setPendingCancel(null)
                         }}
-                        className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition hover:bg-red-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-danger/30"
+                        className="h-9 rounded-lg bg-danger px-3 text-xs font-semibold text-white transition hover:bg-danger-strong focus-visible:outline-danger"
                       >
                         Confirm cancel
                       </button>
                       <button
                         type="button"
                         onClick={() => setPendingCancel(null)}
-                        className="h-9 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink-muted transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15"
+                        className="h-9 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink-muted transition hover:bg-surface-muted hover:text-ink"
                       >
                         Keep
                       </button>
@@ -174,7 +174,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                     <button
                       type="button"
                       onClick={() => setPendingCancel(booking.id)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink-muted shadow-sm transition hover:border-danger/40 hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-danger/20"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink-muted shadow-sm transition hover:border-danger/40 hover:text-danger focus-visible:outline-danger"
                     >
                       <TrashIcon className="size-3.5" />
                       Cancel

@@ -12,7 +12,7 @@ export function Badge({
   const tones = {
     neutral: 'bg-surface-muted text-ink-muted',
     brand: 'bg-brand-soft text-brand-strong',
-    danger: 'bg-red-50 text-danger',
+    danger: 'bg-danger-soft text-danger',
     outline: 'border border-line text-ink-muted',
   }
   return (

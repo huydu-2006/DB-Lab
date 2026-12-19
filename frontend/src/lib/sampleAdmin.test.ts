@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { pitches } from './data'
+import { toDecimalHours } from './format'
+import { sampleAdminBookings, sampleReport, slotRuns } from './sampleAdmin'
+import type { Booking } from './types'
+
+const TODAY = '2026-11-07'
+
+describe('slotRuns', () => {
+  it('merges contiguous 30-minute starts and splits at gaps', () => {
+    expect(slotRuns(['19:00', '18:00', '18:30', '21:00'])).toEqual([
+      { start: '18:00', end: '19:30', slots: ['18:00', '18:30', '19:00'] },
+      { start: '21:00', end: '21:30', slots: ['21:00'] },
+    ])
+  })
+})
+
+describe('sampleAdminBookings', () => {
+  const demoBooking: Booking = {
+    id: 'BK-DEMO',
+    pitchId: 1,
+    pitchName: 'BK-88 Arena – Court 1',
+    address: '88 Phan Đăng Lưu',
+    date: TODAY,
+    startTime: '09:00',
+    endTime: '10:00',
+    durationHours: 1,
+    pricePerHour: 280_000,
+    total: 280_000,
+    createdAt: '2026-11-07T00:00:00.000Z',
+  }
+
+  it('turns taken slots into bookings priced like the slot grid', () => {
+    const rows = sampleAdminBookings(pitches, [], TODAY, 10)
+    const court1 = rows.find((row) => row.field_id === 1)
+    // Court 1 has 18:00–20:00 taken: four prime half-hours at 322k/h, 161k each.
+    expect(court1).toMatchObject({ start_time: '18:00', end_time: '20:00', status: 'CONFIRMED' })
+    expect(court1?.total_amount).toBe(4 * 161_000)
+    expect(court1?.paid_amount).toBe(Math.round(court1!.total_amount * 0.3))
+  })
+
+  it('splits a fully booked day into games of at most 2 hours', () => {
+    const rows = sampleAdminBookings(pitches, [], TODAY, 10)
+    const hours = rows.map(
+      (row) => toDecimalHours(row.end_time) - toDecimalHours(row.start_time),
+    )
+    expect(Math.max(...hours)).toBeLessThanOrEqual(2)
+  })
+
+  it('marks finished games completed and fully paid', () => {
+    const rows = sampleAdminBookings(pitches, [], TODAY, 23.5)
+    expect(rows.every((row) => row.status === 'COMPLETED')).toBe(true)
+    expect(rows.every((row) => row.paid_amount === row.total_amount)).toBe(true)
+  })
+
+  it('adds the demo user bookings unpaid', () => {
+    const rows = sampleAdminBookings(pitches, [demoBooking], TODAY, 10)
+    const mine = rows.at(-1)
+    expect(mine).toMatchObject({ user_name: 'You (demo account)', paid_amount: 0, total_amount: 280_000 })
+  })
+})
+
+describe('sampleReport', () => {
+  it('sums paid amounts and excludes cancelled bookings', () => {
+    const rows = sampleAdminBookings(pitches, [], TODAY, 23.5)
+    const paid = rows.reduce((sum, row) => sum + row.paid_amount, 0)
+    expect(sampleReport(rows, pitches, TODAY).total_revenue).toBe(paid)
+
+    const [first, ...rest] = rows
+    const withCancel = [{ ...first, status: 'CANCELLED' }, ...rest]
+    const report = sampleReport(withCancel, pitches, TODAY)
+    expect(report.total_revenue).toBe(paid - first.paid_amount)
+    expect(report.status_counts.CANCELLED).toBe(1)
+  })
+})
