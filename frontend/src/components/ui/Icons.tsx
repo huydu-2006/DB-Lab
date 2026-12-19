@@ -169,11 +169,20 @@ export function EyeOffIcon({ className }: IconProps) {
   )
 }
 
-export function SparkIcon({ className }: IconProps) {
+export function InfoIcon({ className }: IconProps) {
   return (
     <svg {...base(className)}>
-      <path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9L12 3.5Z" />
-      <path d="M18 16.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1Z" />
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5M12 8h.01" />
+    </svg>
+  )
+}
+
+export function ChartIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <path d="M4 20h16" />
+      <path d="M7 20v-6M12 20V8M17 20v-9" />
     </svg>
   )
 }

@@ -98,7 +98,7 @@ export function Modal({
       >
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div>
-            <h2 id={titleId} className="text-lg font-semibold tracking-tight text-ink">
+            <h2 id={titleId} className="font-display text-2xl text-ink">
               {title}
             </h2>
             {description && (

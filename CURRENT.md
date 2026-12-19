@@ -254,3 +254,17 @@ An Impeccable critique and audit of the frontend scored 22/40 (UX) and 13/20 (te
 
 ## Notes
 - Verified offline only (no SQL Server on this machine): lint, 59 tests, build, and a browser pass at 1280×800 and 390×844. Live mode paths were checked by reading the code, not run.
+
+## 2026-12-19 · New design language: matchday tickets (branch `feat/ticket-design-language`)
+
+Requested by the user ("design lại ngôn ngữ thiết kế của app, tự làm đi"), built unattended through the Impeccable redesign flow. Branched from `fix/frontend-critique-p0-p1` (PR #4, not merged yet), so merge PR #4 first.
+
+- **World:** a booking is an admission ticket. Ink-navy header band with a perforated bottom edge; pale periwinkle ground; white ticket-stock cards; ultramarine for actions, selection and free slots; salmon guilloche stubs; marigold tick for prime time; crimson only for errors and cancelling.
+- **Type:** Archivo variable (self-hosted in `src/assets/fonts`, Vietnamese subset included). `font-display` = condensed 72% heavy for titles, figures and stub dates; `field-label` = small uppercase label above a value.
+- **New primitives:** `ui/Ticket.tsx` (`Ticket`, `TicketField`), `ui/StatusMark.tsx` (filled = holds, hollow = pending, struck = off). `ChartIcon`/`InfoIcon` replace the old sparkle icon.
+- **Where the ticket shows:** My bookings rows (serial = `booking.id`, `BK-<booking_id>` in live mode), the booking dialog's live price summary, and a labelled sample ticket on login.
+- **Removed:** the stat strip on Find a pitch, the availability meter on pitch cards (the pill says "N of N free"), the `pitch-bg` gradient.
+- The offline admin report now counts only today's rows, so every "(today)" figure is today-only.
+- `frontend/DESIGN.md` and `.impeccable/design.json` were rewritten for the new world.
+
+Checks: lint clean, 59 tests pass, build OK, Impeccable detector clean, browser pass offline at 1440×900 and 390×844. Not checked: live API mode (no SQL Server here). `public/favicon.svg` is still Vite's default logo, not BK-88.

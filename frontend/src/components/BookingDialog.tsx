@@ -16,7 +16,8 @@ import {
 import type { Booking, Pitch } from '../lib/types'
 import type { Slot } from '../lib/booking'
 import type { ApiServiceItem } from '../lib/api'
-import { AlertIcon, CheckIcon, ClockIcon } from './ui/Icons'
+import { AlertIcon, CheckIcon } from './ui/Icons'
+import { Ticket } from './ui/Ticket'
 import { Modal } from './ui/Modal'
 import { buttonClass } from './ui/button'
 
@@ -206,7 +207,7 @@ export function BookingDialog({
                 <p className="text-xs text-ink-muted">
                   {formatTimeRange(start, durationHours)} · {formatDuration(durationHours)}
                 </p>
-                <p className="text-lg font-semibold tabular-nums text-ink">
+                <p className="font-display text-2xl text-ink">
                   {formatCurrency(grandTotal)}
                   {depositAmount > 0 && (
                     <span className="ml-2 text-xs font-normal text-ink-muted">
@@ -251,7 +252,7 @@ export function BookingDialog({
         <section aria-labelledby="duration-heading">
           <h3
             id="duration-heading"
-            className="text-xs font-semibold uppercase tracking-wide text-ink-muted"
+            className="field-label"
           >
             Duration
           </h3>
@@ -281,7 +282,7 @@ export function BookingDialog({
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3
               id="slots-heading"
-              className="text-xs font-semibold uppercase tracking-wide text-ink-muted"
+              className="field-label"
             >
               Start time
             </h3>
@@ -346,8 +347,14 @@ export function BookingDialog({
                         setStart(slot.start)
                         setShowErrors(false)
                       }}
-                      className={`flex h-11 flex-col items-center justify-center rounded-lg border text-sm font-medium tabular-nums transition ${cellStyles[kind]}`}
+                      className={`relative flex h-11 flex-col items-center justify-center rounded-lg border text-sm font-medium tabular-nums transition ${cellStyles[kind]}`}
                     >
+                      {kind !== 'taken' && Number(slot.start.slice(0, 2)) >= PRIME_START_HOUR && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-x-2 top-0 h-[3px] rounded-b-sm bg-prime-strong"
+                        />
+                      )}
                       <span>{slot.start}</span>
                       {slot.state === 'free' && kind !== 'short' && (
                         <span
@@ -379,8 +386,8 @@ export function BookingDialog({
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1.5">
-                  <ClockIcon className="size-3" /> Prime time from {PRIME_START_HOUR}:00 (+
-                  {Math.round(PRIME_SURCHARGE * 100)}%)
+                  <span className="h-[3px] w-3 rounded-sm bg-prime-strong" /> Prime time from{' '}
+                  {PRIME_START_HOUR}:00 (+{Math.round(PRIME_SURCHARGE * 100)}%)
                 </span>
               </div>
             </>
@@ -391,7 +398,7 @@ export function BookingDialog({
           <section aria-labelledby="extras-heading">
             <h3
               id="extras-heading"
-              className="text-xs font-semibold uppercase tracking-wide text-ink-muted"
+              className="field-label"
             >
               Matchday extras
             </h3>
@@ -471,47 +478,70 @@ export function BookingDialog({
           </section>
         )}
 
-        {quote && (
-          <section
-            aria-label="Price breakdown"
-            className="rounded-xl border border-line bg-surface-muted/50 p-4"
-          >
-            <dl className="flex flex-col gap-1.5 text-sm">
-              {quote.standardHours > 0 && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-ink-muted">
-                    Standard rate · {formatDuration(quote.standardHours)}
-                  </dt>
-                  <dd className="tabular-nums">{formatCurrency(quote.standardSubtotal)}</dd>
+        <section aria-label="Your ticket">
+          <Ticket
+            on="surface"
+            stub={
+              <div className="flex items-end justify-between gap-3 sm:block">
+                <div>
+                  <p className="field-label text-stub-ink">{formatDate(date).split(' ')[0]}</p>
+                  <p className="font-display text-3xl text-ink">
+                    {formatDate(date).split(' ').slice(1).join(' ')}
+                  </p>
                 </div>
-              )}
-              {quote.primeHours > 0 && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-ink-muted">
-                    Prime time from {PRIME_START_HOUR}:00 · {formatDuration(quote.primeHours)}
-                  </dt>
-                  <dd className="tabular-nums">{formatCurrency(quote.primeSubtotal)}</dd>
+                <div className="sm:mt-3">
+                  <p className="field-label text-stub-ink">Kick-off</p>
+                  <p className="font-display text-lg text-ink">
+                    {quote && start !== null ? formatTimeRange(start, durationHours) : '–'}
+                  </p>
                 </div>
-              )}
-              {extrasTotal > 0 && (
-                <div className="flex justify-between gap-3">
-                  <dt className="text-ink-muted">Extras ({extras.length})</dt>
-                  <dd className="tabular-nums">{formatCurrency(extrasTotal)}</dd>
-                </div>
-              )}
-              <div className="mt-1 flex justify-between gap-3 border-t border-line pt-2 font-semibold">
-                <dt>Total</dt>
-                <dd className="tabular-nums">{formatCurrency(grandTotal)}</dd>
               </div>
-              {depositAmount > 0 && (
-                <div className="flex justify-between gap-3 text-ink-muted">
-                  <dt>Deposit now ({Math.round(DEPOSIT_SHARE * 100)}% of pitch)</dt>
-                  <dd className="tabular-nums">{formatCurrency(depositAmount)}</dd>
+            }
+          >
+            <p className="font-display text-xl text-ink">{pitch.name}</p>
+            {quote ? (
+              <dl className="mt-3 flex flex-col gap-1.5 text-sm">
+                {quote.standardHours > 0 && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-ink-muted">
+                      Standard rate · {formatDuration(quote.standardHours)}
+                    </dt>
+                    <dd>{formatCurrency(quote.standardSubtotal)}</dd>
+                  </div>
+                )}
+                {quote.primeHours > 0 && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="inline-flex items-center gap-1.5 text-ink-muted">
+                      <span aria-hidden="true" className="h-[3px] w-3 rounded-sm bg-prime-strong" />
+                      Prime time from {PRIME_START_HOUR}:00 · {formatDuration(quote.primeHours)}
+                    </dt>
+                    <dd>{formatCurrency(quote.primeSubtotal)}</dd>
+                  </div>
+                )}
+                {extrasTotal > 0 && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-ink-muted">Extras ({extras.length})</dt>
+                    <dd>{formatCurrency(extrasTotal)}</dd>
+                  </div>
+                )}
+                <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-2">
+                  <dt className="field-label">Total</dt>
+                  <dd className="font-display text-2xl">{formatCurrency(grandTotal)}</dd>
                 </div>
-              )}
-            </dl>
-          </section>
-        )}
+                {depositAmount > 0 && (
+                  <div className="flex justify-between gap-3 text-ink-muted">
+                    <dt>Deposit now ({Math.round(DEPOSIT_SHARE * 100)}% of pitch)</dt>
+                    <dd>{formatCurrency(depositAmount)}</dd>
+                  </div>
+                )}
+              </dl>
+            ) : (
+              <p className="mt-2 text-sm text-ink-muted">
+                Pick a start time and the price fills in here.
+              </p>
+            )}
+          </Ticket>
+        </section>
 
         {apiError && (
           <p

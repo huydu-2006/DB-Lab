@@ -1,9 +1,10 @@
 import { formatCurrency } from '../lib/format'
 import type { Pitch } from '../lib/types'
 import { Badge, StatusPill } from './ui/Badge'
-import { CalendarIcon, ClockIcon, PinIcon, UsersIcon } from './ui/Icons'
+import { CalendarIcon, PinIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
 import { buttonClass } from './ui/button'
+import { TicketField } from './ui/Ticket'
 
 type PitchCardProps = {
   pitch: Pitch
@@ -16,38 +17,33 @@ type PitchCardProps = {
 
 export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBook }: PitchCardProps) {
   const available = !loading && freeSlots > 0
-  const ratio = totalSlots === 0 ? 0 : freeSlots / totalSlots
 
   return (
-    <article className="flex flex-col rounded-2xl border border-line bg-surface shadow-sm">
+    <article className="flex flex-col rounded-xl border border-line bg-surface shadow-sm">
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="font-semibold leading-snug text-ink">{pitch.name}</h3>
+          <h3 className="font-display text-xl text-ink">{pitch.name}</h3>
           <StatusPill
             available={available}
-            label={loading ? 'Checking…' : available ? `${freeSlots} free` : 'Fully booked'}
+            label={loading ? 'Checking…' : available ? `${freeSlots} of ${totalSlots} slots free` : 'Fully booked'}
           />
         </div>
 
         <MapLink
           location={pitch}
-          className="mt-1.5 flex items-start gap-1.5 text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
+          className="mt-1 flex items-start gap-1.5 text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
         >
           <PinIcon className="mt-0.5 size-3.5 shrink-0" />
           <span>{pitch.address}</span>
         </MapLink>
 
-        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-          <span className="inline-flex items-center gap-1 tabular-nums">
-            <ClockIcon className="size-3" />
-            {pitch.openAt} – {pitch.closeAt}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <UsersIcon className="size-3" />
-            {pitch.type}
-          </span>
-          <span>{pitch.surface}</span>
-        </p>
+        <dl className="mt-3 grid grid-cols-3 gap-3 border-y border-line py-3">
+          <TicketField label="Format">{pitch.type}</TicketField>
+          <TicketField label="Open">
+            {pitch.openAt}–{pitch.closeAt}
+          </TicketField>
+          <TicketField label="Surface">{pitch.surface}</TicketField>
+        </dl>
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {pitch.amenities.slice(0, 3).map((amenity) => (
@@ -60,37 +56,19 @@ export function PitchCard({ pitch, freeSlots, totalSlots, loading = false, onBoo
           )}
         </div>
 
-        <div className="mt-4">
-          <div
-            className="h-1.5 overflow-hidden rounded-full bg-surface-muted"
-            role="img"
-            aria-label={loading ? 'Checking live availability' : `${freeSlots} of ${totalSlots} slots available`}
-          >
-            <div
-              className={`h-full rounded-full transition-[width] motion-reduce:transition-none ${available ? 'bg-brand' : 'bg-ink-muted/30'}`}
-              style={{ width: `${Math.max(ratio * 100, available ? 6 : 0)}%` }}
-            />
-          </div>
-          <p className="mt-1.5 text-xs tabular-nums text-ink-muted">
-            {loading ? 'Checking live availability…' : `${freeSlots} of ${totalSlots} slots free`}
-          </p>
-        </div>
-
-        <div className="mt-4 flex items-end justify-between gap-3 border-t border-line pt-3.5">
+        <div className="mt-auto flex items-end justify-between gap-3 pt-4">
           <div>
-            <p className="text-lg font-semibold leading-none tabular-nums text-ink">
-              {formatCurrency(pitch.pricePerHour)}
-            </p>
-            <p className="mt-1 text-xs text-ink-muted">per hour</p>
+            <p className="font-display text-2xl text-ink">{formatCurrency(pitch.pricePerHour)}</p>
+            <p className="mt-0.5 text-xs text-ink-muted">per hour, standard rate</p>
           </div>
           <button
             type="button"
             onClick={() => onBook(pitch)}
             disabled={!available}
             aria-label={`Book ${pitch.name}`}
-            className={`${buttonClass('primary', 'sm')} shrink-0`}
+            className={`${buttonClass('primary', 'md')} shrink-0`}
           >
-            <CalendarIcon className="size-3.5" />
+            <CalendarIcon className="size-4" />
             Book
           </button>
         </div>

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { AlertIcon, CheckIcon, CloseIcon, SparkIcon } from './Icons'
+import { AlertIcon, CheckIcon, CloseIcon, InfoIcon } from './Icons'
 
 export type ToastTone = 'success' | 'error' | 'info'
 
@@ -28,7 +28,7 @@ const tones: Record<
   info: {
     ring: 'text-brand-strong bg-surface-muted',
     bar: 'bg-brand-strong',
-    icon: <SparkIcon className="size-4" />,
+    icon: <InfoIcon className="size-4" />,
   },
 }
 

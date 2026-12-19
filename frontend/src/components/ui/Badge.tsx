@@ -59,11 +59,11 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-surface/60 px-6 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-surface-muted text-ink-muted">
+    <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center">
+      <span className="grid size-12 place-items-center rounded-xl bg-brand-soft text-brand-strong">
         {icon}
       </span>
-      <p className="mt-4 font-semibold text-ink">{title}</p>
+      <p className="mt-4 font-display text-xl uppercase text-ink">{title}</p>
       <p className="mt-1 max-w-sm text-sm text-ink-muted">{description}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>

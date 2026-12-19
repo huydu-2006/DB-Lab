@@ -2,6 +2,7 @@ import { Suspense, lazy, useState } from 'react'
 import Logo from '../Logo'
 import { Field, inputClass, inputErrorClass } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
+import { Ticket, TicketField } from '../components/ui/Ticket'
 import {
   DEMO_EMAIL,
   DEMO_PASSWORD,
@@ -123,50 +124,36 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
     <div className="grid min-h-svh md:grid-cols-[1.05fr_1fr]">
       <aside
         aria-label="BK-88 Stadium"
-        className="pitch-bg relative flex min-h-[280px] flex-col justify-between overflow-hidden p-8 md:min-h-0 md:p-14"
+        className="flex flex-col justify-between gap-8 bg-board p-8 text-white md:p-14 [&_:focus-visible]:outline-white"
       >
-        {/* Pitch markings: the panel edge is the halfway line, so the form sits in the other half. */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 hidden lg:block">
-          <div className="absolute inset-y-0 right-0 w-px bg-ink/10" />
-          <div className="absolute right-0 top-1/2 aspect-square w-[min(44%,320px)] -translate-y-1/2 translate-x-1/2 rounded-full border border-ink/10" />
-          <div className="absolute right-0 top-1/2 size-2.5 -translate-y-1/2 translate-x-1/2 rounded-full bg-ink/15" />
-        </div>
+        <Logo />
 
-        <div className="relative z-10">
-          <Logo />
-        </div>
-
-        <div className="relative z-10 max-w-md py-10">
-          <p className="text-3xl font-semibold leading-tight tracking-tight text-ink md:text-5xl">
+        <div className="max-w-lg">
+          <p className="font-display text-5xl uppercase leading-[0.95] md:text-7xl">
             Your matchday command centre.
           </p>
-          <p className="mt-4 hidden max-w-sm text-sm leading-relaxed text-ink-muted md:block">
-            Find a pitch, lock in a slot, and keep every booking in one calm, sunny place.
+          <p className="mt-5 hidden max-w-sm text-sm leading-relaxed text-board-muted md:block">
+            Find a pitch, lock in a slot, and keep every booking in one place. Every booking
+            comes back as a ticket with its own serial.
           </p>
         </div>
 
-        <ul className="relative z-10 hidden gap-6 text-sm text-ink-muted md:flex">
-          <li className="flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-brand" />
-            Live availability
-          </li>
-          <li className="flex items-center gap-2">
-            <span className="size-1.5 rounded-full bg-brand" />
-            Instant booking
-          </li>
-        </ul>
+        <figure className="hidden max-w-md md:block">
+          <SampleTicket on="board" className="-rotate-2" />
+          <figcaption className="mt-4 text-xs text-board-muted">Sample ticket</figcaption>
+        </figure>
       </aside>
 
-      <main className="flex items-center justify-center bg-canvas p-6 md:p-10">
+      <main className="flex flex-col items-center justify-center gap-10 bg-canvas p-6 md:p-10">
         <form
           noValidate
           onSubmit={(event) => {
             event.preventDefault()
             void submit()
           }}
-          className="w-full max-w-sm rounded-2xl border border-line bg-surface p-6 shadow-sm md:p-8"
+          className="w-full max-w-sm rounded-xl border border-line bg-surface p-6 shadow-sm md:p-8"
         >
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+          <h1 className="font-display text-3xl uppercase text-ink">
             {mode === 'signin' ? 'Welcome back' : 'Create your account'}
           </h1>
           <p className="mt-1.5 text-sm text-ink-muted">
@@ -306,7 +293,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
           </div>
 
           <div className="mt-6 border-t border-line pt-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <p className="field-label">
               Demo account
             </p>
             <p className="mt-1 font-mono text-xs text-ink">
@@ -324,6 +311,11 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             </button>
           </div>
         </form>
+
+        <figure className="w-full max-w-sm md:hidden">
+          <SampleTicket on="canvas" />
+          <figcaption className="mt-3 text-xs text-ink-muted">Sample ticket</figcaption>
+        </figure>
       </main>
     </div>
   )
@@ -341,6 +333,35 @@ function demoUser(): AuthSession['user'] {
     role: 'ADMIN',
     team_name: null,
   }
+}
+
+/** Illustrative only: Court 1's real rate with prime time, 280.000 ₫ × 1.15 × 1.5h. */
+function SampleTicket({ on, className }: { on: 'board' | 'canvas'; className?: string }) {
+  return (
+    <Ticket
+      on={on}
+      className={className}
+      stub={
+        <div className="flex items-end justify-between gap-3 sm:block">
+          <div>
+            <p className="field-label text-stub-ink">Sat</p>
+            <p className="font-display text-3xl text-ink">26 Dec</p>
+          </div>
+          <div className="sm:mt-3">
+            <p className="field-label text-stub-ink">Kick-off</p>
+            <p className="font-display text-lg text-ink">19:00 – 20:30</p>
+          </div>
+        </div>
+      }
+    >
+      <p className="font-display text-xl text-ink">BK-88 Arena – Court 1</p>
+      <dl className="mt-3 grid grid-cols-2 gap-3">
+        <TicketField label="Format">5-a-side</TicketField>
+        <TicketField label="Total">483.000 ₫</TicketField>
+      </dl>
+      <p className="mt-3 text-xs font-semibold text-stub-ink">Nº BK-1024</p>
+    </Ticket>
+  )
 }
 
 export default Login
