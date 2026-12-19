@@ -97,7 +97,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
           return
         }
         setErrors({
-          form: `Could not reach the API backend. Start it at ${'localhost:8000'}, or use the demo credentials below.`,
+          form: 'Could not reach the API backend. Start it at localhost:8000, or use the demo credentials below.',
         })
       } else if (error instanceof ApiError) {
         const hint =
@@ -130,11 +130,11 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
 
         <div className="max-w-lg">
           <p className="font-display text-5xl uppercase leading-[0.95] md:text-7xl">
-            Your matchday command centre.
+            Never double-booked.
           </p>
           <p className="mt-5 hidden max-w-sm text-sm leading-relaxed text-board-muted md:block">
-            Find a pitch, lock in a slot, and keep every booking in one place. Every booking
-            comes back as a ticket with its own serial.
+            Every slot is guarded by the stadium database, so two teams can never hold the same
+            pitch at the same time. Your booking comes back as a ticket with its own serial.
           </p>
         </div>
 
@@ -154,7 +154,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
           className="w-full max-w-sm rounded-xl border border-line bg-surface p-6 shadow-sm md:p-8"
         >
           <h1 className="font-display text-3xl uppercase text-ink">
-            {mode === 'signin' ? 'Welcome back' : 'Create your account'}
+            {mode === 'signin' ? 'Sign in' : 'Create your account'}
           </h1>
           <p className="mt-1.5 text-sm text-ink-muted">
             {mode === 'signin'
@@ -173,9 +173,9 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
                 type="button"
                 aria-pressed={mode === option}
                 onClick={() => switchMode(option)}
-                className={`h-9 rounded-lg text-sm font-semibold transition ${
+                className={`h-11 rounded-lg text-sm font-semibold transition sm:h-9 ${
                   mode === option
-                    ? 'bg-brand-strong text-white shadow-sm'
+                    ? 'bg-board text-white'
                     : 'text-ink-muted hover:text-ink'
                 }`}
               >
@@ -252,14 +252,14 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
                   }}
                   aria-invalid={Boolean(errors.password)}
                   aria-describedby={errors.password ? 'password-message' : undefined}
-                  className={`${inputClass} pl-10 pr-11 ${errors.password ? inputErrorClass : ''}`}
+                  className={`${inputClass} pl-10 pr-12 sm:pr-11 ${errors.password ? inputErrorClass : ''}`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
-                  className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink"
+                  className="absolute right-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:right-1.5 sm:size-8"
                 >
                   {showPassword ? (
                     <EyeOffIcon className="size-4" />
@@ -272,7 +272,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
 
             <p className="text-xs leading-relaxed text-ink-muted">
               {mode === 'signin'
-                ? 'Development sign-in: your email is enough, the password is not checked yet.'
+                ? 'Dev sign-in: the dev API accepts your email without checking a password. Offline demo uses the credentials below.'
                 : 'Your profile is saved to the stadium database.'}
             </p>
 
@@ -296,7 +296,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             <p className="field-label">
               Demo account
             </p>
-            <p className="mt-1 font-mono text-xs text-ink">
+            <p className="mt-1 text-sm font-semibold text-ink">
               {DEMO_EMAIL} · {DEMO_PASSWORD}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
@@ -346,11 +346,10 @@ function SampleTicket({ on, className }: { on: 'board' | 'canvas'; className?: s
           <div>
             <p className="field-label text-stub-ink">Sat</p>
             <p className="font-display text-3xl text-ink">26 Dec</p>
-          </div>
-          <div className="sm:mt-3">
-            <p className="field-label text-stub-ink">Kick-off</p>
+            <p className="mt-2 field-label text-stub-ink">Time</p>
             <p className="font-display text-lg text-ink">19:00 – 20:30</p>
           </div>
+          <p className="text-xs font-semibold text-stub-ink sm:mt-3">Nº BK-1024</p>
         </div>
       }
     >
@@ -359,7 +358,6 @@ function SampleTicket({ on, className }: { on: 'board' | 'canvas'; className?: s
         <TicketField label="Format">5-a-side</TicketField>
         <TicketField label="Total">483.000 ₫</TicketField>
       </dl>
-      <p className="mt-3 text-xs font-semibold text-stub-ink">Nº BK-1024</p>
     </Ticket>
   )
 }

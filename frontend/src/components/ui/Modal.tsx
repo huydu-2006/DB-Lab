@@ -111,7 +111,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-1 grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink"
+            className="-mr-1 grid size-11 shrink-0 sm:size-9 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink"
           >
             <CloseIcon className="size-4.5" />
           </button>

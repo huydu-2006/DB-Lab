@@ -72,6 +72,7 @@
 
   /* Prime time (from 17:00): marigold tick */
   --color-prime-strong: #e0a82e;
+  --color-prime-ink: #6b4a00;
 
   /* Feedback: crimson, only for errors and cancelling */
   --color-danger: #b4232c;
@@ -104,6 +105,17 @@
 
   a {
     text-underline-offset: 3px;
+  }
+
+  /* No orphaned last words in copy; even lines in headings. */
+  p {
+    text-wrap: pretty;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 
   * {

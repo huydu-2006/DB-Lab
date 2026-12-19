@@ -128,6 +128,8 @@ def test_field_availability_counts(client, seeded):
     entry = summary[seeded["maint_field_id"]]
     assert entry["total"] == 34          # 06:00 -> 23:00 = 17h = 34 slots
     assert entry["free"] == 34 - 8
+    assert len(entry["states"]) == 34
+    assert entry["states"][4:12] == ["taken"] * 8  # 08:00-12:00 maintenance
 
 
 def test_field_slot_grid_and_prices(client, seeded):

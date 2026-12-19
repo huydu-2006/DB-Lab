@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
 import Logo from '../Logo'
 import { AdminDashboard } from '../components/AdminDashboard'
 import { BookingDialog } from '../components/BookingDialog'
-import type { BookingExtra, BookingPayment } from '../components/BookingDialog'
+import type { BookingExtra, BookingPayment, IssuedTicket } from '../components/BookingDialog'
 import { MyBookings } from '../components/MyBookings'
 import { PitchCard } from '../components/PitchCard'
 import { EmptyState, Badge } from '../components/ui/Badge'
 import { Select } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
 import {
+  ApiError,
   ApiUnavailableError,
   apiBookingToBooking,
   apiFieldToPitch,
@@ -21,27 +21,30 @@ import {
   type AuthSession,
 } from '../lib/api'
 import {
-  BallIcon,
   CalendarIcon,
   SearchIcon,
-  ChartIcon,
 } from '../components/ui/Icons'
 import { ToastStack } from '../components/ui/Toast'
 import type { ToastMessage, ToastTone } from '../components/ui/Toast'
 import {
   APP_TIME_ZONE,
+  PRIME_START_HOUR,
   bookingDates,
   getSlotStates,
   priceRanges,
   priceWindow,
+  sampleTakenSlots,
+  summarizeDay,
+  type DayAvailability,
 } from '../lib/booking'
 import { pitches } from '../lib/data'
 import { sampleAdminBookings, sampleReport } from '../lib/sampleAdmin'
 import {
-  formatCurrency,
+  addDays,
   formatDuration,
   formatRelativeDate,
   nowHourIn,
+  toDecimalHours,
   todayISOIn,
 } from '../lib/format'
 import type {
@@ -54,10 +57,21 @@ import type {
 } from '../lib/types'
 
 const fieldClass =
-  'h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink shadow-sm transition placeholder:text-ink-muted/90 focus-visible:border-brand'
+  'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-brand sm:h-10'
+
+/** Plain words for the API's refusals; the 409 is the database's no-overlap guarantee at work. */
+function bookingErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 409) {
+    return 'Another team just took part of that time. The stadium database blocked the overlap, so nothing was booked. Pick another start time.'
+  }
+  if (error instanceof ApiError && error.status === 422) {
+    return 'That time is not on the 30-minute grid. Pick a start time from the list.'
+  }
+  return error instanceof Error ? error.message : 'Could not create the booking.'
+}
 
 const sortLabels: Record<SortOption, string> = {
-  recommended: 'Recommended',
+  recommended: 'Bookable first',
   'price-asc': 'Price: low to high',
   'price-desc': 'Price: high to low',
 }
@@ -70,12 +84,21 @@ const roleLabel: Record<string, string> = { CUSTOMER: 'Customer', STAFF: 'Staff'
 
 function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthSession | null }) {
   const today = todayISOIn(APP_TIME_ZONE)
-  const [date, setDate] = useState(today)
+  // After the last pitch closes, open on tomorrow instead of a page of closed pitches.
+  const [date, setDate] = useState(() =>
+    pitches.every((pitch) => toDecimalHours(pitch.closeAt) <= nowHourIn(APP_TIME_ZONE))
+      ? addDays(today, 1)
+      : today,
+  )
   const [location, setLocation] = useState('')
   const [type, setType] = useState<PitchType | 'all'>('all')
   const [priceRange, setPriceRange] = useState<PriceRange>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [sort, setSort] = useState<SortOption>('recommended')
+  // The desk works on today even after closing; players are moved on to tomorrow.
+  const [adminDate, setAdminDate] = useState(today)
+  // Phones show format and search; the rest opens on request so the pitches stay in view.
+  const [moreFilters, setMoreFilters] = useState(false)
 
   const [tab, setTab] = useState<DashboardTab>('pitches')
   const [bookings, setBookings] = useState<Booking[]>([])
@@ -95,7 +118,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   // Live API state (falls back to the mock data.ts catalogue when offline)
   const [livePitches, setLivePitches] = useState<Pitch[]>([])
   const [apiUp, setApiUp] = useState(false)
-  const [apiFree, setApiFree] = useState<Map<number, { free: number; total: number }>>(new Map())
+  const [apiFree, setApiFree] = useState<Map<number, DayAvailability>>(new Map())
   const [dialogSlots, setDialogSlots] = useState<
     { start: string; end: string; state: 'free' | 'taken' | 'past'; price: number }[] | null | undefined
   >(undefined)
@@ -103,14 +126,21 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [slotsReload, setSlotsReload] = useState(0)
   const [dialogBusy, setDialogBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
+  // A confirmed booking: the dialog turns into its ticket until closed.
+  const [issued, setIssued] = useState<IssuedTicket | null>(null)
+  // Offline demo: keep staff desk status changes across tab/date switches.
+  const [sampleOverrides, setSampleOverrides] = useState<Record<number, string>>({})
 
   const token = session?.token
   const isAdminLike = session?.user.role === 'STAFF' || session?.user.role === 'ADMIN'
 
-  const refreshBookings = async () => {
+  const refreshBookings = async (knownPitches = livePitches) => {
     if (!token || token === 'demo') return
     const list = await bookingsApi.mine(token)
-    const mapped = list.map(apiBookingToBooking)
+    const addressByField = new Map(knownPitches.map((pitch) => [pitch.id, pitch.address]))
+    const mapped = list.map((item) =>
+      apiBookingToBooking(item, addressByField.get(item.field_id) ?? ''),
+    )
     setBookings((current) => {
       const local = current.filter((booking) => booking.dbId === undefined)
       return [...mapped, ...local]
@@ -121,7 +151,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     if (!token || token === 'demo') return
     const summary = await fieldsApi.availability(day)
     setApiFree(
-      new Map(summary.map((entry) => [entry.field_id, { free: entry.free, total: entry.total }])),
+      new Map(
+        summary.map((entry) => [
+          entry.field_id,
+          { free: entry.free, total: entry.total, states: entry.states ?? [] },
+        ]),
+      ),
     )
   }
 
@@ -132,10 +167,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       try {
         const [fields, services] = await Promise.all([fieldsApi.list(), servicesApi.list()])
         if (cancelled) return
-        setLivePitches(fields.filter((f) => f.status === 'ACTIVE').map(apiFieldToPitch))
+        const mappedPitches = fields.filter((f) => f.status === 'ACTIVE').map(apiFieldToPitch)
+        setLivePitches(mappedPitches)
         setApiServices(services)
         setApiUp(true)
-        await Promise.all([refreshBookings(), refreshAvailability(date)])
+        await Promise.all([refreshBookings(mappedPitches), refreshAvailability(date)])
       } catch (error) {
         if (!cancelled && error instanceof ApiUnavailableError) {
           // backend offline — remain in mock mode (already the default state)
@@ -160,7 +196,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         setApiFree(new Map())
         await refreshAvailability(date)
       } catch {
-        if (!cancelled) setApiUp(false)
+        if (!cancelled) {
+          setApiUp(false)
+          pushToast('error', 'Live availability unavailable', 'Showing sample data for this date.')
+        }
       }
     })()
     return () => {
@@ -208,22 +247,25 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     if (apiUp) return apiFree
     return new Map(
       activePitches.map((pitch) => {
-        const slots = getSlotStates(pitch, date, bookings, nowHour)
+        const slots = getSlotStates(pitch, date, bookings, nowHour, sampleTakenSlots(pitch, date, today))
         return [
           pitch.id,
           {
             free: slots.filter((slot) => slot.state === 'free').length,
             total: slots.length,
+            states: slots.map((slot) => slot.state),
           },
         ] as const
       }),
     )
-  }, [apiUp, apiFree, activePitches, date, bookings, nowHour])
+  }, [apiUp, apiFree, activePitches, date, bookings, nowHour, today])
 
   const search = location.trim().toLowerCase()
   const visiblePitches = useMemo(() => {
     const filtered = activePitches.filter((pitch) => {
-      const free = availability.get(pitch.id)?.free ?? 0
+      const entry = availability.get(pitch.id)
+      const free = entry?.free ?? 0
+      const evening = entry ? summarizeDay(pitch, entry.states).eveningFreeHours : 0
       return (
         (search === '' ||
           `${pitch.name} ${pitch.address} ${pitch.district}`
@@ -231,16 +273,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             .includes(search)) &&
         (type === 'all' || pitch.type === type) &&
         priceRanges[priceRange](pitch.pricePerHour) &&
-        (status === 'all' || (status === 'available') === (free > 0))
+        (status === 'all' ||
+          (status === 'available' && free > 0) ||
+          (status === 'evening' && evening > 0) ||
+          (status === 'booked' && free === 0))
       )
     })
 
     return [...filtered].sort((a, b) => {
       if (sort === 'price-asc') return a.pricePerHour - b.pricePerHour
       if (sort === 'price-desc') return b.pricePerHour - a.pricePerHour
-      const aFree = availability.get(a.id)?.free ?? 0
-      const bFree = availability.get(b.id)?.free ?? 0
-      return bFree - aFree || a.pricePerHour - b.pricePerHour
+      const aOpen = (availability.get(a.id)?.free ?? 0) > 0 ? 0 : 1
+      const bOpen = (availability.get(b.id)?.free ?? 0) > 0 ? 0 : 1
+      return aOpen - bOpen || a.pricePerHour - b.pricePerHour
     })
   }, [search, type, priceRange, status, sort, availability, activePitches])
 
@@ -268,15 +313,28 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       setDialogBusy(true)
       setDialogError(null)
       void (async () => {
+        let created
         try {
-          const created = await bookingsApi.create(token, {
+          created = await bookingsApi.create(token, {
             field_id: pitch.id,
             booking_date: date,
             start_time: start,
             duration_minutes: Math.round(durationHours * 60),
           })
+        } catch (error) {
+          setDialogError(bookingErrorMessage(error))
+          // The grid the user chose from is stale: reload it and the card counts.
+          setSlotsReload((count) => count + 1)
+          void refreshAvailability(date).catch(() => undefined)
+          setDialogBusy(false)
+          return
+        }
+
+        let latest = created
+        let postCreateWarning: string | null = null
+        try {
           for (const extra of extras) {
-            await bookingsApi.addService(token, created.booking_id, extra.serviceId, extra.quantity)
+            latest = await bookingsApi.addService(token, created.booking_id, extra.serviceId, extra.quantity)
           }
           if (payment.deposit) {
             await paymentsApi.record(token, {
@@ -286,28 +344,36 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               payment_method: payment.method as 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD',
             })
           }
-          await Promise.all([refreshBookings(), refreshAvailability(date)])
-          pushToast(
-            'success',
-            'Booking confirmed',
-            `${created.field_name} · ${formatRelativeDate(date)} at ${start.slice(0, 5)} · ${formatCurrency(created.total_amount)}`,
-          )
-          setDialogPitch(null)
         } catch (error) {
-          setDialogError(
-            error instanceof Error ? error.message : 'Could not create the booking.',
-          )
-          // the slot map may be stale — reload it
-          void refreshAvailability(date).catch(() => undefined)
-        } finally {
-          setDialogBusy(false)
+          postCreateWarning = error instanceof Error ? error.message : 'Extras or deposit failed.'
         }
+
+        await Promise.all([refreshBookings(), refreshAvailability(date)]).catch(() => undefined)
+        setIssued({
+          serial: `BK-${latest.booking_id}`,
+          start: start.slice(0, 5),
+          durationHours,
+          total: latest.total_amount,
+          status: latest.status,
+        })
+        if (postCreateWarning) {
+          pushToast(
+            'error',
+            `Booking BK-${latest.booking_id} was created`,
+            `${postCreateWarning} Check My bookings to review extras or deposit.`,
+          )
+        }
+        setDialogBusy(false)
       })()
       return
     }
 
     // ----- offline demo path: priced exactly like the dialog's quote -----
-    const quote = priceWindow(getSlotStates(pitch, date, bookings, nowHour), start, durationHours)
+    const quote = priceWindow(
+      getSlotStates(pitch, date, bookings, nowHour, sampleTakenSlots(pitch, date, today)),
+      start,
+      durationHours,
+    )
     if (!quote) {
       setDialogError('That time is no longer free. Pick another start time.')
       return
@@ -315,8 +381,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     const endTime = quote.slots[quote.slots.length - 1].end
     const price = quote.total
 
+    // Sequential serials like the database's, starting after BK-1000.
+    const lastSerial = Math.max(
+      1000,
+      ...bookings.map((item) => Number(item.id.slice(3))).filter(Number.isFinite),
+    )
     const booking: Booking = {
-      id: `BK-${Date.now().toString(36).toUpperCase()}`,
+      id: `BK-${lastSerial + 1}`,
       pitchId: pitch.id,
       pitchName: pitch.name,
       address: pitch.address,
@@ -326,16 +397,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       durationHours,
       pricePerHour: pitch.pricePerHour,
       total: price,
+      // Like the API: a new booking waits for the desk to confirm it.
+      status: 'PENDING',
       createdAt: new Date().toISOString(),
     }
 
     setBookings((current) => [...current, booking])
-    setDialogPitch(null)
-    pushToast(
-      'success',
-      'Booking confirmed',
-      `${pitch.name} · ${formatRelativeDate(date)} at ${start} · ${formatCurrency(price)}`,
-    )
+    setIssued({ serial: booking.id, start, durationHours, total: price, status: 'PENDING' })
   }
 
   const cancelBooking = (booking: Booking) => {
@@ -360,7 +428,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       })()
       return
     }
-    setBookings((current) => current.filter((item) => item.id !== booking.id))
+    setBookings((current) =>
+      current.map((item) =>
+        item.id === booking.id ? { ...item, status: 'CANCELLED' } : item,
+      ),
+    )
     pushToast(
       'info',
       'Booking cancelled',
@@ -369,20 +441,21 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   }
 
   const offline = !apiUp
-  const bookingCount = bookings.length ? ` (${bookings.length})` : ''
+  const liveBookings = bookings.filter(
+    (booking) => booking.status !== 'CANCELLED' && booking.status !== 'NO_SHOW',
+  ).length
+  const bookingCount = liveBookings ? ` (${liveBookings})` : ''
   // One tab list feeds both the desktop and the mobile nav, so they never drift.
-  const tabs: { value: DashboardTab; label: string; short: string; icon: ReactNode }[] = [
+  const tabs: { value: DashboardTab; label: string; short: string }[] = [
     {
       value: 'pitches',
       label: 'Find a pitch',
       short: 'Pitches',
-      icon: <BallIcon className="size-4" />,
     },
     {
       value: 'bookings',
       label: `My bookings${bookingCount}`,
       short: `Bookings${bookingCount}`,
-      icon: <CalendarIcon className="size-4" />,
     },
     ...(isAdminLike
       ? [
@@ -390,7 +463,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             value: 'admin' as const,
             label: 'Staff & revenue',
             short: 'Staff',
-            icon: <ChartIcon className="size-4" />,
           },
         ]
       : []),
@@ -404,7 +476,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             <Logo />
             <nav aria-label="Sections" className="hidden sm:block">
               <div className="flex items-center gap-1">
-                {tabs.map(({ value, label, icon }) => (
+                {tabs.map(({ value, label }) => (
                   <button
                     key={value}
                     type="button"
@@ -416,7 +488,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                         : 'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-board-muted transition hover:bg-white/10 hover:text-white'
                     }
                   >
-                    {icon}
                     {label}
                   </button>
                 ))}
@@ -480,7 +551,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               {tab === 'pitches'
                 ? 'Compare pitches, check availability, and lock in a slot.'
                 : tab === 'admin'
-                  ? `Signed in as ${session?.user.full_name ?? 'staff'} (${session?.user.role}). Check in teams and track payments for the day.`
+                  ? 'Check teams in, record how each booking ended, and read the day’s takings.'
                   : 'Every session you have reserved, in one place.'}
             </p>
             {offline && tab !== 'admin' && (
@@ -500,8 +571,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               </label>
               <Select
                 id="play-date"
-                value={date}
-                onChange={(event) => setDate(event.target.value)}
+                value={tab === 'admin' ? adminDate : date}
+                onChange={(event) =>
+                  (tab === 'admin' ? setAdminDate : setDate)(event.target.value)
+                }
                 className="w-40"
               >
                 {dates.map((value) => (
@@ -516,103 +589,122 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
         {tab === 'pitches' ? (
           <section className="mt-8" aria-labelledby="pitches-heading">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="pitches-heading" className="font-display text-2xl uppercase">
-                Pitches
-              </h2>
-              <div className="flex items-center gap-3 text-sm text-ink-muted">
-                <span>
-                  Showing <span className="font-medium text-ink">{visiblePitches.length}</span> of{' '}
-                  {total}
+            {/* The page title already names the task; the heading stays for screen readers. */}
+            <h2 id="pitches-heading" className="sr-only">
+              Pitches
+            </h2>
+
+            <div className="flex flex-col gap-3 border-y border-line-strong py-4 lg:flex-row lg:items-end">
+              <div className="flex flex-col gap-1.5">
+                <span id="format-label" className="field-label">
+                  Format
                 </span>
-                {hasFilters && (
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className={buttonClass('link')}
-                  >
-                    Reset
-                  </button>
-                )}
+                <div role="group" aria-labelledby="format-label" className="grid grid-cols-4 gap-1">
+                  {(['all', '5-a-side', '7-a-side', '11-a-side'] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={type === option}
+                      onClick={() => setType(option)}
+                      className={`h-11 whitespace-nowrap rounded-lg px-1.5 text-sm font-semibold transition sm:h-10 sm:px-3 ${
+                        type === option
+                          ? 'bg-board text-white'
+                          : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
+                      }`}
+                    >
+                      {option === 'all' ? 'All' : option}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            <div className="mt-4 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                <label className="flex flex-col gap-1.5 col-span-2 text-sm">
-                  <span className="font-medium text-ink-muted">Search</span>
-                  <div className="relative">
-                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-                    <input
-                      type="search"
-                      value={location}
-                      onChange={(event) => setLocation(event.target.value)}
-                      placeholder="Name, address or district"
-                      className={`${fieldClass} pl-9`}
-                    />
-                  </div>
-                </label>
+              <label className="flex flex-1 flex-col gap-1.5">
+                <span className="field-label">Search</span>
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+                  <input
+                    type="search"
+                    value={location}
+                    onChange={(event) => setLocation(event.target.value)}
+                    placeholder="Name or district"
+                    className={`${fieldClass} pl-9`}
+                  />
+                </div>
+              </label>
 
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-medium text-ink-muted">Pitch type</span>
-                  <Select
-                    value={type}
-                    onChange={(event) => setType(event.target.value as PitchType | 'all')}
-                  >
-                    <option value="all">All types</option>
-                    <option value="5-a-side">5-a-side</option>
-                    <option value="7-a-side">7-a-side</option>
-                    <option value="11-a-side">11-a-side</option>
-                  </Select>
-                </label>
+              <button
+                type="button"
+                aria-expanded={moreFilters}
+                aria-controls="more-filters"
+                onClick={() => setMoreFilters((open) => !open)}
+                className={`${buttonClass('link')} self-start lg:hidden`}
+              >
+                {moreFilters ? 'Fewer filters' : 'More filters: rate, free time, sort'}
+              </button>
 
-                <label className="flex flex-col gap-1.5 text-sm">
-                  <span className="font-medium text-ink-muted">Price per hour</span>
+              <div
+                id="more-filters"
+                className={`${moreFilters ? 'grid' : 'hidden'} grid-cols-2 gap-3 lg:flex`}
+              >
+                <label className="flex flex-col gap-1.5">
+                  <span className="field-label">Rate</span>
                   <Select
                     value={priceRange}
                     onChange={(event) => setPriceRange(event.target.value as PriceRange)}
                   >
-                    <option value="all">All prices</option>
-                    <option value="low">Under 300,000 ₫</option>
-                    <option value="mid">300,000 – 500,000 ₫</option>
-                    <option value="high">Over 500,000 ₫</option>
+                    <option value="all">Any rate</option>
+                    <option value="low">Under 300.000 ₫</option>
+                    <option value="mid">300.000 – 500.000 ₫</option>
+                    <option value="high">Over 500.000 ₫</option>
                   </Select>
                 </label>
 
-                <label className="col-span-2 flex flex-col gap-1.5 text-sm lg:col-span-1">
-                  <span className="font-medium text-ink-muted">Availability</span>
+                <label className="flex flex-col gap-1.5">
+                  <span className="field-label">Free time</span>
                   <Select
                     value={status}
                     onChange={(event) => setStatus(event.target.value as StatusFilter)}
                   >
-                    <option value="all">Any availability</option>
-                    <option value="available">Has free slots</option>
+                    <option value="all">Any</option>
+                    <option value="available">Has free time</option>
+                    <option value="evening">Free from {PRIME_START_HOUR}:00</option>
                     <option value="booked">Fully booked</option>
                   </Select>
                 </label>
-              </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="field-label mr-1">
-                    Sort
-                  </span>
-                  {(Object.keys(sortLabels) as SortOption[]).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={sort === option}
-                      onClick={() => setSort(option)}
-                      className={
-                        sort === option
-                          ? 'inline-flex min-h-11 items-center rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-strong sm:min-h-7'
-                          : 'inline-flex min-h-11 items-center rounded-full px-3 text-xs font-medium text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:min-h-7'
-                      }
-                    >
-                      {sortLabels[option]}
-                    </button>
-                  ))}
-                </div>
+                <label className="col-span-2 flex flex-col gap-1.5">
+                  <span className="field-label">Sort</span>
+                  <Select value={sort} onChange={(event) => setSort(event.target.value as SortOption)}>
+                    {(Object.keys(sortLabels) as SortOption[]).map((option) => (
+                      <option key={option} value={option}>
+                        {sortLabels[option]}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-ink-muted">
+              <p aria-live="polite">
+                Showing <span className="font-medium text-ink">{visiblePitches.length}</span> of{' '}
+                {total} pitches · {formatRelativeDate(date).toLowerCase()}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-brand/30" /> Free
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-ink" /> Booked
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-[3px] w-3 rounded-sm bg-prime-strong" /> Prime {PRIME_START_HOUR}:00
+                </span>
+                {hasFilters && (
+                  <button type="button" onClick={resetFilters} className={buttonClass('link')}>
+                    Reset filters
+                  </button>
+                )}
               </div>
             </div>
 
@@ -641,8 +733,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     <li key={pitch.id}>
                       <PitchCard
                         pitch={pitch}
-                        freeSlots={entry?.free ?? 0}
-                        totalSlots={entry?.total ?? 0}
+                        states={entry?.states ?? []}
                         loading={apiUp && !entry}
                         onBook={setDialogPitch}
                       />
@@ -664,19 +755,34 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               Staff & revenue
             </h2>
             {apiUp && token && token !== 'demo' ? (
-              <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} date={date} />
+              <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} date={adminDate} />
             ) : (
               <AdminDashboard
+                // A new day gets a fresh sample schedule.
+                key={adminDate}
                 token={null}
                 role={session?.user.role ?? 'CUSTOMER'}
-                date={date}
+                date={adminDate}
                 sample={{
-                  rows: sampleAdminBookings(activePitches, bookings, today, nowHour),
+                  rows: sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today).map(
+                    (row) =>
+                      sampleOverrides[row.booking_id]
+                        ? { ...row, status: sampleOverrides[row.booking_id] }
+                        : row,
+                  ),
+                  onStatusChange: (bookingId, nextStatus) => {
+                    setSampleOverrides((current) => ({ ...current, [bookingId]: nextStatus }))
+                    setBookings((current) =>
+                      current.map((item) =>
+                        item.id === `BK-${bookingId}` ? { ...item, status: nextStatus } : item,
+                      ),
+                    )
+                  },
                   buildReport: (rows) =>
                     sampleReport(
-                      rows.filter((row) => row.booking_date === today),
+                      rows.filter((row) => row.booking_date === adminDate),
                       activePitches,
-                      today,
+                      adminDate,
                     ),
                 }}
               />
@@ -711,9 +817,16 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         services={apiUp ? (apiServices ?? []) : undefined}
         submitting={dialogBusy}
         apiError={dialogError}
+        issued={issued}
+        onViewBookings={() => {
+          setDialogPitch(null)
+          setIssued(null)
+          setTab('bookings')
+        }}
         onClose={() => {
           setDialogPitch(null)
           setDialogError(null)
+          setIssued(null)
         }}
         onConfirm={confirmBooking}
       />

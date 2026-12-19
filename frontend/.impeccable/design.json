@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-19T16:33:11+00:00",
+  "generatedAt": "2026-12-19T17:41:34.081Z",
   "title": "Design System: BK-88 Stadium",
   "extensions": {
     "colorMeta": {
@@ -303,6 +303,21 @@
           "#fef9f9",
           "#fffdfd"
         ]
+      },
+      "prime-ink": {
+        "role": "tertiary",
+        "displayName": "Marigold Ink",
+        "canonical": "#6b4a00",
+        "tonalRamp": [
+          "#1a1200",
+          "#332400",
+          "#4d3600",
+          "#6b4a00",
+          "#916a14",
+          "#b88d33",
+          "#d9ba73",
+          "#f5ebd1"
+        ]
       }
     },
     "typographyMeta": {
@@ -469,17 +484,35 @@
       "description": "Free-slot count on a pitch card.",
       "html": "<span class=\"ds-pill\"><i></i>12 of 34 free</span> <span class=\"ds-pill ds-pill-full\"><i></i>Fully booked</span>",
       "css": ".ds-pill { font-family: Archivo, ui-sans-serif, system-ui, sans-serif; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; background: var(--color-brand-soft); color: var(--color-brand-strong); font-size: 12px; font-weight: 600; } .ds-pill i { width: 6px; height: 6px; border-radius: 9999px; background: var(--color-brand); } .ds-pill-full { background: var(--color-surface-muted); color: var(--color-ink-muted); } .ds-pill-full i { background: rgb(82 90 122 / 0.4); }"
+    },
+    {
+      "name": "Day Strip",
+      "kind": "custom",
+      "refersTo": "day-strip-free",
+      "description": "Per-pitch 30-minute availability strip with marigold prime-time underline from 17:00.",
+      "html": "<div class=\"ds-strip-wrap\"><div class=\"ds-strip\"><span class=\"ds-slot\"><i class=\"ds-cell ds-past\"></i><b class=\"ds-tick\"></b></span><span class=\"ds-slot\"><i class=\"ds-cell ds-free\"></i><b class=\"ds-tick\"></b></span><span class=\"ds-slot\"><i class=\"ds-cell ds-free\"></i><b class=\"ds-tick\"></b></span><span class=\"ds-slot\"><i class=\"ds-cell ds-taken\"></i><b class=\"ds-tick ds-prime\"></b></span><span class=\"ds-slot\"><i class=\"ds-cell ds-free\"></i><b class=\"ds-tick ds-prime\"></b></span></div><div class=\"ds-strip-labels\"><span>06:00</span><span class=\"ds-prime-label\">17:00</span><span>23:00</span></div></div>",
+      "css": ".ds-strip-wrap{font-family:Archivo,sans-serif;font-variant-numeric:tabular-nums}.ds-strip{display:flex;gap:1px}.ds-slot{flex:1;display:flex;flex-direction:column;gap:2px}.ds-cell{display:block;height:12px;border-radius:1px}.ds-past{background:var(--color-surface-muted,#f3f5fb)}.ds-free{background:rgba(51,70,224,0.3)}.ds-taken{background:var(--color-ink,#141a3a)}.ds-tick{display:block;height:2px}.ds-prime{background:var(--color-prime-strong,#e0a82e)}.ds-strip-labels{display:flex;justify-content:space-between;margin-top:4px;font-size:12px;color:var(--color-ink-muted,#525a7a)}.ds-prime-label{color:var(--color-prime-ink,#6b4a00)}"
+    },
+    {
+      "name": "Ticket Stamp",
+      "kind": "custom",
+      "refersTo": "stamp-issued",
+      "description": "Tilted rubber stamp for issued and voided tickets.",
+      "html": "<span class=\"ds-stamp ds-stamp-issued\">Issued</span> <span class=\"ds-stamp ds-stamp-void\">Void</span>",
+      "css": ".ds-stamp{display:inline-block;padding:2px 8px;border:2px solid;border-radius:6px;font-family:Archivo,sans-serif;font-weight:800;font-stretch:72%;font-size:18px;letter-spacing:0.06em;text-transform:uppercase;transform:rotate(-6deg)}.ds-stamp-issued{color:var(--color-brand-strong,#2535c4);border-color:var(--color-brand-strong,#2535c4)}.ds-stamp-void{color:var(--color-danger,#b4232c);border-color:var(--color-danger,#b4232c)}"
     }
   ],
   "narrative": {
     "northStar": "The Matchday Ticket",
-    "overview": "Mỗi booking là một vé vào sân. Ứng dụng được \"in\" như vé trận đấu: dải header màu mực in xanh đen, giấy vé trắng nằm trên nền in bảo an xanh nhạt, cuống vé màu cá hồi có hoa văn guilloche, đường xé đục lỗ và số serie. Người dùng chọn giờ và nhìn tấm vé tự điền: ngày, giờ bóng lăn, tên sân, giá tách theo khung giờ. Sau khi xác nhận, booking nằm trong My bookings dưới dạng một tấm vé mang số serie lấy từ database.\n\nBảng màu cam kết toàn phần: mọi bề mặt là mực in (`board`), giấy vé (`surface`) hoặc nền tint (`canvas`), không có xám trung tính. Ultramarine là màu của hành động, lựa chọn và \"còn trống\". Cá hồi chỉ sống trên cuống vé. Vàng marigold chỉ đánh dấu giờ cao điểm. Đỏ thẫm chỉ dành cho lỗi và hủy. Mật độ vừa phải, viết cho màn hình máy tính trước: khách đặt sân buổi tối và lễ tân quét bảng booking ở quầy.\n\nHệ thống bác bỏ hai hướng: giao diện sports-SaaS xanh lá trên nền trắng (giao diện cũ đã bị thay), và giao diện sân vận động tối màu, neon, kiểu cá cược.",
+    "overview": "Mỗi booking là một vé vào sân. Ứng dụng được \"in\" như vé trận đấu: dải header màu mực in xanh đen, giấy vé trắng nằm trên nền in bảo an xanh nhạt, cuống vé màu cá hồi có hoa văn guilloche, đường xé đục lỗ và số serie. Người dùng chọn giờ và nhìn tấm vé tự điền: ngày, giờ bóng lăn, tên sân, giá tách theo khung giờ. Khi xác nhận, chính hộp thoại trở thành tấm vé đã phát hành: con dấu ISSUED, số serie lấy từ database và trạng thái thật (Pending cho tới khi quầy xác nhận). Booking sau đó nằm trong My bookings dưới dạng tấm vé đó; vé đã hủy hoặc no-show bị đóng dấu VOID.\n\nBảng màu cam kết toàn phần: mọi bề mặt là mực in (`board`), giấy vé (`surface`) hoặc nền tint (`canvas`), không có xám trung tính. Ultramarine là màu của hành động, lựa chọn giờ đặt và \"còn trống\". Mực `board` đánh dấu lựa chọn trong các công tắc xem (segmented control). Cá hồi chỉ sống trên cuống vé. Vàng marigold chỉ đánh dấu giờ cao điểm. Đỏ thẫm chỉ dành cho lỗi và hủy. Mật độ vừa phải, viết cho màn hình máy tính trước: khách đặt sân buổi tối và lễ tân quét bảng booking ở quầy.\n\nHệ thống bác bỏ hai hướng: giao diện sports-SaaS xanh lá trên nền trắng (giao diện cũ đã bị thay), và giao diện sân vận động tối màu, neon, kiểu cá cược.",
     "keyCharacteristics": [
       "Booking hiển thị như vé: cuống guilloche, đường xé đứt nét có hai lỗ đục, nhãn trường in hoa nhỏ phía trên giá trị, số serie \"Nº\".",
       "Một họ chữ duy nhất, Archivo variable tự host: bản hẹp đậm (độ rộng 72%, weight 800) cho tiêu đề, con số và ngày trên cuống; bản thường cho chữ thân.",
       "Mọi con số dùng chữ số đều cột (`tabular-nums` đặt trên `body`).",
       "Header là dải mực `board` dính đỉnh trang, mép dưới đục lỗ răng cưa như vé xé.",
       "Trạng thái booking là một ký hiệu trong ô cố định: tròn đặc, tròn rỗng, tròn gạch chéo.",
+      "Mỗi sân in ngày của nó thành một dải ô 30 phút (`DayStrip`): trống là ultramarine nhạt, đã đặt là mực, đã qua là giấy nhạt, giờ cao điểm gạch chân marigold.",
+      "Con dấu cao su xoay nghiêng đóng lên thân vé: ISSUED khi phát hành, VOID khi hủy.",
       "Chỉ theme sáng."
     ],
     "rules": [
@@ -495,7 +528,12 @@
       },
       {
         "name": "The Ultramarine Means Go Rule",
-        "body": "Ultramarine chỉ mang nghĩa \"bấm để đặt/xác nhận\", \"đang chọn\" và \"còn trống\". Marigold chỉ mang nghĩa \"giờ cao điểm\". Đỏ thẫm chỉ mang nghĩa lỗi hoặc hủy.",
+        "body": "Ultramarine chỉ mang nghĩa \"bấm để đặt/xác nhận\", \"đang chọn\" (giờ bắt đầu, khoảng giờ, thời lượng của booking đang soạn) và \"còn trống\". Marigold chỉ mang nghĩa \"giờ cao điểm\". Đỏ thẫm chỉ mang nghĩa lỗi hoặc hủy.",
+        "section": "colors"
+      },
+      {
+        "name": "The Board Selects Rule",
+        "body": "Lựa chọn trong một công tắc xem (lọc, phạm vi, chế độ form) là nền `board` chữ trắng; lựa chọn chưa bật là viền `line` trên `surface`. Ultramarine không dùng cho các công tắc này, để nó vẫn chỉ có nghĩa \"đặt\".",
         "section": "colors"
       },
       {
@@ -515,23 +553,27 @@
       }
     ],
     "dos": [
-      "**Do** dùng token màu trong `index.css` (`bg-surface`, `text-ink`, `bg-brand-strong`, `bg-board`, `text-stub-ink`…) thay vì mã hex hoặc màu Tailwind thô.",
-      "**Do** hiển thị mọi booking bằng `Ticket`, và mọi thông tin dạng trường bằng `TicketField` hoặc `field-label`.",
-      "**Do** dùng `font-display` cho tiêu đề, con số và ngày trên cuống; tiêu đề tab và tiêu đề mục viết in hoa.",
-      "**Do** thể hiện trạng thái booking bằng `StatusMark`, và trạng thái slot bằng cả màu lẫn hình (gạch ngang, viền đứt nét, vạch marigold, legend, `aria-label`).",
-      "**Do** truyền prop `on` của `Ticket` đúng màu nền bên dưới để lỗ đục trông như thủng thật.",
-      "**Do** giữ một nút primary `brand-strong` cho mỗi vùng hành động; hành động phụ dùng secondary.",
-      "**Do** tái sử dụng `Badge`, `StatusPill`, `EmptyState`, `Field`, `Select`, `Modal`, `Toast`, `StatStrip`, `Ticket`, `StatusMark` và `buttonClass()` trong `components/ui/` trước khi tạo cái mới.",
-      "**Do** cho mọi control trên mobile vùng chạm tối thiểu 44px, và tắt chuyển động trang trí với `motion-reduce:`.",
-      "**Do** chỉ hiển thị dữ liệu có thật và gắn nhãn \"sample data\" cho dữ liệu offline."
+      "Do dùng token màu trong `index.css` (`bg-surface`, `text-ink`, `bg-brand-strong`, `bg-board`, `text-stub-ink`…) thay vì mã hex hoặc màu Tailwind thô.",
+      "Do hiển thị mọi booking bằng `Ticket`, và mọi thông tin dạng trường bằng `TicketField` hoặc `field-label`.",
+      "Do dùng `font-display` cho tiêu đề, con số và ngày trên cuống; tiêu đề tab và tiêu đề mục viết in hoa.",
+      "Do thể hiện trạng thái booking bằng `StatusMark`, và trạng thái slot bằng cả màu lẫn hình (gạch ngang, viền đứt nét, vạch marigold, legend, `aria-label`).",
+      "Do dùng nền `board` chữ trắng cho lựa chọn đang bật của mọi segmented control (xem The Board Selects Rule).",
+      "Do nói giờ trống bằng giờ (\"15h free\", \"4h free from 17:00\") và ghi giá một lần cho mỗi nhóm giờ.",
+      "Do truyền prop `on` của `Ticket` đúng màu nền bên dưới để lỗ đục trông như thủng thật.",
+      "Do giữ một nút primary `brand-strong` cho mỗi vùng hành động; hành động phụ dùng secondary.",
+      "Do tái sử dụng `Badge`, `StatusPill`, `EmptyState`, `Field`, `Select`, `Modal`, `Toast`, `StatStrip`, `Ticket`, `StatusMark`, `DayStrip` và `buttonClass()` trong `components/ui/` và `components/` trước khi tạo cái mới.",
+      "Do cho mọi control trên mobile vùng chạm tối thiểu 44px, và tắt chuyển động trang trí với `motion-reduce:`.",
+      "Do chỉ hiển thị dữ liệu có thật và gắn nhãn \"sample data\" cho dữ liệu offline."
     ],
     "donts": [
-      "**Don't** thêm dark mode. Nền tối duy nhất là dải `board` của header và panel đăng nhập.",
-      "**Don't** quay lại giao diện sports-SaaS xanh lá trên nền trắng, và không làm giao diện sân vận động tối màu, neon, kiểu cá cược (không đếm ngược, không \"chỉ còn 1 slot!\").",
-      "**Don't** dùng cá hồi hay guilloche ngoài cuống vé (xem The Stub Only Rule).",
-      "**Don't** dùng ultramarine, marigold hay đỏ thẫm ngoài nghĩa đã định (xem The Ultramarine Means Go Rule).",
-      "**Don't** thêm xám trung tính hay font thứ hai; Archivo là họ chữ duy nhất.",
-      "**Don't** nhấc card hay vé lên khi hover, và không chồng nhiều lớp bóng (xem The Flat Paper Rule)."
+      "Don't thêm dark mode. Nền tối duy nhất là dải `board` của header và panel đăng nhập.",
+      "Don't quay lại giao diện sports-SaaS xanh lá trên nền trắng, và không làm giao diện sân vận động tối màu, neon, kiểu cá cược (không đếm ngược, không \"chỉ còn 1 slot!\").",
+      "Don't dùng cá hồi hay guilloche ngoài cuống vé (xem The Stub Only Rule).",
+      "Don't dùng ultramarine, marigold hay đỏ thẫm ngoài nghĩa đã định (xem The Ultramarine Means Go Rule).",
+      "Don't thêm xám trung tính hay font thứ hai; Archivo là họ chữ duy nhất.",
+      "Don't nhấc card hay vé lên khi hover, và không chồng nhiều lớp bóng (xem The Flat Paper Rule).",
+      "Don't gắn icon trang trí lên nút hay tab, và không in giá lên từng ô giờ.",
+      "Don't dùng ultramarine cho lựa chọn của công tắc xem; ultramarine để dành cho booking đang soạn."
     ]
   }
 }

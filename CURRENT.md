@@ -268,3 +268,27 @@ Requested by the user ("design lại ngôn ngữ thiết kế của app, tự l�
 - `frontend/DESIGN.md` and `.impeccable/design.json` were rewritten for the new world.
 
 Checks: lint clean, 59 tests pass, build OK, Impeccable detector clean, browser pass offline at 1440×900 and 390×844. Not checked: live API mode (no SQL Server here). `public/favicon.svg` is still Vite's default logo, not BK-88.
+
+## 2026-12-20 · Push matchday ticket design to 10 (branch `feat/ticket-design-10`)
+
+Follow-up polish and correctness pass on top of PR #5 (`feat/ticket-design-language`), keeping the Matchday Ticket world and fixing findings from dual independent Impeccable critiques (Assessment A design review + Assessment B detector/browser audit).
+
+- **Live-mode correctness:**
+  - `Dashboard.tsx`: `confirmBooking` now uses the `ApiBooking` returned by each `bookingsApi.addService()` call so the issued ticket displays the true total including extras; post-create failures (extras/deposit) are separated from `create` failures so users are warned instead of invited to double-book.
+  - `Dashboard.tsx` & `api.ts`: `apiBookingToBooking(booking, address)` preserves pitch addresses in live `My bookings` tickets (keeping `MapLink` working). Date-change fetch failures now emit a toast instead of silently dropping to offline mode.
+  - `BookingDialog.tsx`: conflict reasons are derived directly from the loaded `slots` array in both live and offline modes (so a 409-reloaded `taken` slot reports "already booked"), and duplicate `role="alert"` banners are suppressed when `apiError` is shown. Extras `+` stepper is capped at `service.stock`. Skeleton matches `sm:grid-cols-6`.
+- **Signature ticket & visual consistency:**
+  - `public/favicon.svg`: replaced the default Vite purple lightning icon with the BK-88 ball mark on `#161d4a`.
+  - Standardized `Nº` serial placement inside the salmon guilloche stub across all three `Ticket` surfaces (`MyBookings`, `BookingDialog` issued ticket, `Login` `SampleTicket`).
+  - Issued modal subtitle now reads `Ticket issued · …` when status is `PENDING` (instead of contradicting it with `Booking confirmed`).
+  - `Field.tsx`: extended `Select` with `disabled`, `compact`, and `aria-label` and reused it in `AdminDashboard`, `MyBookings`, and `BookingDialog`.
+  - `Dashboard.tsx`: added an inline `DayStrip` legend (`Free`, `Booked`, `Prime 17:00`) beside the pitch count and shortened the search placeholder to `Name or district` so it no longer clips at 1440px.
+  - `BookingDialog.tsx`: switched `Duration` chips to a 3×2 grid on phones (no orphan `3h`) and removed the redundant giant total echoed directly below the live ticket total on desktop.
+- **Offline demo lifecycle coherence:**
+  - `booking.ts`: `getSlotStates` ignores `CANCELLED` and `NO_SHOW` bookings so cancelling frees the slot.
+  - `Dashboard.tsx` & `AdminDashboard.tsx`: offline cancel marks `status: 'CANCELLED'` (rendering the tilted crimson `VOID` stamp in `My bookings`). Offline desk status edits persist in `Dashboard.tsx` and sync back to demo-user tickets in `My bookings`.
+  - `AdminDashboard.tsx`: added stacked hairline rows on `< md` (zero horizontal clipping at 390px), a `Pending (n)` quick filter pill, hairline `Top customers` rows with `whitespace-nowrap` currency/`no-show`, and fixed empty-state copy (`"Day"`).
+- **Mobile tap targets (`<44px` → `0` hits):** fixed `Login` mode toggle & show-password button, `PitchCard` `MapLink` hit area, and `Toast` dismiss button. Clarified `Login` dev sign-in copy and removed a redundant template interpolation.
+- **Design docs:** updated `frontend/DESIGN.md` and regenerated `frontend/.impeccable/design.json` (added `prime-ink`, `Day Strip`, `Ticket Stamp`, and synced narrative/rules/dos/donts).
+
+Checks: `npm run lint` clean, `npm run test` **66/66 passed**, `npm run build` OK (`dist/assets/index-CCR2WWXn.js`, 150ms), `impeccable detect --json frontend/src` clean (`[]`), headless Chrome visual + mobile audit verified `overflow: false` and `smallTaps: []` on Login, Find a pitch, and Staff & revenue plus the full issue → desk confirm → cancel `VOID` ticket lifecycle. Backend `pytest`: 8 passed, **28 skipped** (SQL Server unreachable on this machine — live API flows were checked by code review only, not executed against SQL Server).

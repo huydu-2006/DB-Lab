@@ -11,8 +11,13 @@ import {
   formatDate,
   formatRelativeDate,
   formatTimeRange,
+  nowHourIn,
+  toDecimalHours,
+  todayISOIn,
 } from '../lib/format'
+import { APP_TIME_ZONE } from '../lib/booking'
 import { EmptyState } from './ui/Badge'
+import { Select } from './ui/Field'
 import { StatusMark } from './ui/StatusMark'
 import { buttonClass } from './ui/button'
 import { StatStrip } from './ui/StatStrip'
@@ -22,11 +27,12 @@ type AdminDashboardProps = {
   /** API token; null runs the dashboard on offline sample data. */
   token: string | null
   role: string
-  /** The "Play on" date; the bookings table defaults to this day. */
+  /** The "Day" date; the bookings table defaults to this day. */
   date: string
   sample?: {
     rows: ApiBooking[]
     buildReport: (rows: ApiBooking[]) => ApiReport
+    onStatusChange?: (bookingId: number, status: string) => void
   }
 }
 
@@ -39,6 +45,15 @@ const statusLabel: Record<string, string> = {
   NO_SHOW: 'No-show',
   CANCELLED: 'Cancelled',
 }
+
+// The one action the desk most often takes next, shown as a button on the row.
+const NEXT_STEP: Record<string, { status: string; label: string }> = {
+  PENDING: { status: 'CONFIRMED', label: 'Confirm' },
+  CONFIRMED: { status: 'COMPLETED', label: 'Mark played' },
+}
+
+// Statuses that end a booking for good: ask before applying them.
+const FINAL = new Set(['CANCELLED', 'NO_SHOW'])
 
 function paymentNote(row: ApiBooking): string {
   if (row.paid_amount <= 0) return 'Unpaid'
@@ -53,8 +68,19 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [scope, setScope] = useState<'day' | 'all'>('day')
+  const [onlyPending, setOnlyPending] = useState(false)
+  const [confirming, setConfirming] = useState<{ id: number; status: string } | null>(null)
 
   const isAdmin = role === 'ADMIN'
+  const today = todayISOIn(APP_TIME_ZONE)
+  const nowHour = nowHourIn(APP_TIME_ZONE)
+  // A game can only be marked played once its time is over.
+  const nextStep = (row: ApiBooking) => {
+    const ended =
+      row.booking_date < today ||
+      (row.booking_date === today && toDecimalHours(row.end_time.slice(0, 5)) <= nowHour)
+    return row.status === 'CONFIRMED' && !ended ? undefined : NEXT_STEP[row.status]
+  }
   const isSample = token === null
 
   const load = useCallback(async () => {
@@ -83,6 +109,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
       setRows((current) =>
         current.map((row) => (row.booking_id === bookingId ? { ...row, status } : row)),
       )
+      sample?.onStatusChange?.(bookingId, status)
       return
     }
     setBusyId(bookingId)
@@ -96,7 +123,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
     }
   }
 
-  const visible = useMemo(
+  const scoped = useMemo(
     () =>
       rows
         .filter((row) => scope === 'all' || row.booking_date === date)
@@ -105,9 +132,20 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
         ),
     [rows, scope, date],
   )
+  const pendingCount = useMemo(
+    () => scoped.filter((row) => row.status === 'PENDING').length,
+    [scoped],
+  )
+  const visible = useMemo(
+    () => (onlyPending ? scoped.filter((row) => row.status === 'PENDING') : scoped),
+    [scoped, onlyPending],
+  )
 
-  const revenueLabel =
-    report && report.from_date === report.to_date ? 'Revenue (today)' : 'Revenue (30 days)'
+  const period =
+    report && report.from_date === report.to_date
+      ? formatRelativeDate(report.from_date).toLowerCase()
+      : '30 days'
+  const revenueLabel = `Revenue (${period})`
 
   return (
     <div className="flex flex-col gap-6">
@@ -168,11 +206,11 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
           <h3 id="admin-bookings-heading" className="font-display text-xl uppercase text-ink">
             Bookings
           </h3>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div
               role="group"
               aria-label="Which bookings to show"
-              className="flex gap-1 rounded-xl bg-surface-muted p-1"
+              className="flex flex-wrap gap-1"
             >
               {(
                 [
@@ -187,13 +225,27 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                   onClick={() => setScope(value)}
                   className={
                     scope === value
-                      ? 'min-h-9 rounded-lg bg-surface px-3 text-sm font-semibold text-ink shadow-sm'
-                      : 'min-h-9 rounded-lg px-3 text-sm font-medium text-ink-muted transition hover:text-ink'
+                      ? 'min-h-11 rounded-lg bg-board px-3 text-sm font-semibold text-white sm:min-h-9'
+                      : 'min-h-11 rounded-lg border border-line px-3 text-sm font-medium text-ink-muted transition hover:border-line-strong hover:text-ink sm:min-h-9'
                   }
                 >
                   {label}
                 </button>
               ))}
+              {(pendingCount > 0 || onlyPending) && (
+                <button
+                  type="button"
+                  aria-pressed={onlyPending}
+                  onClick={() => setOnlyPending((current) => !current)}
+                  className={
+                    onlyPending
+                      ? 'min-h-11 rounded-lg bg-board px-3 text-sm font-semibold text-white sm:min-h-9'
+                      : 'min-h-11 rounded-lg border border-line px-3 text-sm font-medium text-ink-muted transition hover:border-line-strong hover:text-ink sm:min-h-9'
+                  }
+                >
+                  Pending ({pendingCount})
+                </button>
+              )}
             </div>
             {!isSample && (
               <button
@@ -212,96 +264,252 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
             <EmptyState
               icon={<CalendarIcon className="size-6" />}
               title={
-                scope === 'day'
-                  ? `No bookings for ${formatRelativeDate(date).toLowerCase()}`
-                  : 'No bookings yet'
+                onlyPending
+                  ? 'No pending bookings'
+                  : scope === 'day'
+                    ? `No bookings for ${formatRelativeDate(date).toLowerCase()}`
+                    : 'No bookings yet'
               }
               description={
-                scope === 'day'
-                  ? 'Pick another day with "Play on", or show all dates.'
-                  : 'Bookings created by customers will appear here for check-in and settlement.'
+                onlyPending
+                  ? 'Every booking in this view has already been handled.'
+                  : scope === 'day'
+                    ? 'Pick another day with "Day", or show all dates.'
+                    : 'Bookings created by customers will appear here for check-in and settlement.'
               }
             />
           </div>
         ) : (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b-2 border-line-strong text-left [&>th]:field-label">
-                  <th className="py-2 pr-3">Customer</th>
-                  <th className="py-2 pr-3">Pitch</th>
-                  <th className="py-2 pr-3">When</th>
-                  <th className="py-2 pr-3">Total · payment</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2">Set status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((raw) => {
-                  const booking = apiBookingToBooking(raw)
-                  return (
-                    <tr key={raw.booking_id} className="border-b border-line/60">
-                      <td className="py-2.5 pr-3 font-medium text-ink">{raw.user_name}</td>
-                      <td className="py-2.5 pr-3 text-ink-muted">{raw.field_name}</td>
-                      <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-ink-muted">
-                        {scope === 'all' && <>{formatDate(booking.date)} · </>}
-                        {formatTimeRange(booking.startTime, booking.durationHours)}
-                      </td>
-                      <td className="py-2.5 pr-3 tabular-nums">
-                        <span className="font-semibold text-ink">
+          <>
+            {/* Compact stacked rows on phones so actions and totals never clip horizontally. */}
+            <ul className="mt-3 divide-y divide-line md:hidden">
+              {visible.map((raw) => {
+                const booking = apiBookingToBooking(raw)
+                const next = nextStep(raw)
+                return (
+                  <li key={raw.booking_id} className="flex flex-col gap-2.5 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-stub-ink">
+                        Nº BK-{raw.booking_id}
+                      </span>
+                      <StatusMark status={raw.status} />
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-ink">{raw.user_name}</p>
+                        <p className="text-xs text-ink-muted">
+                          {raw.field_name} ·{' '}
+                          {scope === 'all' && <>{formatDate(booking.date)} · </>}
+                          <span className="whitespace-nowrap">
+                            {formatTimeRange(booking.startTime, booking.durationHours)}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right tabular-nums">
+                        <p className="whitespace-nowrap text-sm font-semibold text-ink">
                           {formatCurrency(raw.total_amount)}
+                        </p>
+                        <p className="text-xs text-ink-muted">{paymentNote(raw)}</p>
+                      </div>
+                    </div>
+                    {confirming?.id === raw.booking_id ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-ink">
+                          Mark {statusLabel[confirming.status].toLowerCase()}?
                         </span>
-                        <span className="block text-xs text-ink-muted">{paymentNote(raw)}</span>
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <StatusMark status={raw.status} />
-                      </td>
-                      <td className="py-2.5">
-                        <select
-                          value={raw.status}
-                          disabled={busyId === raw.booking_id}
-                          aria-label={`Set status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
-                          onChange={(event) =>
-                            void changeStatus(raw.booking_id, event.target.value)
-                          }
-                          className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink shadow-sm transition focus-visible:border-brand"
+                        <button
+                          type="button"
+                          autoFocus
+                          onClick={() => {
+                            setConfirming(null)
+                            void changeStatus(raw.booking_id, confirming.status)
+                          }}
+                          className={buttonClass('danger', 'sm')}
                         >
-                          {STATUS_OPTIONS.map((option) => (
+                          Yes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirming(null)}
+                          className={buttonClass('secondary', 'sm')}
+                        >
+                          Keep
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        {next && (
+                          <button
+                            type="button"
+                            disabled={busyId === raw.booking_id}
+                            onClick={() => void changeStatus(raw.booking_id, next.status)}
+                            aria-label={`${next.label}: ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
+                            className={`${buttonClass('primary', 'sm')} shrink-0`}
+                          >
+                            {next.label}
+                          </button>
+                        )}
+                        <Select
+                          value=""
+                          compact
+                          disabled={busyId === raw.booking_id}
+                          aria-label={`Change status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
+                          onChange={(event) => {
+                            const target = event.target.value
+                            if (FINAL.has(target)) setConfirming({ id: raw.booking_id, status: target })
+                            else void changeStatus(raw.booking_id, target)
+                          }}
+                          className="min-w-0 flex-1"
+                        >
+                          <option value="" disabled>
+                            Change…
+                          </option>
+                          {STATUS_OPTIONS.filter((option) => option !== raw.status).map((option) => (
                             <option key={option} value={option}>
                               {statusLabel[option]}
                             </option>
                           ))}
-                        </select>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </Select>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+
+            <div className="mt-3 hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b-2 border-line-strong text-left [&>th]:field-label">
+                    <th className="py-2 pr-3">Serial</th>
+                    <th className="py-2 pr-3">Customer</th>
+                    <th className="py-2 pr-3">Pitch</th>
+                    <th className="py-2 pr-3">When</th>
+                    <th className="py-2 pr-3">Total · payment</th>
+                    <th className="py-2 pr-3">Status</th>
+                    <th className="py-2">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((raw) => {
+                    const booking = apiBookingToBooking(raw)
+                    const next = nextStep(raw)
+                    return (
+                      <tr key={raw.booking_id} className="border-b border-line/60">
+                        <td className="whitespace-nowrap py-2.5 pr-3 text-xs font-semibold text-stub-ink">
+                          Nº BK-{raw.booking_id}
+                        </td>
+                        <td className="py-2.5 pr-3 font-medium text-ink">{raw.user_name}</td>
+                        <td className="py-2.5 pr-3 text-ink-muted">{raw.field_name}</td>
+                        <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-ink-muted">
+                          {scope === 'all' && <>{formatDate(booking.date)} · </>}
+                          {formatTimeRange(booking.startTime, booking.durationHours)}
+                        </td>
+                        <td className="py-2.5 pr-3 tabular-nums">
+                          <span className="whitespace-nowrap font-semibold text-ink">
+                            {formatCurrency(raw.total_amount)}
+                          </span>
+                          <span className="block text-xs text-ink-muted">{paymentNote(raw)}</span>
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <StatusMark status={raw.status} />
+                        </td>
+                        <td className="py-2.5">
+                          {confirming?.id === raw.booking_id ? (
+                            <div className="flex items-center gap-2 whitespace-nowrap">
+                              <span className="text-sm text-ink">
+                                Mark {statusLabel[confirming.status].toLowerCase()}?
+                              </span>
+                              <button
+                                type="button"
+                                autoFocus
+                                onClick={() => {
+                                  setConfirming(null)
+                                  void changeStatus(raw.booking_id, confirming.status)
+                                }}
+                                className={buttonClass('danger', 'sm')}
+                              >
+                                Yes
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirming(null)}
+                                className={buttonClass('secondary', 'sm')}
+                              >
+                                Keep
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-2">
+                              {next && (
+                                <button
+                                  type="button"
+                                  disabled={busyId === raw.booking_id}
+                                  onClick={() =>
+                                    void changeStatus(raw.booking_id, next.status)
+                                  }
+                                  aria-label={`${next.label}: ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
+                                  className={`${buttonClass('primary', 'sm')} shrink-0`}
+                                >
+                                  {next.label}
+                                </button>
+                              )}
+                              <Select
+                                value=""
+                                compact
+                                disabled={busyId === raw.booking_id}
+                                aria-label={`Change status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
+                                onChange={(event) => {
+                                  const target = event.target.value
+                                  if (FINAL.has(target)) setConfirming({ id: raw.booking_id, status: target })
+                                  else void changeStatus(raw.booking_id, target)
+                                }}
+                                className="w-32 shrink-0"
+                              >
+                                <option value="" disabled>
+                                  Change…
+                                </option>
+                                {STATUS_OPTIONS.filter((option) => option !== raw.status).map((option) => (
+                                  <option key={option} value={option}>
+                                    {statusLabel[option]}
+                                  </option>
+                                ))}
+                              </Select>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
       {isAdmin && report && report.top_customers.length > 0 && (
         <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
           <h3 className="font-display text-xl uppercase text-ink">
-            Top customers{report.from_date === report.to_date ? ' (today)' : ' (30 days)'}
+            Top customers ({period})
           </h3>
-          <ul className="mt-3 flex flex-col gap-2 text-sm">
+          <ul className="mt-2 divide-y divide-line text-sm">
             {report.top_customers.slice(0, 5).map((customer) => (
               <li
                 key={customer.user_id}
-                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-surface-muted/60 px-3 py-2"
+                className="flex items-baseline justify-between gap-3 py-2.5"
               >
-                <span className="font-medium text-ink">{customer.full_name}</span>
-                <span className="flex items-center gap-3 text-ink-muted">
-                  <span>
-                    {customer.total_bookings} {customer.total_bookings === 1 ? 'booking' : 'bookings'} · {customer.cancellations} cancelled
-                    · {customer.no_shows} no-show
-                  </span>
-                  <span className="font-semibold tabular-nums text-ink">
-                    {formatCurrency(customer.lifetime_value)}
-                  </span>
+                <div className="min-w-0">
+                  <p className="font-medium text-ink">{customer.full_name}</p>
+                  <p className="text-xs text-ink-muted">
+                    {customer.total_bookings}{' '}
+                    {customer.total_bookings === 1 ? 'booking' : 'bookings'} ·{' '}
+                    <span className="whitespace-nowrap">{customer.cancellations} cancelled</span> ·{' '}
+                    <span className="whitespace-nowrap">{customer.no_shows} no-show</span>
+                  </p>
+                </div>
+                <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-ink">
+                  {formatCurrency(customer.lifetime_value)}
                 </span>
               </li>
             ))}
