@@ -6,18 +6,19 @@ export function Badge({
   className = '',
 }: {
   children: ReactNode
-  tone?: 'neutral' | 'brand' | 'danger' | 'outline'
+  tone?: 'neutral' | 'brand' | 'prime' | 'danger' | 'outline'
   className?: string
 }) {
   const tones = {
     neutral: 'bg-surface-muted text-ink-muted',
-    brand: 'bg-brand-soft text-brand-strong',
+    brand: 'border border-brand-line bg-brand-soft text-brand-strong',
+    prime: 'border border-prime-line bg-prime-soft text-prime-ink',
     danger: 'bg-danger-soft text-danger',
     outline: 'border border-line text-ink-muted',
   }
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${tones[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[2px] px-2 py-1 text-xs font-medium ${tones[tone]} ${className}`}
     >
       {children}
     </span>
@@ -35,12 +36,13 @@ export function StatusPill({
     <span
       className={
         available
-          ? 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-strong'
-          : 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-muted px-2.5 py-1 text-xs font-semibold text-ink-muted'
+          ? 'inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-brand-strong'
+          : 'inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-ink-muted'
       }
     >
       <span
-        className={`size-1.5 rounded-full ${available ? 'bg-brand' : 'bg-ink-muted/40'}`}
+        aria-hidden="true"
+        className={`size-2 rounded-[1px] ${available ? 'bg-brand' : 'bg-line-strong'}`}
       />
       {label ?? (available ? 'Available' : 'Fully booked')}
     </span>
@@ -59,11 +61,11 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-line-strong bg-surface/60 px-6 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-xl bg-brand-soft text-brand-strong">
+    <div className="flex flex-col items-center justify-center rounded-[2px] border border-dashed border-ink/40 bg-surface px-6 py-14 text-center">
+      <span className="grid size-12 place-items-center rounded-[2px] border border-line bg-canvas text-ink">
         {icon}
       </span>
-      <p className="mt-4 font-display text-xl uppercase text-ink">{title}</p>
+      <p className="mt-4 font-display text-xl text-ink">{title}</p>
       <p className="mt-1 max-w-sm text-sm text-ink-muted">{description}</p>
       {action && <div className="mt-5">{action}</div>}
     </div>

@@ -1,7 +1,7 @@
 // Booking status as a mark in a fixed cell: filled holds, hollow is waiting,
 // struck is off. Colour repeats what the shape already says.
 const marks: Record<string, { label: string; shape: 'filled' | 'hollow' | 'struck'; tone: string }> = {
-  PENDING: { label: 'Pending', shape: 'hollow', tone: 'text-brand-strong' },
+  PENDING: { label: 'Pending', shape: 'hollow', tone: 'text-prime-ink' },
   CONFIRMED: { label: 'Confirmed', shape: 'filled', tone: 'text-brand-strong' },
   COMPLETED: { label: 'Completed', shape: 'filled', tone: 'text-ink' },
   NO_SHOW: { label: 'No-show', shape: 'struck', tone: 'text-danger' },

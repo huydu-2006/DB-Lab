@@ -11,13 +11,13 @@ import {
 } from '../lib/format'
 import type { Booking } from '../lib/types'
 import { EmptyState } from './ui/Badge'
+import { BookingPlate, PlateField } from './ui/BookingPlate'
 import { Select } from './ui/Field'
 import { CalendarIcon, SearchIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
 import { buttonClass } from './ui/button'
 import { StatStrip } from './ui/StatStrip'
 import { StatusMark } from './ui/StatusMark'
-import { Ticket, TicketField } from './ui/Ticket'
 
 type MyBookingsProps = {
   bookings: Booking[]
@@ -79,7 +79,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
       <EmptyState
         icon={<CalendarIcon className="size-6" />}
         title="No bookings yet"
-        description="Pick a pitch and a time. Every booking comes back here as a ticket with its own serial."
+        description="Pick a pitch and a time. Every booking is recorded here with its database serial."
         action={
           <button
             type="button"
@@ -94,56 +94,56 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
     )
   }
 
-  const renderTicket = (booking: Booking) => {
+  const renderPlate = (booking: Booking) => {
     const confirming = pendingCancel === booking.id
     const voided = isVoid(booking)
     const over = isOver(booking)
     const [weekday, ...dayMonth] = formatDate(booking.date).split(' ')
     return (
       <li key={booking.id}>
-        <Ticket
-          className={voided ? 'opacity-70' : ''}
-          stub={
+        <BookingPlate
+          struck={voided}
+          shoulder={
             <div className="flex items-end justify-between gap-3 sm:block">
               <div>
-                <p className="field-label text-stub-ink">{weekday}</p>
-                <p className="font-display text-3xl text-ink">{dayMonth.join(' ')}</p>
-                <p className="mt-2 field-label text-stub-ink">Time</p>
-                <p className="font-display text-lg text-ink">
+                <p className="field-label">{weekday}</p>
+                <p className="font-display text-2xl text-ink">{dayMonth.join(' ')}</p>
+                <p className="mt-2 field-label">Time</p>
+                <p
+                  className={`text-base font-bold tabular-nums text-ink ${voided ? 'line-through decoration-danger/70' : ''}`}
+                >
                   {formatTimeRange(booking.startTime, booking.durationHours)}
                 </p>
               </div>
-              <p className="text-xs font-semibold text-stub-ink sm:mt-3">Nº {booking.id}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted sm:mt-3">
+                {booking.id}
+              </p>
             </div>
           }
         >
-          <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            {voided && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute right-0 top-0 -rotate-6 rounded-md border-2 border-danger px-2 py-0.5 font-display text-lg uppercase tracking-wider text-danger sm:right-1/3"
-              >
-                Void
-              </span>
-            )}
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <p className="truncate font-display text-xl text-ink">{booking.pitchName}</p>
+              <p
+                className={`truncate font-display text-xl text-ink ${voided ? 'line-through decoration-danger/70' : ''}`}
+              >
+                {booking.pitchName}
+              </p>
               {booking.address && (
                 <MapLink
                   location={{ name: booking.pitchName, address: booking.address }}
-                  className="mt-0.5 block truncate text-sm text-ink-muted transition hover:text-brand-deep hover:underline"
+                  className="-my-2 mt-0.5 flex min-h-11 items-center truncate text-sm text-ink-muted transition hover:text-brand-strong hover:underline sm:my-0 sm:min-h-0"
                 >
-                  {booking.address}
+                  <span className="truncate">{booking.address}</span>
                 </MapLink>
               )}
               <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
-                <TicketField label="Duration">{formatDuration(booking.durationHours)}</TicketField>
-                <TicketField label="Status">
+                <PlateField label="Duration">{formatDuration(booking.durationHours)}</PlateField>
+                <PlateField label="Status">
                   <StatusMark
                     status={booking.status ?? (over ? 'COMPLETED' : 'CONFIRMED')}
                   />
-                </TicketField>
-                <TicketField label="Total">{formatCurrency(booking.total)}</TicketField>
+                </PlateField>
+                <PlateField label="Total">{formatCurrency(booking.total)}</PlateField>
               </dl>
             </div>
 
@@ -184,7 +184,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                       setReturnFocusId(null)
                       setPendingCancel(booking.id)
                     }}
-                    className={`${buttonClass('secondary', 'sm')} hover:border-danger/40 hover:text-danger focus-visible:outline-danger`}
+                    className={`${buttonClass('secondary', 'sm')} hover:border-danger/50 hover:text-danger focus-visible:outline-danger`}
                   >
                     Cancel booking
                   </button>
@@ -192,13 +192,13 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
               </div>
             )}
           </div>
-        </Ticket>
+        </BookingPlate>
       </li>
     )
   }
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
+    <div className="flex max-w-4xl flex-col gap-6">
       <StatStrip
         className="grid-cols-2 sm:grid-cols-3"
         items={[
@@ -220,7 +220,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Pitch, date or serial"
-                className="h-11 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-brand sm:h-10"
+                className="h-11 w-full rounded-[2px] border border-line-strong bg-surface pl-9 pr-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink sm:h-10"
               />
             </div>
           </label>
@@ -248,11 +248,11 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
       ) : (
         <>
           <section aria-labelledby="upcoming-heading">
-            <h2 id="upcoming-heading" className="font-display text-2xl uppercase">
+            <h2 id="upcoming-heading" className="font-display text-2xl text-ink">
               Upcoming
             </h2>
             {upcoming.length > 0 ? (
-              <ul className="mt-3 flex flex-col gap-3">{upcoming.map(renderTicket)}</ul>
+              <ul className="mt-3 flex flex-col gap-3">{upcoming.map(renderPlate)}</ul>
             ) : (
               <p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-ink-muted">
                 Nothing booked ahead.
@@ -270,10 +270,10 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
 
           {history.length > 0 && (
             <section aria-labelledby="history-heading">
-              <h2 id="history-heading" className="font-display text-2xl uppercase text-ink-muted">
+              <h2 id="history-heading" className="font-display text-2xl text-ink-muted">
                 Played & cancelled
               </h2>
-              <ul className="mt-3 flex flex-col gap-3">{history.map(renderTicket)}</ul>
+              <ul className="mt-3 flex flex-col gap-3">{history.map(renderPlate)}</ul>
             </section>
           )}
         </>

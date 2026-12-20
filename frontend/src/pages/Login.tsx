@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from 'react'
 import Logo from '../Logo'
 import { Field, inputClass, inputErrorClass } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
-import { Ticket, TicketField } from '../components/ui/Ticket'
+import { BookingPlate, PlateField } from '../components/ui/BookingPlate'
 import {
   DEMO_EMAIL,
   DEMO_PASSWORD,
@@ -121,78 +121,91 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   }
 
   return (
-    <div className="grid min-h-svh md:grid-cols-[1.05fr_1fr]">
+    <div className="grid min-h-svh bg-canvas md:grid-cols-[1.05fr_1fr]">
       <aside
         aria-label="BK-88 Stadium"
-        className="flex flex-col justify-between gap-8 bg-board p-8 text-white md:p-14 [&_:focus-visible]:outline-white"
+        className="flex flex-col justify-between gap-8 border-b border-line bg-canvas p-8 md:border-b-0 md:border-r md:p-14"
       >
-        <Logo />
+        <div className="border-b border-ink pb-4">
+          <Logo />
+        </div>
 
         <div className="max-w-lg">
-          <p className="font-display text-5xl uppercase leading-[0.95] md:text-7xl">
+          <p className="font-display text-4xl leading-[1.05] text-ink sm:text-5xl md:text-6xl">
             Never double-booked.
           </p>
-          <p className="mt-5 hidden max-w-sm text-sm leading-relaxed text-board-muted md:block">
-            Every slot is guarded by the stadium database, so two teams can never hold the same
-            pitch at the same time. Your booking comes back as a ticket with its own serial.
+          <p className="mt-4 max-w-md font-serif text-base italic leading-relaxed text-ink-muted">
+            Database-locked 30-minute slots across eight Ho Chi Minh City pitches.
           </p>
+          <dl className="mt-6 divide-y divide-line border-y border-line text-sm">
+            <div className="flex items-baseline justify-between gap-4 py-2.5">
+              <dt className="field-label">Hours</dt>
+              <dd className="text-right text-ink">06:00 – 23:00 (Asia/Ho_Chi_Minh)</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-2.5">
+              <dt className="field-label">Pricing</dt>
+              <dd className="text-right text-ink">30-minute grid · Prime 17:00+ (+15%)</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 py-2.5">
+              <dt className="field-label">Guarantee</dt>
+              <dd className="text-right text-ink">SQL Server UPDLOCK &amp; overlap trigger</dd>
+            </div>
+          </dl>
         </div>
 
         <figure className="hidden max-w-md md:block">
-          <SampleTicket on="board" className="-rotate-2" />
-          <figcaption className="mt-4 text-xs text-board-muted">Sample ticket</figcaption>
+          <SampleBookingPlate />
+          <figcaption className="mt-3 font-serif text-xs italic text-ink-muted">
+            Sample booking record
+          </figcaption>
         </figure>
       </aside>
 
-      <main className="flex flex-col items-center justify-center gap-10 bg-canvas p-6 md:p-10">
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault()
-            void submit()
-          }}
-          className="w-full max-w-sm rounded-xl border border-line bg-surface p-6 shadow-sm md:p-8"
-        >
-          <h1 className="font-display text-3xl uppercase text-ink">
-            {mode === 'signin' ? 'Sign in' : 'Create your account'}
-          </h1>
-          <p className="mt-1.5 text-sm text-ink-muted">
-            {mode === 'signin'
-              ? 'Sign in to manage your pitches and bookings.'
-              : 'Sign up to book pitches and keep your match history.'}
-          </p>
-
-          <div
-            role="group"
-            aria-label="Sign in or create an account"
-            className="mt-5 grid grid-cols-2 rounded-xl border border-line bg-surface-muted p-1"
+      <main className="flex flex-col items-center justify-center gap-8 bg-canvas p-6 md:p-10">
+        <div className="plate-frame w-full max-w-sm rounded-[2px] bg-surface p-[4px]">
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              void submit()
+            }}
+            className="p-6 md:p-8"
           >
-            {(['signin', 'signup'] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={mode === option}
-                onClick={() => switchMode(option)}
-                className={`h-11 rounded-lg text-sm font-semibold transition sm:h-9 ${
-                  mode === option
-                    ? 'bg-board text-white'
-                    : 'text-ink-muted hover:text-ink'
-                }`}
-              >
-                {option === 'signin' ? 'Sign in' : 'Sign up'}
-              </button>
-            ))}
-          </div>
+            <h1 className="font-display text-3xl text-ink">
+              {mode === 'signin' ? 'Sign in' : 'Create your account'}
+            </h1>
 
-          {errors.form && (
-            <p
-              role="alert"
-              className="mt-5 flex items-start gap-2 rounded-xl bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+            <div
+              role="group"
+              aria-label="Sign in or create an account"
+              className="mt-5 flex gap-6 border-b border-line"
             >
-              <AlertIcon className="mt-0.5 size-4 shrink-0" />
-              {errors.form}
-            </p>
-          )}
+              {(['signin', 'signup'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={mode === option}
+                  onClick={() => switchMode(option)}
+                  className={`-mb-px min-h-11 border-b-2 pb-1 text-sm transition sm:min-h-9 ${
+                    mode === option
+                      ? 'border-ink font-semibold text-ink'
+                      : 'border-transparent font-medium text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {option === 'signin' ? 'Sign in' : 'Sign up'}
+                </button>
+              ))}
+            </div>
+
+            {errors.form && (
+              <p
+                role="alert"
+                className="mt-5 flex items-start gap-2 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+              >
+                <AlertIcon className="mt-0.5 size-4 shrink-0" />
+                {errors.form}
+              </p>
+            )}
 
           <div className="mt-6 flex flex-col gap-4">
             {mode === 'signup' && (
@@ -259,7 +272,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
-                  className="absolute right-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:right-1.5 sm:size-8"
+                  className="absolute right-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-[2px] text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:right-1.5 sm:size-8"
                 >
                   {showPassword ? (
                     <EyeOffIcon className="size-4" />
@@ -293,28 +306,29 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
           </div>
 
           <div className="mt-6 border-t border-line pt-4">
-            <p className="field-label">
-              Demo account
-            </p>
+            <p className="field-label">Demo account</p>
             <p className="mt-1 text-sm font-semibold text-ink">
               {DEMO_EMAIL} · {DEMO_PASSWORD}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
               Works when the API backend is not running (offline demo mode).
             </p>
-            <button
-              type="button"
-              onClick={fillDemo}
-              className={`${buttonClass('link')} mt-1`}
-            >
-              Fill demo credentials
-            </button>
-          </div>
-        </form>
+              <button
+                type="button"
+                onClick={fillDemo}
+                className={`${buttonClass('link')} mt-1`}
+              >
+                Fill demo credentials
+              </button>
+            </div>
+          </form>
+        </div>
 
         <figure className="w-full max-w-sm md:hidden">
-          <SampleTicket on="canvas" />
-          <figcaption className="mt-3 text-xs text-ink-muted">Sample ticket</figcaption>
+          <SampleBookingPlate />
+          <figcaption className="mt-3 font-serif text-xs italic text-ink-muted">
+            Sample booking record
+          </figcaption>
         </figure>
       </main>
     </div>
@@ -336,29 +350,29 @@ function demoUser(): AuthSession['user'] {
 }
 
 /** Illustrative only: Court 1's real rate with prime time, 280.000 ₫ × 1.15 × 1.5h. */
-function SampleTicket({ on, className }: { on: 'board' | 'canvas'; className?: string }) {
+function SampleBookingPlate() {
   return (
-    <Ticket
-      on={on}
-      className={className}
-      stub={
+    <BookingPlate
+      shoulder={
         <div className="flex items-end justify-between gap-3 sm:block">
           <div>
-            <p className="field-label text-stub-ink">Sat</p>
-            <p className="font-display text-3xl text-ink">26 Dec</p>
-            <p className="mt-2 field-label text-stub-ink">Time</p>
-            <p className="font-display text-lg text-ink">19:00 – 20:30</p>
+            <p className="field-label">Sat</p>
+            <p className="font-display text-2xl text-ink">26 Dec</p>
+            <p className="mt-2 field-label">Time</p>
+            <p className="text-base font-bold tabular-nums text-ink">19:00 – 20:30</p>
           </div>
-          <p className="text-xs font-semibold text-stub-ink sm:mt-3">Nº BK-1024</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted sm:mt-3">
+            BK-1024
+          </p>
         </div>
       }
     >
       <p className="font-display text-xl text-ink">BK-88 Arena – Court 1</p>
       <dl className="mt-3 grid grid-cols-2 gap-3">
-        <TicketField label="Format">5-a-side</TicketField>
-        <TicketField label="Total">483.000 ₫</TicketField>
+        <PlateField label="Format">5-a-side</PlateField>
+        <PlateField label="Total">483.000 ₫</PlateField>
       </dl>
-    </Ticket>
+    </BookingPlate>
   )
 }
 

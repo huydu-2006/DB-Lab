@@ -13,7 +13,7 @@ export type Stat = {
 export function StatStrip({ items, className = 'grid-cols-3' }: { items: Stat[]; className?: string }) {
   return (
     <dl
-      className={`grid gap-px border-y border-line-strong bg-line-strong ${className}`}
+      className={`grid gap-px border-y border-ink bg-line ${className}`}
     >
       {items.map((item) => (
         <div
