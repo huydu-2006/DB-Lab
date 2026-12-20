@@ -8,7 +8,7 @@ Last checked: 2026-12-20. Read this before starting work. Older notes are in [`d
 - **Database:** 8 tables, 5 triggers, 3 views. Schema and seed are safe to re-run.
 - **Backend:** auth, fields, bookings, payments, services and reports. Auth runs in dev-fallback mode; Clerk is wired in but not switched on.
 - **Frontend:** Find a pitch, booking dialog, My bookings, Staff & revenue. The current look is "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
-- **Not built:** see "Có trong spec nhưng chưa có trên UI" in `PRODUCT.md`.
+- **Not built:** see "In the spec but not in the UI yet" in `PRODUCT.md`.
 - **No CI.** The checks in `AGENTS.md` only run if you run them.
 
 Last full check (2026-12-20, SQL Server in Docker on macOS): backend 36 passed with 0 skipped, frontend 66 passed, lint and build clean.
@@ -55,6 +55,7 @@ Newest first.
 - `project_specification.md`: removed dark-mode claims and the "backend pending" status. Links to a local `D:` drive fixed there and in `PLAN.md`.
 - Checked every document against the code and the live schema, and fixed what disagreed: the spec's ERD (now all 74 columns) and API list, the normalization and audit claims in `backend/sql/DESIGN.md`, radii, borders and colour usage in `frontend/DESIGN.md`, and the Node.js version in `README.md`.
 - `frontend/.impeccable/design.json` still has the old surcharge-label wording. It must not be edited by hand, so the next design change should run `/impeccable document`.
+- `PRODUCT.md` translated from Vietnamese to English, so all project documents are in one language.
 - Removed `skills/`: generic Postgres/Prisma advice that contradicted the fixed stack.
 - Not checked: the ODBC Driver 18 install on macOS. The checks above ran through `pymssql` instead.
 

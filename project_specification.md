@@ -23,7 +23,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 | **Frontend (`frontend/`)** | **Implemented** — login, pitch search, booking dialog, My bookings, Staff & revenue | `frontend/src/` |
 | **Backend (`backend/`)** | **Implemented** — auth, fields, bookings, payments and reports API over SQL Server | `backend/app/`, `backend/sql/` |
 
-Not built yet: see "Có trong spec nhưng chưa có trên UI" in [PRODUCT.md](PRODUCT.md).
+Not built yet: see "In the spec but not in the UI yet" in [PRODUCT.md](PRODUCT.md).
 
 ---
 
