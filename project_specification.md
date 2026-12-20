@@ -20,8 +20,10 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 
 | Layer | Current State | Key Files |
 | :--- | :--- | :--- |
-| **Frontend (`frontend/`)** | **Initialized & Partially Implemented** — React 19 + TypeScript + Tailwind CSS v4 app with authentication state toggle, Stadium-themed Login view, and initial Dashboard shell. | [App.tsx](file:///d:/ICT-K69/20261%20semester/Database%20lab/Final%20project/DB-Lab/frontend/src/App.tsx), [Login.tsx](file:///d:/ICT-K69/20261%20semester/Database%20lab/Final%20project/DB-Lab/frontend/src/Login.tsx), [Dashboard.tsx](file:///d:/ICT-K69/20261%20semester/Database%20lab/Final%20project/DB-Lab/frontend/src/Dashboard.tsx), [index.css](file:///d:/ICT-K69/20261%20semester/Database%20lab/Final%20project/DB-Lab/frontend/src/index.css) |
-| **Backend (`backend/`)** | **Directory Created (Pending Implementation)** — Ready for REST API server and database integration. | `backend/` |
+| **Frontend (`frontend/`)** | **Implemented** — login, pitch search, booking dialog, My bookings, Staff & revenue | `frontend/src/` |
+| **Backend (`backend/`)** | **Implemented** — auth, fields, bookings, payments and reports API over SQL Server | `backend/app/`, `backend/sql/` |
+
+Not built yet: see "Có trong spec nhưng chưa có trên UI" in [PRODUCT.md](PRODUCT.md).
 
 ---
 
@@ -209,13 +211,13 @@ flowchart LR
 
 ## 6. Technology Stack
 
-### 6.1 Frontend (Implemented in [frontend/package.json](file:///d:/ICT-K69/20261%20semester/Database%20lab/Final%20project/DB-Lab/frontend/package.json))
+### 6.1 Frontend (Implemented in [frontend/package.json](frontend/package.json))
 - **Core Framework:** React `^19.2.8` with React DOM `^19.2.8`
 - **Authentication:** `@clerk/clerk-react` (Clerk authentication with Google OAuth social login)
 - **Language:** TypeScript `~6.0.2` (strict type checking via `tsc -b`)
 - **Build Tool & Dev Server:** Vite `^8.3.0` (`@vitejs/plugin-react` `^6.1.1`)
 - **Styling:** Tailwind CSS `^4.3.3` with `@tailwindcss/vite` `^4.3.3`
-  - Includes dark/light mode support (`color-scheme: light dark`) and custom stadium turf CSS utilities (`pitch-bg` in [index.css](file:///d:/ICT-K69/20261%20semester/Database%20lab/Final%20project/DB-Lab/frontend/src/index.css)).
+  - Light theme only. Tokens and utilities live in [index.css](frontend/src/index.css).
 - **Code Quality & Linting:** ESLint `^10.10.0`, `typescript-eslint` `^8.69.0`, `eslint-plugin-react-hooks`, and `eslint-plugin-react-refresh`.
 
 ### 6.2 Backend & Database (`backend/`)
@@ -228,7 +230,7 @@ flowchart LR
 ---
 
 ## 7. Non-Functional Requirements
-- **Responsive Design:** Mobile-first layout supporting both phones (players booking on the go) and desktop screens (stadium command centre).
-- **Theme Support:** Automatic and manual Light/Dark mode compatibility (already established in [Login.tsx](file:///d:/ICT-K69/20261%20semester/Database%20lab/Final%20project/DB-Lab/frontend/src/pages/Login.tsx) and [Dashboard.tsx](file:///d:/ICT-K69/20261%20semester/Database%20lab/Final%20project/DB-Lab/frontend/src/pages/Dashboard.tsx)).
+- **Responsive Design:** Desktop first; phones must work but are not the priority (see [PRODUCT.md](PRODUCT.md)).
+- **Theme:** Light only.
 - **Data Integrity & Concurrency:** SQL Server ACID transactions + `AFTER INSERT`/`AFTER UPDATE` overlap triggers preventing race conditions when two users attempt to book the same pitch slot simultaneously.
 - **Security:** Clerk + Google OAuth RS256 JWT validation, parameterized SQL queries to prevent SQL injection, and RBAC route dependencies.

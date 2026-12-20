@@ -61,7 +61,7 @@ Weekly recurring reservations are expanded **in the application** into individua
 
 ## 4. Index Strategy
 
-Following `skills/indexing.md` (equality → range ordering, FK coverage, no over-indexing):
+Principles: equality columns before range columns, cover foreign keys, do not over-index.
 
 | Index | Serves |
 |---|---|

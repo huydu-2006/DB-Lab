@@ -6,13 +6,13 @@ The stack is final. Do not propose replacing it.
 
 ## Commands
 
-Setup is in `README.md`. Run these from the directory shown.
+Setup is in `README.md` (Windows: SQL Server Express; macOS/Linux: the Docker section). Run these from the directory shown.
 
 | Directory | Command | Purpose |
 | :--- | :--- | :--- |
 | `backend/` | `python -m uvicorn app.main:app --reload` | API on :8000, docs at `/docs` |
 | `backend/` | `python -m pytest` | Tests |
-| `backend/` | `python -m app.db.init_db` | Apply schema + seed (`--seed-only` skips the schema) |
+| `backend/` | `python -m app.db.init_db` | Apply schema + seed (`--seed-only` skips the schema). The database must already exist |
 | `frontend/` | `npm run dev` | App on :5173 |
 | `frontend/` | `npm run test` | Vitest |
 | `frontend/` | `npm run lint` | ESLint |
@@ -20,7 +20,7 @@ Setup is in `README.md`. Run these from the directory shown.
 
 Activate `backend/.venv` first. Before finishing, run the tests for the side you changed, plus lint and build for the frontend.
 
-- DB-backed tests **skip** when SQL Server is unreachable. Skipped is not passed: report it.
+- DB-backed tests **skip** when SQL Server is unreachable. Skipped is not passed: report it. If Docker is available, start SQL Server as in `README.md` instead of settling for skipped tests.
 - pytest **drops and recreates** the database named in `BK88_TEST_DATABASE_URL` (default `BK88_STADIUM_TEST`). Never point it at the app database.
 
 ## Where things live
@@ -38,11 +38,12 @@ Activate `backend/.venv` first. Before finishing, run the tests for the side you
 - No ORM. Use parameterized SQL through `text()` with `:named` params; never interpolate user input.
 - Do writes inside `engine.begin()`. Lock rows you check before writing with `WITH (UPDLOCK, HOLDLOCK)`.
 - The server computes prices. Never trust an amount for a booking sent by the client.
+- "Today" and "now" mean `Asia/Ho_Chi_Minh`. `datetime.now()`, `date.today()` and `GETDATE()` use the host's clock, so do not add new uses that assume the host runs on Vietnam time.
 - Status codes: slot conflict or insufficient stock is 409, invalid slot grid is 422, wrong role or owner is 403.
 
 ## Database rules
 
-- T-SQL only. Some older notes in `CURRENT.md` describe MySQL and are obsolete.
+- T-SQL only. MySQL notes in `docs/history.md` are obsolete.
 - `01_schema.sql` and `02_seed.sql` must stay safe to re-run: guard with `IF OBJECT_ID` / `COL_LENGTH` / `IF NOT EXISTS`, and use `CREATE OR ALTER` for triggers and views.
 - A new column needs both the `CREATE TABLE` entry and a guarded `ALTER TABLE` for existing databases.
 - `init_db.py` runs only `01` and `02`, and the tests run only `01`. A new `.sql` file must be wired into both.
@@ -56,7 +57,9 @@ Activate `backend/.venv` first. Before finishing, run the tests for the side you
 
 - The app has two modes: live API when there is a session token, and mock data (`lib/data.ts`) when offline. Keep both working.
 - Call the backend only through `lib/api.ts`, and map responses there to the types in `lib/types.ts`.
-- Booking rules are duplicated between frontend and backend. Change both sides together: the 30-minute slot grid lives in `lib/booking.ts` and `backend/app/db/scheduling.py`; prime time from 17:00 lives in `lib/booking.ts` (`PRIME_START_HOUR`) and in the `PRICING_RULES` rows seeded by `backend/sql/02_seed.sql`.
+- Booking rules are duplicated between frontend and backend. Change both sides together:
+  - 30-minute slot grid: `lib/booking.ts` (`SLOT_MINUTES`) and `backend/app/db/scheduling.py`.
+  - Prices: `lib/booking.ts` (`PRIME_START_HOUR`, `PRIME_SURCHARGE`) and the `PRICING_RULES` rows seeded by `backend/sql/02_seed.sql`. The seed also has weekend rates (+10%, +25% from 17:00) that the frontend constants do not know. In live mode show the server's `price_per_hour`, not a price computed from the constants.
 - "Today" and "now" use `APP_TIME_ZONE` (`Asia/Ho_Chi_Minh`, defined in `lib/booking.ts`) through `todayISOIn` / `nowHourIn` in `lib/format.ts`.
 - Build map links only with `lib/maps.ts` and `MapLink`.
 - Use the color tokens in `index.css` (`bg-surface`, `text-ink`, `bg-brand`). The theme is light only.
@@ -73,7 +76,7 @@ All frontend UI work (new screens, restyling, copy, layout, accessibility) goes 
   3. `frontend/src/index.css` (`@theme` tokens) and `frontend/src/components/ui/`: the implementation. Use these tokens and primitives; never hard-code a hex value or a raw Tailwind color that has a token.
 - **Before a UI edit,** load context for the file you touch: in Claude Code `/impeccable <command> <file>`; otherwise run `<skill-dir>/scripts/impeccable context --target <file>` and follow its output.
 - **Pick the command for the job:** `critique` (UX review), `audit` (accessibility, responsive, performance), `polish` (final pass), `clarify` (copy and error messages), `layout`, `typeset`, `adapt`, `harden`. A new screen is a plain request to the skill; it reuses the existing visual system rather than inventing one.
-- **Check your result:** run `<skill-dir>/scripts/impeccable detect frontend/src` for design anti-patterns, then the usual frontend test, lint and build.
+- **Check your result:** with `npm run dev` running, run `<skill-dir>/scripts/impeccable detect http://localhost:5173`. `detect frontend/src` is a static scan that skips contrast and text-size rules, so a clean result there is not enough. If a finding contradicts `frontend/DESIGN.md`, `DESIGN.md` wins. Then run the usual frontend test, lint and build.
 - **Keep the design docs in sync.** If you change tokens in `index.css` or a shared primitive's look, run `/impeccable document` so `frontend/DESIGN.md` and `frontend/.impeccable/design.json` are regenerated together. Do not edit `design.json` by hand.
 - **Do not redesign without the user asking.** A new look, a dark theme, or a different accent color is a redesign; refinements must keep the identity in `DESIGN.md`.
 
@@ -90,12 +93,12 @@ Several agents (Claude Code, Codex, Antigravity, ...) and people work on this re
 3. **Stay in scope.** Change only what your task needs. Do not reformat, rename or "clean up" files outside it; that is how parallel branches collide.
 4. **Shared hot spots.** These files are touched by most tasks: `frontend/src/pages/Dashboard.tsx`, `frontend/src/lib/api.ts`, `frontend/src/lib/types.ts`, `backend/sql/01_schema.sql`, `backend/sql/02_seed.sql`, `backend/app/main.py`, `CURRENT.md`. Keep edits there small and additive, and merge `origin/main` into your branch before opening a PR.
 5. **Finish with a PR, not a merge.** Run the checks from the Commands section, push your branch, and open a PR that says what changed, what you ran, and what you did not check. Merge only when the user asks. Never force-push a branch someone else uses, and never delete another branch.
-6. **Leave a handoff.** Add a dated section at the end of `CURRENT.md` for significant work: what was done, what is left, and anything the next agent must know. On a merge conflict in `CURRENT.md`, keep both sections.
-7. **Do not touch other agents' local folders** (`.claude/`, `.agents/`, `.codex/`, `.opencode/`, `.agent/`). They are gitignored and machine-local. Installing a skill there (for example `npx impeccable install`) is the one exception.
+6. **Leave a handoff.** For significant work, update `CURRENT.md`: fix any line your change made wrong, and add a dated entry under "Recent work" saying what was done, what is left, and what you did not check. Keep the file under about 100 lines by moving the oldest entries to `docs/history.md`. On a merge conflict in `CURRENT.md`, keep both entries.
+7. **Do not touch agents' local folders** (`.claude/`, `.agents/`, `.codex/`, `.opencode/`, `.agent/`). They are gitignored and machine-local. This includes your own tool's folder, unless the user asks. Installing a skill there (for example `npx impeccable install`) is the one exception.
 
 ## Git and docs
 
 - Never commit `.env`. Add new variables to the matching `.env.example`.
 - Commit messages use a type prefix: `feat:`, `fix:`, `refactor:`, `chore:`.
-- `project_specification.md` is the functional spec, `PLAN.md` the scope, `CURRENT.md` the progress log and handoff notes.
+- `project_specification.md` is the functional spec, `PLAN.md` the original scope (all items done), `CURRENT.md` the current state, known issues and handoff notes, `docs/history.md` the old log (read it only to find out why something was done).
 - `PRODUCT.md` holds product context (users, purpose, principles). `frontend/DESIGN.md` holds the visual system; read it before UI work and do not delete `frontend/.impeccable/design.json` beside it.
