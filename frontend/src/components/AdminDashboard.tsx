@@ -150,8 +150,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
   return (
     <div className="flex flex-col gap-6">
       {isSample && (
-        <p className="flex items-start gap-2 rounded-[4px] border border-line bg-surface px-3.5 py-2.5 text-sm text-ink-muted">
-          <span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 rounded-full bg-ink-muted/60" />
+        <p className="border-y border-line py-2.5 font-serif text-sm italic text-ink-muted">
           Offline demo: these bookings and figures are sample data built from today&apos;s
           schedule. Status changes stay in this browser tab.
         </p>
@@ -160,7 +159,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
       {error && (
         <p
           role="alert"
-          className="rounded-[4px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+          className="rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
         >
           {error}
         </p>
@@ -200,8 +199,9 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
 
       <section
         aria-labelledby="admin-bookings-heading"
-        className="rounded-[4px] border-[1.5px] border-ink bg-surface p-5"
+        className="plate-frame rounded-[2px] bg-surface p-[4px]"
       >
+        <div className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 id="admin-bookings-heading" className="font-display text-xl text-ink">
             Bookings
@@ -225,8 +225,8 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                   onClick={() => setScope(value)}
                   className={
                     scope === value
-                      ? 'min-h-11 rounded-[4px] bg-ink px-3 text-sm font-semibold text-white sm:min-h-9'
-                      : 'min-h-11 rounded-[4px] border border-line-strong px-3 text-sm font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:min-h-9'
+                      ? 'min-h-11 rounded-[2px] bg-ink px-3 text-sm font-semibold text-white sm:min-h-9'
+                      : 'min-h-11 rounded-[2px] border border-line-strong px-3 text-sm font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:min-h-9'
                   }
                 >
                   {label}
@@ -239,8 +239,8 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                   onClick={() => setOnlyPending((current) => !current)}
                   className={
                     onlyPending
-                      ? 'min-h-11 rounded-[4px] bg-ink px-3 text-sm font-semibold text-white sm:min-h-9'
-                      : 'min-h-11 rounded-[4px] border border-line-strong px-3 text-sm font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:min-h-9'
+                      ? 'min-h-11 rounded-[2px] bg-ink px-3 text-sm font-semibold text-white sm:min-h-9'
+                      : 'min-h-11 rounded-[2px] border border-line-strong px-3 text-sm font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:min-h-9'
                   }
                 >
                   Pending ({pendingCount})
@@ -486,34 +486,37 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
             </div>
           </>
         )}
+        </div>
       </section>
 
       {isAdmin && report && report.top_customers.length > 0 && (
-        <section className="rounded-[4px] border-[1.5px] border-ink bg-surface p-5">
-          <h3 className="font-display text-xl text-ink">
-            Top customers ({period})
-          </h3>
-          <ul className="mt-2 divide-y divide-line text-sm">
-            {report.top_customers.slice(0, 5).map((customer) => (
-              <li
-                key={customer.user_id}
-                className="flex items-baseline justify-between gap-3 py-2.5"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-ink">{customer.full_name}</p>
-                  <p className="text-xs text-ink-muted">
-                    {customer.total_bookings}{' '}
-                    {customer.total_bookings === 1 ? 'booking' : 'bookings'} ·{' '}
-                    <span className="whitespace-nowrap">{customer.cancellations} cancelled</span> ·{' '}
-                    <span className="whitespace-nowrap">{customer.no_shows} no-show</span>
-                  </p>
-                </div>
-                <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-ink">
-                  {formatCurrency(customer.lifetime_value)}
-                </span>
-              </li>
-            ))}
-          </ul>
+        <section className="plate-frame rounded-[2px] bg-surface p-[4px]">
+          <div className="p-5">
+            <h3 className="font-display text-xl text-ink">
+              Top customers ({period})
+            </h3>
+            <ul className="mt-2 divide-y divide-line text-sm">
+              {report.top_customers.slice(0, 5).map((customer) => (
+                <li
+                  key={customer.user_id}
+                  className="flex items-baseline justify-between gap-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink">{customer.full_name}</p>
+                    <p className="text-xs text-ink-muted">
+                      {customer.total_bookings}{' '}
+                      {customer.total_bookings === 1 ? 'booking' : 'bookings'} ·{' '}
+                      <span className="whitespace-nowrap">{customer.cancellations} cancelled</span> ·{' '}
+                      <span className="whitespace-nowrap">{customer.no_shows} no-show</span>
+                    </p>
+                  </div>
+                  <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-ink">
+                    {formatCurrency(customer.lifetime_value)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
       )}
     </div>

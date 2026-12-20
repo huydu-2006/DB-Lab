@@ -209,7 +209,7 @@ export function BookingDialog({
           >
             <p className="font-display text-xl text-ink">{pitch.name}</p>
             <p className="mt-0.5 text-sm text-ink-muted">{pitch.address}</p>
-            <dl className="mt-4 grid grid-cols-2 gap-3 rounded-[3px] border border-line bg-plate-tint p-3">
+            <dl className="mt-4 grid grid-cols-2 gap-3 rounded-[2px] border border-line bg-plate-tint p-3">
               <PlateField label="Status">
                 <StatusMark status={issued.status} />
               </PlateField>
@@ -334,7 +334,7 @@ export function BookingDialog({
                   <span>
                     {formatTimeRange(start, durationHours)} · {formatDuration(durationHours)}
                   </span>
-                  <span className="font-display text-lg text-ink">
+                  <span className="font-display text-xl text-ink">
                     {formatCurrency(grandTotal)}
                   </span>
                 </p>
@@ -394,8 +394,8 @@ export function BookingDialog({
                   onClick={() => chooseDuration(option)}
                   className={
                     active
-                      ? 'h-11 rounded-[4px] bg-ink px-3.5 text-sm font-semibold text-white transition sm:h-9'
-                      : 'h-11 rounded-[4px] border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:h-9'
+                      ? 'h-11 rounded-[2px] bg-ink px-3.5 text-sm font-semibold text-white transition sm:h-9'
+                      : 'h-11 rounded-[2px] border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:h-9'
                   }
                 >
                   {formatDuration(option)}
@@ -419,13 +419,13 @@ export function BookingDialog({
           </div>
 
           {slotsLoading ? (
-            <div className="mt-2 rounded-[4px] border border-line bg-plate-tint p-3.5">
+            <div className="mt-2 rounded-[2px] border border-line bg-plate-tint p-3">
               <p className="text-sm text-ink-muted">Loading live availability…</p>
-              <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-6" aria-hidden="true">
+              <div className="mt-2 grid grid-cols-4 gap-1.5 sm:grid-cols-6" aria-hidden="true">
                 {Array.from({ length: 12 }, (_, index) => (
                   <span
                     key={index}
-                    className="h-11 animate-pulse rounded-[3px] bg-surface-muted motion-reduce:animate-none"
+                    className="h-11 animate-pulse rounded-[2px] bg-surface-muted motion-reduce:animate-none"
                   />
                 ))}
               </div>
@@ -433,7 +433,7 @@ export function BookingDialog({
           ) : slotsFailed ? (
             <div
               role="alert"
-              className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[4px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+              className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
             >
               <span className="flex items-start gap-2">
                 <AlertIcon className="mt-0.5 size-4 shrink-0" />
@@ -443,14 +443,14 @@ export function BookingDialog({
                 <button
                   type="button"
                   onClick={onRetrySlots}
-                  className="h-11 rounded-[4px] border border-danger/30 bg-surface px-3 text-sm font-semibold text-danger transition hover:bg-danger-soft focus-visible:outline-danger sm:h-9"
+                  className="h-11 rounded-[2px] border border-danger/30 bg-surface px-3 text-sm font-semibold text-danger transition hover:bg-danger-soft focus-visible:outline-danger sm:h-9"
                 >
                   Try again
                 </button>
               )}
             </div>
           ) : (
-            <div className="mt-2 rounded-[4px] border border-line bg-plate-tint p-3">
+            <div className="mt-2 rounded-[2px] border border-line bg-plate-tint p-3">
               {pastCount > 0 && (
                 <p className="mb-2.5 text-xs text-ink-muted">
                   {pastCount} earlier slots today have already started and are hidden.
@@ -483,7 +483,7 @@ export function BookingDialog({
                               setStart(slot.start)
                               setShowErrors(false)
                             }}
-                            className={`h-11 rounded-[3px] border text-sm font-medium tabular-nums transition sm:h-9 ${visualClass}`}
+                            className={`h-11 rounded-[2px] border text-sm font-medium tabular-nums transition sm:h-9 ${visualClass}`}
                           >
                             {slot.start}
                           </button>
@@ -531,7 +531,7 @@ export function BookingDialog({
                 return (
                   <li
                     key={service.id}
-                    className="flex items-center justify-between gap-3 rounded-[4px] border border-line bg-surface px-3 py-2"
+                    className="flex items-center justify-between gap-3 rounded-[2px] border border-line bg-surface px-3 py-2"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-ink">{service.name}</p>
@@ -546,7 +546,7 @@ export function BookingDialog({
                         onClick={() => adjustQuantity(service.id, -1, service.stock)}
                         aria-label={`Remove one ${service.name}`}
                         disabled={quantity === 0 || submitting}
-                        className="size-11 rounded-[4px] border border-line-strong text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-8"
+                        className="size-11 rounded-[2px] border border-line-strong text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-8"
                       >
                         −
                       </button>
@@ -562,7 +562,7 @@ export function BookingDialog({
                         onClick={() => adjustQuantity(service.id, 1, service.stock)}
                         aria-label={`Add one ${service.name}`}
                         disabled={quantity >= service.stock || submitting}
-                        className="size-11 rounded-[4px] border border-line-strong text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-8"
+                        className="size-11 rounded-[2px] border border-line-strong text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-8"
                       >
                         +
                       </button>
@@ -572,7 +572,7 @@ export function BookingDialog({
               })}
             </ul>
 
-            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[4px] border border-line bg-canvas/60 px-3 py-2.5">
+            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[2px] border border-line bg-canvas/60 px-3 py-2.5">
               <label className="flex items-center gap-2 text-sm text-ink">
                 <input
                   type="checkbox"
@@ -602,74 +602,52 @@ export function BookingDialog({
           </section>
         )}
 
-        <section aria-label="Price summary">
-          <BookingPlate
-            shoulder={
-              <div className="flex items-end justify-between gap-3 sm:block">
-                <div>
-                  <p className="field-label">{formatDate(date).split(' ')[0]}</p>
-                  <p className="font-display text-2xl text-ink">
-                    {formatDate(date).split(' ').slice(1).join(' ')}
-                  </p>
+        <section aria-label="Price breakdown">
+          {quote ? (
+            <dl className="flex flex-col gap-1.5 border-y border-line py-3 text-sm">
+              {quote.standardHours > 0 && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-muted">
+                    Standard rate · {formatDuration(quote.standardHours)}
+                  </dt>
+                  <dd className="tabular-nums">{formatCurrency(quote.standardSubtotal)}</dd>
                 </div>
-                <div className="sm:mt-3">
-                  <p className="field-label">Time</p>
-                  <p className="text-base font-bold tabular-nums text-ink">
-                    {quote && start !== null ? formatTimeRange(start, durationHours) : '–'}
-                  </p>
+              )}
+              {quote.primeHours > 0 && (
+                <div className="flex justify-between gap-3">
+                  <dt className="inline-flex items-center gap-1.5 text-ink-muted">
+                    <span aria-hidden="true" className="h-[3px] w-3 rounded-[1px] bg-prime-strong" />
+                    Prime time from {PRIME_START_HOUR}:00 · {formatDuration(quote.primeHours)}
+                  </dt>
+                  <dd className="font-medium tabular-nums text-prime-ink">
+                    {formatCurrency(quote.primeSubtotal)}
+                  </dd>
                 </div>
-              </div>
-            }
-          >
-            <p className="font-display text-xl text-ink">{pitch.name}</p>
-            {quote ? (
-              <dl className="mt-3 flex flex-col gap-1.5 text-sm">
-                {quote.standardHours > 0 && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-ink-muted">
-                      Standard rate · {formatDuration(quote.standardHours)}
-                    </dt>
-                    <dd>{formatCurrency(quote.standardSubtotal)}</dd>
-                  </div>
-                )}
-                {quote.primeHours > 0 && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="inline-flex items-center gap-1.5 text-ink-muted">
-                      <span aria-hidden="true" className="h-[3px] w-3 rounded-[1px] bg-prime-strong" />
-                      Prime time from {PRIME_START_HOUR}:00 · {formatDuration(quote.primeHours)}
-                    </dt>
-                    <dd className="text-prime-ink font-medium">{formatCurrency(quote.primeSubtotal)}</dd>
-                  </div>
-                )}
-                {extrasTotal > 0 && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-ink-muted">Extras ({extras.length})</dt>
-                    <dd>{formatCurrency(extrasTotal)}</dd>
-                  </div>
-                )}
-                <div className="mt-1 flex items-baseline justify-between gap-3 border-t border-ink pt-2">
-                  <dt className="field-label text-ink">Total</dt>
-                  <dd className="font-display text-2xl text-ink">{formatCurrency(grandTotal)}</dd>
+              )}
+              {extrasTotal > 0 && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-muted">Extras ({extras.length})</dt>
+                  <dd className="tabular-nums">{formatCurrency(extrasTotal)}</dd>
                 </div>
-                {depositAmount > 0 && (
-                  <div className="flex justify-between gap-3 text-ink-muted">
-                    <dt>Deposit now ({Math.round(DEPOSIT_SHARE * 100)}% of pitch)</dt>
-                    <dd>{formatCurrency(depositAmount)}</dd>
-                  </div>
-                )}
-              </dl>
-            ) : (
-              <p className="mt-2 text-sm text-ink-muted">
-                Pick a start time and the price fills in here.
-              </p>
-            )}
-          </BookingPlate>
+              )}
+              {depositAmount > 0 && (
+                <div className="flex justify-between gap-3 text-ink-muted">
+                  <dt>Deposit now ({Math.round(DEPOSIT_SHARE * 100)}% of pitch)</dt>
+                  <dd className="tabular-nums">{formatCurrency(depositAmount)}</dd>
+                </div>
+              )}
+            </dl>
+          ) : (
+            <p className="border-y border-line py-2.5 font-serif text-sm italic text-ink-muted">
+              Pick a start time to calculate the server rate.
+            </p>
+          )}
         </section>
 
         {apiError && (
           <p
             role="alert"
-            className="flex items-start gap-2 rounded-[4px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+            className="flex items-start gap-2 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
           >
             <AlertIcon className="mt-0.5 size-4 shrink-0" />
             {apiError}
@@ -679,7 +657,7 @@ export function BookingDialog({
         {conflictMessage && !apiError && (showErrors || start !== null) && (
           <p
             role="alert"
-            className="flex items-start gap-2 rounded-[4px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+            className="flex items-start gap-2 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
           >
             <AlertIcon className="mt-0.5 size-4 shrink-0" />
             {conflictMessage}

@@ -19,9 +19,9 @@ const variants: Record<Variant, string> = {
 
 // Small buttons grow to a 44px touch target below the sm breakpoint.
 const sizes: Record<Size, string> = {
-  sm: 'h-11 rounded-[4px] px-3 text-sm sm:h-9',
-  md: 'h-11 rounded-[4px] px-4 text-sm sm:h-10',
-  lg: 'h-11 rounded-[4px] px-5 text-sm',
+  sm: 'h-11 rounded-[2px] px-3 text-sm sm:h-9',
+  md: 'h-11 rounded-[2px] px-4 text-sm sm:h-10',
+  lg: 'h-11 rounded-[2px] px-5 text-sm',
 }
 
 export function buttonClass(variant: Variant, size: Size = 'md'): string {

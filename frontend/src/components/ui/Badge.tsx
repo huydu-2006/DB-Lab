@@ -18,7 +18,7 @@ export function Badge({
   }
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[3px] px-2 py-1 text-xs font-medium ${tones[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[2px] px-2 py-1 text-xs font-medium ${tones[tone]} ${className}`}
     >
       {children}
     </span>
@@ -36,13 +36,13 @@ export function StatusPill({
     <span
       className={
         available
-          ? 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-[3px] border border-brand-line bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand-strong'
-          : 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-[3px] border border-line bg-surface-muted px-2 py-0.5 text-xs font-semibold text-ink-muted'
+          ? 'inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-brand-strong'
+          : 'inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-ink-muted'
       }
     >
       <span
         aria-hidden="true"
-        className={`size-1.5 rounded-full ${available ? 'bg-brand' : 'bg-ink-muted/40'}`}
+        className={`size-2 rounded-[1px] ${available ? 'bg-brand' : 'bg-line-strong'}`}
       />
       {label ?? (available ? 'Available' : 'Fully booked')}
     </span>
@@ -61,8 +61,8 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-[4px] border border-dashed border-ink/40 bg-surface px-6 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-[4px] border border-line bg-canvas text-ink">
+    <div className="flex flex-col items-center justify-center rounded-[2px] border border-dashed border-ink/40 bg-surface px-6 py-14 text-center">
+      <span className="grid size-12 place-items-center rounded-[2px] border border-line bg-canvas text-ink">
         {icon}
       </span>
       <p className="mt-4 font-display text-xl text-ink">{title}</p>

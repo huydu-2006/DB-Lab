@@ -55,7 +55,7 @@ import type {
 } from '../lib/types'
 
 const fieldClass =
-  'h-11 w-full rounded-[4px] border border-line-strong bg-surface px-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink sm:h-10'
+  'h-11 w-full rounded-[2px] border border-line-strong bg-surface px-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink sm:h-10'
 
 /** Plain words for the API's refusals; the 409 is the database's no-overlap guarantee at work. */
 function bookingErrorMessage(error: unknown): string {
@@ -514,7 +514,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       : []),
   ]
 
-  // Running guide words in the monochrome head rule name the span currently in view.
+  // Running guide words in the monochrome head rule name the span in view without echoing the tab title.
+  const bookingSerials = useMemo(
+    () => bookings.map((item) => item.id).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    [bookings],
+  )
   const guideSpan =
     tab === 'pitches'
       ? visiblePitches.length === 0
@@ -523,8 +527,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           ? visiblePitches[0].name
           : `${visiblePitches[0].name} — ${visiblePitches[visiblePitches.length - 1].name}`
       : tab === 'bookings'
-        ? `My bookings · ${liveBookings} active`
-        : `Operations ledger · ${formatRelativeDate(adminDate)}`
+        ? bookingSerials.length === 0
+          ? 'No records yet'
+          : bookingSerials.length === 1
+            ? bookingSerials[0]
+            : `${bookingSerials[0]} — ${bookingSerials[bookingSerials.length - 1]}`
+        : 'Desk schedule · 06:00–23:00 (ICT)'
 
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
 
@@ -587,7 +595,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
       <main className="mx-auto max-w-7xl px-6 py-7">
         <nav aria-label="Sections" className="mb-6 sm:hidden">
-          <div className="flex gap-1 rounded-[4px] border border-line bg-surface-muted p-1">
+          <div className="flex gap-1 rounded-[2px] border border-line bg-surface-muted p-1">
             {tabs.map(({ value, short }) => (
               <button
                 key={value}
@@ -596,8 +604,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 onClick={() => setTab(value)}
                 className={
                   tab === value
-                    ? 'min-h-11 flex-1 rounded-[3px] bg-ink px-2 text-sm font-semibold text-white'
-                    : 'min-h-11 flex-1 rounded-[3px] px-2 text-sm font-medium text-ink-muted'
+                    ? 'min-h-11 flex-1 rounded-[2px] bg-ink px-2 text-sm font-semibold text-white'
+                    : 'min-h-11 flex-1 rounded-[2px] px-2 text-sm font-medium text-ink-muted'
                 }
               >
                 {short}
@@ -651,7 +659,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 <div
                   role="group"
                   aria-labelledby="format-label"
-                  className="grid grid-cols-4 gap-1 lg:flex lg:flex-col"
+                  className="grid grid-cols-4 gap-1 lg:flex lg:flex-col lg:gap-0"
                 >
                   {(['all', '5-a-side', '7-a-side', '11-a-side'] as const).map((option) => {
                     const active = type === option
@@ -661,17 +669,17 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                         type="button"
                         aria-pressed={active}
                         onClick={() => setType(option)}
-                        className={`flex h-11 min-w-0 items-center justify-center rounded-[4px] px-1 text-xs font-semibold transition sm:px-2 sm:text-sm lg:h-9 lg:justify-between lg:px-2.5 ${
+                        className={`flex h-11 min-w-0 items-center justify-center rounded-[2px] px-1 text-xs font-semibold transition sm:px-2 sm:text-sm lg:h-9 lg:justify-between lg:rounded-none lg:border-x-0 lg:border-t-0 lg:bg-transparent lg:px-0.5 ${
                           active
-                            ? 'bg-ink font-semibold text-white'
-                            : 'border border-line bg-surface text-ink-muted hover:border-ink/40 hover:text-ink lg:border-transparent lg:bg-transparent lg:hover:bg-surface-muted'
+                            ? 'bg-ink text-white lg:border-b-2 lg:border-ink lg:bg-transparent lg:font-bold lg:text-ink'
+                            : 'border border-line bg-surface font-medium text-ink-muted hover:border-ink/40 hover:text-ink lg:border-b lg:border-line lg:hover:border-ink/40'
                         }`}
                       >
                         <span className="whitespace-nowrap">
                           {option === 'all' ? 'All' : option}
                         </span>
                         <span
-                          className={`hidden text-xs tabular-nums lg:inline ${active ? 'text-white/80' : 'text-ink-muted'}`}
+                          className={`hidden text-xs tabular-nums lg:inline ${active ? 'font-bold text-ink' : 'text-ink-muted'}`}
                         >
                           {formatCounts[option]}
                         </span>
@@ -702,7 +710,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   <div
                     role="group"
                     aria-labelledby="free-time-label"
-                    className="grid grid-cols-2 gap-1 lg:flex lg:flex-col"
+                    className="grid grid-cols-2 gap-1 lg:flex lg:flex-col lg:gap-0"
                   >
                     {(['all', 'available', 'evening', 'booked'] as const).map((option) => {
                       const active = status === option
@@ -712,15 +720,15 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                           type="button"
                           aria-pressed={active}
                           onClick={() => setStatus(option)}
-                          className={`flex h-11 items-center justify-between rounded-[4px] px-2.5 text-sm transition lg:h-9 ${
+                          className={`flex h-11 items-center justify-between rounded-[2px] px-2.5 text-sm transition lg:h-9 lg:rounded-none lg:border-x-0 lg:border-t-0 lg:bg-transparent lg:px-0.5 ${
                             active
-                              ? 'bg-ink font-semibold text-white'
-                              : 'border border-line bg-surface text-ink-muted hover:border-ink/40 hover:text-ink lg:border-transparent lg:bg-transparent lg:hover:bg-surface-muted'
+                              ? 'bg-ink font-semibold text-white lg:border-b-2 lg:border-ink lg:bg-transparent lg:font-bold lg:text-ink'
+                              : 'border border-line bg-surface text-ink-muted hover:border-ink/40 hover:text-ink lg:border-b lg:border-line lg:hover:border-ink/40'
                           }`}
                         >
                           <span className="truncate">{freeTimeLabels[option]}</span>
                           <span
-                            className={`ml-2 text-xs tabular-nums ${active ? 'text-white/80' : 'text-ink-muted'}`}
+                            className={`ml-2 text-xs tabular-nums ${active ? 'text-white/80 lg:font-bold lg:text-ink' : 'text-ink-muted'}`}
                           >
                             {statusCounts[option]}
                           </span>
@@ -737,7 +745,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   <div
                     role="group"
                     aria-labelledby="rate-label"
-                    className="grid grid-cols-2 gap-1 lg:flex lg:flex-col"
+                    className="grid grid-cols-2 gap-1 lg:flex lg:flex-col lg:gap-0"
                   >
                     {(['all', 'low', 'mid', 'high'] as const).map((option) => {
                       const active = priceRange === option
@@ -747,10 +755,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                           type="button"
                           aria-pressed={active}
                           onClick={() => setPriceRange(option)}
-                          className={`flex h-11 items-center rounded-[4px] px-2.5 text-left text-sm transition lg:h-9 ${
+                          className={`flex h-11 items-center rounded-[2px] px-2.5 text-left text-sm transition lg:h-9 lg:rounded-none lg:border-x-0 lg:border-t-0 lg:bg-transparent lg:px-0.5 ${
                             active
-                              ? 'bg-ink font-semibold text-white'
-                              : 'border border-line bg-surface text-ink-muted hover:border-ink/40 hover:text-ink lg:border-transparent lg:bg-transparent lg:hover:bg-surface-muted'
+                              ? 'bg-ink font-semibold text-white lg:border-b-2 lg:border-ink lg:bg-transparent lg:font-bold lg:text-ink'
+                              : 'border border-line bg-surface text-ink-muted hover:border-ink/40 hover:text-ink lg:border-b lg:border-line lg:hover:border-ink/40'
                           }`}
                         >
                           <span className="truncate">{rateLabels[option]}</span>
@@ -802,15 +810,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             </aside>
 
             <section aria-labelledby="pitches-heading" className="min-w-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-4">
-                <div>
-                  <h1 id="pitches-heading" className="font-display text-3xl text-ink sm:text-4xl">
-                    Find a pitch
-                  </h1>
-                  <p className="mt-1 text-sm text-ink-muted">
-                    Compare pitches, inspect availability, and lock a 30-minute slot.
-                  </p>
-                </div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3.5">
+                <h1 id="pitches-heading" className="font-display text-3xl text-ink sm:text-4xl">
+                  Find a pitch
+                </h1>
                 <p aria-live="polite" className="text-sm text-ink-muted">
                   Showing <span className="font-semibold text-ink">{visiblePitches.length}</span> of{' '}
                   {total} pitches · {formatRelativeDate(date).toLowerCase()}
@@ -873,20 +876,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         ) : (
           <>
             <div
-              className={`flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5 ${
+              className={`flex flex-wrap items-end justify-between gap-4 border-b border-line pb-3.5 ${
                 tab === 'bookings' ? 'max-w-4xl' : ''
               }`}
             >
-              <div>
-                <h1 className="font-display text-3xl text-ink sm:text-4xl">
-                  {tab === 'admin' ? 'Staff & revenue' : 'My bookings'}
-                </h1>
-                <p className="mt-1.5 text-sm text-ink-muted">
-                  {tab === 'admin'
-                    ? 'Check teams in, record how each booking ended, and read the day’s takings.'
-                    : 'Every session you have reserved, in one place.'}
-                </p>
-              </div>
+              <h1 className="font-display text-3xl text-ink sm:text-4xl">
+                {tab === 'admin' ? 'Staff & revenue' : 'My bookings'}
+              </h1>
               {tab === 'admin' && (
                 <div className="flex items-center gap-2">
                   <CalendarIcon className="size-4 text-ink-muted" />

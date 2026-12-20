@@ -85,7 +85,7 @@ components:
   button-primary:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.surface}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "0 16px"
     height: "40px"
   button-primary-hover:
@@ -96,13 +96,13 @@ components:
   button-primary-small:
     backgroundColor: "{colors.ink}"
     textColor: "{colors.surface}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "0 12px"
     height: "36px"
   button-secondary:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "0 16px"
     height: "40px"
   button-secondary-hover:
@@ -111,7 +111,7 @@ components:
   button-danger:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.surface}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "0 16px"
     height: "40px"
   button-danger-hover:
@@ -120,13 +120,13 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     typography: "{typography.body}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "0 14px"
     height: "44px"
   select:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "0 36px 0 12px"
     height: "40px"
   header-bar:
@@ -139,30 +139,23 @@ components:
     textColor: "{colors.ink}"
   shoulder-filter:
     textColor: "{colors.ink-muted}"
-    rounded: "{rounded.lg}"
-    padding: "0 10px"
     height: "36px"
   shoulder-filter-active:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.lg}"
-    padding: "0 10px"
+    textColor: "{colors.ink}"
     height: "36px"
   pitch-plate:
     backgroundColor: "{colors.surface}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "20px"
   plate-color-frame:
     backgroundColor: "{colors.plate-tint}"
-    rounded: "{rounded.md}"
     padding: "14px"
   booking-plate:
     backgroundColor: "{colors.surface}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "20px"
   booking-plate-shoulder:
     backgroundColor: "{colors.canvas}"
-    rounded: "{rounded.lg}"
     padding: "14px 16px"
     width: "176px"
   stat-strip:
@@ -171,43 +164,33 @@ components:
     typography: "{typography.figure}"
     padding: "16px 20px"
   status-pill-available:
-    backgroundColor: "{colors.brand-soft}"
     textColor: "{colors.brand-strong}"
-    rounded: "{rounded.md}"
-    padding: "2px 8px"
   status-pill-full:
-    backgroundColor: "{colors.surface-muted}"
     textColor: "{colors.ink-muted}"
-    rounded: "{rounded.md}"
-    padding: "2px 8px"
   quick-slot-free:
-    backgroundColor: "{colors.brand-soft}"
     textColor: "{colors.brand-strong}"
-    rounded: "{rounded.md}"
-    padding: "0 8px"
+    padding: "0 6px"
   quick-slot-prime:
-    backgroundColor: "{colors.prime-soft}"
     textColor: "{colors.prime-ink}"
-    rounded: "{rounded.md}"
-    padding: "0 8px"
+    padding: "0 6px"
   slot-start:
     backgroundColor: "{colors.brand-strong}"
     textColor: "{colors.surface}"
-    rounded: "{rounded.md}"
-    height: "40px"
+    rounded: "{rounded.sm}"
+    height: "36px"
   slot-range:
     backgroundColor: "{colors.brand-soft}"
     textColor: "{colors.brand-strong}"
-    rounded: "{rounded.md}"
-    height: "40px"
+    rounded: "{rounded.sm}"
+    height: "36px"
   slot-taken:
     backgroundColor: "{colors.surface-muted}"
     textColor: "{colors.ink-muted}"
-    rounded: "{rounded.md}"
-    height: "40px"
+    rounded: "{rounded.sm}"
+    height: "36px"
   modal:
     backgroundColor: "{colors.surface}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.sm}"
     padding: "20px 24px"
     width: "672px"
 ---
@@ -225,11 +208,11 @@ Every pitch is a crisp white bordered plate holding a tinted interior availabili
 The system explicitly replaces the former **Matchday Ticket** look (navy header, ultramarine actions, salmon guilloche stubs), and continues to reject generic green-and-white sports-SaaS templates and dark neon betting aesthetics.
 
 **Key Characteristics:**
-- Strictly monochrome chrome (`canvas`, `ink`, `ink-muted`, hairline rules) paired with colour quarantined inside bordered data plates and state marks.
-- Live **Guide-Words Bar** beneath the header names the first and last court currently in view, the active date, and the DB-lock / offline-demo mode.
-- Sticky **Left Shoulder Filter Rail** (`252px` on `lg+`) holds date, search, format index with live counts, free-time index with live counts, rate index, sort, and plate legend.
-- Paired self-hosted variable typography: **Source Serif 4** (`font-display`) for headings, pitch names, and key figures; **Public Sans** for UI controls, body copy, and tabular data.
-- Crisp `1.5px` engraving-ink plate borders (`4px` radius), flat paper elevation (no card hover lifts), and consistent `44px` minimum mobile touch targets below `sm`.
+- Strictly monochrome chrome (`canvas`, `ink`, `ink-muted`, hairline rules) paired with colour quarantined inside inlaid availability bands, slot grids, and state marks.
+- Zero-echo **Guide-Words Bar** beneath the header names the court span (`Sân Kỳ Hòa — Rạch Miễu Pitch`), booking serial span (`BK-1001 — BK-1002`), or desk schedule (`06:00–23:00 (ICT)`), plus DB-lock / offline-demo mode.
+- Sticky **Left Shoulder Filter Rail** (`252px` on `lg+`) uses hairline-underlined index rows (bold `2px` ink underline when active, zero black blocks on desktop) with live tabular counts.
+- Paired self-hosted variable typography: **Source Serif 4** upright (`600–700`, `font-display`) for headings, pitch names, and key figures, **Source Serif 4 italic** (`400–600`) for pitch taxonomy and quiet editorial notes, and **Public Sans** for UI controls, body copy, and tabular data.
+- Double-hairline lexicon plate borders (`plate-frame` / `plate-frame-muted`, `2px` radius), flat paper elevation (no card hover lifts), unboxed engraved `Logo` (`BK-88 | STADIUM`), unboxed square-mark `StatusPill`, and `44px` minimum mobile touch targets below `sm`.
 - Light theme only.
 
 ## Colors
@@ -273,7 +256,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 
 ## Typography
 
-**Display Font:** Source Serif 4 variable (self-hosted, weights 600–700, Vietnamese + latin-ext + latin subsets)
+**Display Font:** Source Serif 4 variable (self-hosted upright `600–700` + italic `400–600`, Vietnamese + latin-ext + latin subsets)
 **Body Font:** Public Sans variable (self-hosted, weights 400–800, Vietnamese + latin-ext + latin subsets)
 
 **Character:** Editorial authority paired with crisp utility legibility. **Source Serif 4** (`font-display`) carries page titles, pitch names, booking dates, and monetary figures with tight negative tracking (`-0.02em`), while **Public Sans** handles navigation, shoulder filters, forms, tables, and tabular numeric columns (`tabular-nums` set on `body`). Both include the full Vietnamese subset so pitch names (`Thống Nhất`, `Phan Đăng Lưu`, `Cửu Long`, `Rạch Miễu`, `Sân Kỳ Hòa`) and the `₫` currency symbol render natively with zero fallback.
@@ -319,14 +302,12 @@ Flat as printed reference stock. Hierarchy comes from warm-paper-to-white tonal 
 ## Shapes
 
 Sharp editorial geometry matching printed lexicon plates:
-- `1px` (`rounded-[1px]`): `DayStrip` slot bars and legend swatches.
-- `2px` (`rounded-[2px]`): tiny dialog legend squares and checkboxes.
-- `3px` (`rounded-[3px]`): interior colour plate frame, `Badge`, `StatusPill`, quick-start slot chips, dialog slot cells, mobile segmented active pill, and toast icon box.
-- `4px` (`rounded-[4px]`): **core system radius** — `PitchCard`, `BookingPlate`, ledger panels, `Modal` (desktop), `Toast`, `EmptyState`, buttons, inputs, selects, shoulder filter items, and logo mark.
-- `8px` (`rounded-t-lg`): bottom-sheet modal top corners on mobile (`< sm`).
-- `9999px`: `StatusPill` dot and `StatusMark` circles.
+- `1px` (`rounded-[1px]`): `DayStrip` slot bars, `StatusPill` square registration mark, and legend swatches.
+- `2px` (`rounded-[2px]`): **core system radius** — double-hairline `plate-frame` plates (`PitchCard`, `BookingPlate`, `AdminDashboard` ledger panels, `Login` form plate), `Badge`, `Modal` (desktop), `Toast`, `EmptyState`, buttons, inputs, selects, duration toggles, and slot cells.
+- `6px` (`rounded-t-md`): bottom-sheet modal top corners on mobile (`< sm`).
+- `9999px`: `StatusMark` circles.
 
-Borders follow a strict two-weight grammar: **`1.5px solid ink`** frames primary plates, modals, toasts, and ledger panels; **`1px`** rules (`line` / `line-strong`) divide interior frames, form controls, and table rows; **`2px solid ink`** closes the sticky header and heads the admin table.
+Borders follow a printed-plate grammar: **`plate-frame`** (`1px solid ink` outer rule + `3px` paper gutter + `1px line` inner hairline) frames active plates, modals use `1px solid ink`, interior inlaid bands and table dividers use `1px` rules (`line` / `line-strong`), and **`2px solid ink`** closes the sticky header, underlines active shoulder filters on `lg+`, and heads the admin table.
 
 Icons use `1.6px` round-capped stroke on a `24px` viewBox (`14–16px` display). They appear only where functional (map pin, search, calendar, alert, toast, empty state, modal close, password reveal); navigation tabs and `Book` buttons stay text-only.
 
@@ -340,22 +321,22 @@ Decisive, flat engraving-ink controls via `buttonClass()` (`components/ui/button
 - **Danger:** `danger` fill, white text, hovers to `danger-strong`, `danger` focus outline. Reserved strictly for confirming cancellation or no-show.
 - **Link:** `ink` text with `line-strong` underline (`4px` offset), transitions to `brand-strong` on hover.
 
-### Chips / Badges / Status Pill
-- **Badge** (`Badge`): `3px` radius, `12px` medium, tones `neutral`, `brand` (`brand-soft`/`brand-line`/`brand-strong`), `prime` (`prime-soft`/`prime-line`/`prime-ink`), `danger`, and `outline`.
-- **StatusPill** (`StatusPill`): `3px` radius, `6px` dot, `12px` semibold; `brand-soft`/`brand-line`/`brand-strong` when slots are open, `surface-muted`/`line`/`ink-muted` when closed, checking, or fully booked.
+### Chips / Badges / Status Cue
+- **Badge** (`Badge`): `2px` radius, `12px` medium, tones `neutral`, `brand` (`brand-soft`/`brand-line`/`brand-strong`), `prime` (`prime-soft`/`prime-line`/`prime-ink`), `danger`, and `outline`.
+- **StatusPill** (`StatusPill`): unboxed engraved status cue (`12px` semibold) with an `8px` square registration mark (`rounded-[1px]`): `bg-brand` + `text-brand-strong` when slots are open, `bg-line-strong` + `text-ink-muted` when closed, checking, or fully booked.
 
 ### Pitch Plate (`PitchCard`)
-- `1.5px solid ink` border (`border-line-strong` when fully booked, maintaining full text contrast), `4px` radius, `surface` fill, `p-4 sm:p-5`.
-- Header: serif pitch name, spec line directly underneath (`type · surface · openAt–closeAt`), right-aligned serif hourly rate with breathing room, and full-width `MapLink` address below so long Vietnamese addresses wrap cleanly on mobile (`44px` minimum hit target) and truncate on `sm+`.
-- Interior **Colour Frame** (`rounded-[3px] border border-line bg-plate-tint p-3.5`): top row (`StatusPill` + amber/muted evening summary dynamically computed from `PRIME_SURCHARGE`), `DayStrip` (or pulsing skeleton in live loading), and up to **6 quick-pick free start buttons** (3-col grid on mobile at `min-h-11`, 6-col on `sm+` at `min-h-7`) tinted turf green (standard) or floodlight amber (prime `17:00+`) that launch `BookingDialog` pre-selected on that time. When fully booked or closed for today, a quiet one-line status note sits inside the frame in place of chips.
+- Double-hairline `plate-frame` (`plate-frame-muted bg-plate-tint` when fully booked), `2px` radius, `p-[4px]` outer gutter around `p-4 sm:p-5`.
+- Header: serif pitch name, **italic Source Serif 4** taxonomy line directly underneath (`type · surface · openAt–closeAt`), right-aligned serif hourly rate with breathing room, and full-width `MapLink` address below so long Vietnamese addresses wrap cleanly on mobile (`44px` minimum hit target) and truncate on `sm+`.
+- Full-bleed **Inlaid Availability Band** (`-mx-4 sm:-mx-5 border-y border-line bg-plate-tint px-4 sm:px-5 py-3.5`, no nested box): top row (`StatusPill` + amber/muted evening summary dynamically computed from `PRIME_SURCHARGE`), `DayStrip` (or pulsing skeleton in live loading), and up to **4 inline underlined `Jump to` start links** (`min-h-11` on mobile, `min-h-7` on `sm+`) coloured turf green (standard) or floodlight amber (prime `17:00+`) that launch `BookingDialog` pre-selected on that time. When fully booked or closed for today, a quiet italic serif note sits inside the band in place of links.
 - Footer: hairline middot amenities list (`Floodlights · Parking · Café`) paired with the single `Book` primary button.
 
 ### Booking Plate (`BookingPlate` — Signature Component)
-Replaces the old ticket stub everywhere bookings appear: `MyBookings`, `BookingDialog` live price summary, `BookingDialog` recorded confirmation, and `SampleBookingPlate` on `Login`.
-- Bordered `1.5px solid ink`, `4px` radius, flat `surface` stock.
+Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), and `SampleBookingPlate` on `Login` (no decorative preview strip).
+- Double-hairline `plate-frame` (`plate-frame-muted bg-plate-tint` when `struck`), `2px` radius, `p-[4px]` outer gutter so the monochrome shoulder never paints over the inset hairline.
 - Left monochrome **shoulder column** (`bg-canvas/70`, `sm:w-44`, separated by `1px line` border): weekday (`field-label`), serif date, `Time` (`field-label`), bold tabular time range, and uppercase database serial (`BK-xxxx`).
 - Right body: serif pitch name, `MapLink` (where address exists), `PlateField` (`dt` uppercase label + `dd` value) rows, and Cancel/Keep controls.
-- Cancelled and no-show plates switch to `border-line-strong bg-plate-tint` with a `bg-surface-muted/60` shoulder while keeping all text and marks at full opacity (`>=4.5:1`), pairing vermilion-tinted strikethroughs (`line-through decoration-danger/70`) on pitch name and time range with no rotated stamp overlays.
+- Cancelled and no-show plates use `plate-frame-muted bg-plate-tint` with a `bg-surface-muted/60` shoulder while keeping all text and marks at full opacity (`>=4.5:1`), pairing vermilion-tinted strikethroughs (`line-through decoration-danger/70`) on pitch name and time range with no rotated stamp overlays.
 
 ### Day Strip (`DayStrip`)
 - One `14px`-tall bar per 30-minute slot (`gap-px`, `1px` radius): **Standard free** `brand`, **Prime free (`17:00+`)** `prime-strong`, **Booked** `ink`, **Past** `surface-muted`, underlined by a `2px` `prime-strong` bar across prime columns.
@@ -371,11 +352,11 @@ Replaces the old ticket stub everywhere bookings appear: `MyBookings`, `BookingD
   - **Range:** `brand-soft` fill, `brand` border, `brand-strong` text.
   - **Too short:** dashed `line` border, `ink-muted`, disabled.
   - **Taken:** `surface-muted`, `ink-muted` (full contrast), line-through, disabled.
-- Sticky footer always displays the computed grand total and standard/prime split (plus deposit when enabled) alongside Cancel and Confirm. Live price breakdown and post-create confirmation both render inside `BookingPlate`. Confirmation reads `"Booking recorded"` when status is `PENDING` and `"Booking confirmed"` when already confirmed.
+- Sticky footer holds the single authoritative computed grand total (`text-xl font-display`) and standard/prime split (plus deposit when enabled) alongside Cancel and Confirm. While composing, a clean hairline-ruled itemized `<dl>` sits below the slot grid (zero duplicate total or redundant `BookingPlate`); once confirmed (`issued`), the dialog presents the authoritative double-ruled `BookingPlate`. Confirmation reads `"Booking recorded"` when status is `PENDING` and `"Booking confirmed"` when already confirmed.
 
 ### Inputs & Shoulder Filters
 - `inputClass`, `selectClass`, `selectCompactClass`: `4px` radius, `1px line-strong` border, flat `surface`, focuses to `ink` border + global monochrome `2px ink` focus outline (`::selection` uses `surface-muted`, caret uses `ink`).
-- Shoulder filter rows (`Pitch format`, `Free time`, `Rate`): vertical monochrome index buttons on `lg+` with right-aligned tabular counts (`bg-ink text-white` when active, transparent with `surface-muted` hover when inactive).
+- Shoulder filter rows (`Pitch format`, `Free time`, `Rate`): hairline-underlined monochrome index rows on `lg+` (`border-b border-line`, active gets `border-b-2 border-ink font-bold text-ink` with bold count, zero solid black blocks) and compact `2px`-radius buttons on `< lg` (`h-11`).
 
 ### Status Mark (`StatusMark`)
 - `12px` circular mark + `14px` medium text: **Pending** hollow `prime-ink`, **Confirmed** filled `brand-strong`, **Completed** filled `ink`, **No-show / Cancelled** struck `danger`.

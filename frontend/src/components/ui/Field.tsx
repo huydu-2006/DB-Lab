@@ -38,16 +38,16 @@ export function Field({
 }
 
 export const inputClass =
-  'h-11 w-full rounded-[4px] border border-line-strong bg-surface px-3.5 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink disabled:cursor-not-allowed disabled:bg-surface-muted/60 disabled:text-ink-muted'
+  'h-11 w-full rounded-[2px] border border-line-strong bg-surface px-3.5 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink disabled:cursor-not-allowed disabled:bg-surface-muted/60 disabled:text-ink-muted'
 
 export const inputErrorClass =
   'border-danger/60 focus-visible:border-danger focus-visible:outline-danger'
 
 export const selectClass =
-  'h-11 w-full appearance-none rounded-[4px] border border-line-strong bg-surface px-3 pr-9 text-sm text-ink transition focus-visible:border-ink disabled:cursor-not-allowed disabled:opacity-50 sm:h-10'
+  'h-11 w-full appearance-none rounded-[2px] border border-line-strong bg-surface px-3 pr-9 text-sm text-ink transition focus-visible:border-ink disabled:cursor-not-allowed disabled:opacity-50 sm:h-10'
 
 export const selectCompactClass =
-  'h-11 w-full appearance-none rounded-[4px] border border-line-strong bg-surface px-2.5 pr-8 text-sm text-ink transition focus-visible:border-ink disabled:cursor-not-allowed disabled:opacity-50 sm:h-9'
+  'h-11 w-full appearance-none rounded-[2px] border border-line-strong bg-surface px-2.5 pr-8 text-sm text-ink transition focus-visible:border-ink disabled:cursor-not-allowed disabled:opacity-50 sm:h-9'
 
 export function SelectChevron({ compact = false }: { compact?: boolean }) {
   return (

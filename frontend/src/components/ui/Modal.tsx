@@ -94,7 +94,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className="relative flex max-h-[92svh] w-full max-w-2xl flex-col overflow-hidden rounded-t-lg border-[1.5px] border-ink bg-surface shadow-2xl shadow-ink/15 sm:rounded-[4px]"
+        className="relative flex max-h-[92svh] w-full max-w-2xl flex-col overflow-hidden rounded-t-md border border-ink bg-surface shadow-2xl shadow-ink/15 sm:rounded-[2px]"
       >
         <header className="flex items-start justify-between gap-4 border-b border-ink px-5 py-4 sm:px-6">
           <div>
@@ -111,7 +111,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-1 grid size-11 shrink-0 place-items-center rounded-[4px] text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:size-9"
+            className="-mr-1 grid size-11 shrink-0 place-items-center rounded-[2px] text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:size-9"
           >
             <CloseIcon className="size-4.5" />
           </button>

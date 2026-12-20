@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 
 /**
- * A booking printed as a bordered lexicon plate: a monochrome shoulder column
- * holding the date, kick-off window and serial, separated by a crisp hairline
- * from the record body. The shoulder sits on top on phones and left from `sm`.
+ * A booking printed as a double-ruled lexicon plate: a monochrome shoulder
+ * column holding the date, kick-off window and serial, separated by a crisp
+ * hairline from the record body. The shoulder sits on top on phones and left
+ * from `sm`. `p-[4px]` keeps the inner panels clear of the inset double rule.
  */
 export function BookingPlate({
   shoulder,
@@ -18,18 +19,20 @@ export function BookingPlate({
 }) {
   return (
     <div
-      className={`flex flex-col rounded-[4px] border-[1.5px] sm:flex-row ${
-        struck ? 'border-line-strong bg-plate-tint' : 'border-ink bg-surface'
+      className={`rounded-[2px] p-[4px] ${
+        struck ? 'plate-frame-muted bg-plate-tint' : 'plate-frame bg-surface'
       } ${className}`}
     >
-      <div
-        className={`shrink-0 border-b border-line px-4 py-3.5 sm:w-44 sm:border-b-0 sm:border-r ${
-          struck ? 'bg-surface-muted/60' : 'bg-canvas/70'
-        }`}
-      >
-        {shoulder}
+      <div className="flex flex-col sm:flex-row">
+        <div
+          className={`shrink-0 border-b border-line px-4 py-3.5 sm:w-44 sm:border-b-0 sm:border-r ${
+            struck ? 'bg-surface-muted/60' : 'bg-canvas/70'
+          }`}
+        >
+          {shoulder}
+        </div>
+        <div className="min-w-0 flex-1 p-4 sm:p-5">{children}</div>
       </div>
-      <div className="min-w-0 flex-1 p-4 sm:p-5">{children}</div>
     </div>
   )
 }

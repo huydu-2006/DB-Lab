@@ -220,7 +220,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Pitch, date or serial"
-                className="h-11 w-full rounded-[4px] border border-line-strong bg-surface pl-9 pr-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink sm:h-10"
+                className="h-11 w-full rounded-[2px] border border-line-strong bg-surface pl-9 pr-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink sm:h-10"
               />
             </div>
           </label>
