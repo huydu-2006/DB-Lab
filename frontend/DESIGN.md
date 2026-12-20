@@ -62,10 +62,10 @@ typography:
     lineHeight: 1.33
     letterSpacing: "0.07em"
   wordmark:
-    fontFamily: "Public Sans, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "1rem"
-    fontWeight: 800
-    letterSpacing: "0.09em"
+    fontFamily: "Source Serif 4, Georgia, Times New Roman, serif"
+    fontSize: "1.25rem"
+    fontWeight: 700
+    letterSpacing: "-0.025em"
 rounded:
   xs: "1px"
   sm: "2px"
@@ -203,7 +203,7 @@ components:
 
 BK-88 Stadium is set like an editorial grounds lexicon with bordered colour plates. All navigation chrome, sticky headers, guide-word rules, shoulder filter rails, and resting primary controls stay strictly engraving black on warm uncoated paper so the working interface stays calm across long evening booking sessions and full-day front-desk shifts. Stadium colour enters exclusively inside bordered availability plates, slot grids, and status marks: turf green signals open standard hours and confirmation, floodlight amber marks prime hours from 17:00 onward and pending records, and vermilion is reserved strictly for errors, cancellations, and no-shows.
 
-Every pitch is a crisp white bordered plate holding a tinted interior availability frame where the 30-minute `DayStrip` and quick-start slot chips live. Every booking is recorded as a `BookingPlate`: a monochrome left shoulder column carrying the day, kick-off window, and database serial (`BK-xxxx`), separated by a crisp hairline from the body. Cancelled and no-show plates drop the theatrical tilted rubber stamp in favour of calm editorial strikethroughs in vermilion ink.
+Every pitch is a crisp white bordered plate holding a tinted interior availability frame where the 30-minute `DayStrip` and the `Jump to` start links live. Every booking is recorded as a `BookingPlate`: a monochrome left shoulder column carrying the day, kick-off window, and database serial (`BK-xxxx`), separated by a crisp hairline from the body. Cancelled and no-show plates drop the theatrical tilted rubber stamp in favour of calm editorial strikethroughs in vermilion ink.
 
 The system explicitly replaces the former **Matchday Ticket** look (navy header, ultramarine actions, salmon guilloche stubs), and continues to reject generic green-and-white sports-SaaS templates and dark neon betting aesthetics.
 
@@ -221,23 +221,23 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 
 ### Primary
 - **Turf Green** (`brand`): open standard-hour cells in `DayStrip`, active status dot, range selection borders in `BookingDialog`, and success toast bar.
-- **Deep Turf** (`brand-strong`): hover state of primary `ink` buttons, selected start-slot fill in `BookingDialog`, text of open status pills and standard quick-start chips, and `Confirmed` mark.
-- **Forest Turf** (`brand-deep`): reserved darker step for pressed or high-contrast turf accents.
-- **Turf Wash** (`brand-soft`): tint fill for open `StatusPill`, standard quick-start chips, selected range slots in `BookingDialog`, and success toast icon frame.
-- **Turf Rule** (`brand-line`): hairline `1px` border around standard quick-start chips, open `StatusPill`, and available standard slot cells in `BookingDialog`.
+- **Deep Turf** (`brand-strong`): hover state of primary `ink` buttons, selected start-slot fill in `BookingDialog`, text of open status pills and standard `Jump to` links, and `Confirmed` mark.
+- **Forest Turf** (`brand-deep`): darker step, not used at the moment.
+- **Turf Wash** (`brand-soft`): tint fill for `brand` badges, selected range slots in `BookingDialog`, the success toast icon frame, and the hover of standard `Jump to` links and slots.
+- **Turf Rule** (`brand-line`): hairline `1px` border of `brand` badges and available standard slot cells in `BookingDialog`, and the underline of standard `Jump to` links.
 
 ### Secondary
 - **Floodlight Amber** (`prime-strong`): open prime-time cells (`17:00+`) in `DayStrip`, `2px` prime underline beneath evening strip columns, and the group marker beside `Evening · prime time` in `BookingDialog`.
-- **Amber Wash** (`prime-soft`): tint fill for prime-time quick-start chips and open prime cells in `BookingDialog`.
-- **Amber Rule** (`prime-line`): hairline `1px` border on prime-time badges, chips, and open prime cells.
-- **Amber Ink** (`prime-ink`): accessible dark amber text for `17:00` axis labels, evening availability summaries, prime quick-start chips, `Pending` `StatusMark`, and prime price subtotals.
+- **Amber Wash** (`prime-soft`): tint fill for `prime` badges and open prime cells in `BookingDialog`, and the hover of prime `Jump to` links.
+- **Amber Rule** (`prime-line`): hairline `1px` border on `prime` badges and open prime cells, and the underline of prime `Jump to` links.
+- **Amber Ink** (`prime-ink`): accessible dark amber text for `17:00` axis labels, evening availability summaries, prime `Jump to` links, `Pending` `StatusMark`, and prime price subtotals.
 
 ### Neutral
 - **Uncoated Paper** (`canvas`): global page ground, sticky header, guide-words bar, `StatStrip` cells, `BookingPlate` shoulder column, modal footer tint, and `EmptyState` icon box.
 - **Plate Stock** (`surface`): bordered pitch plates, booking plates, ledger panels, modal panels, login form plate, inputs, selects, and secondary buttons.
 - **Plate Tint** (`plate-tint`): subtle inner frame fill inside `PitchCard`, `BookingDialog` slot grid, recorded booking summary box, and `SampleBookingPlate` preview.
 - **Pale Stock** (`surface-muted`): mobile nav track, login mode-switch track, disabled primary button fill, past cells in `DayStrip`, taken slot cells, fully-booked `StatusPill`, hover fill for shoulder filters and secondary buttons.
-- **Engraving Ink** (`ink`): primary text, serif headings, resting primary button fill, active shoulder filter and segmented-control fill, `1.5px` plate borders, `2px` header/table bottom rules, booked cells in `DayStrip`, `Completed` mark, and brand mark box.
+- **Engraving Ink** (`ink`): primary text, serif headings, resting primary button fill, active shoulder filter and segmented-control fill, `1px` plate borders, `2px` header/table bottom rules, booked cells in `DayStrip`, `Completed` mark, and the `Logo` ball mark.
 - **Faded Ink** (`ink-muted`): secondary copy, guide-words text, uppercase `field-label`, inactive nav tabs, addresses, amenities list, and subtle timestamps.
 - **Hairline Rule** (`line`): interior `1px` dividers, plate shoulder separator, `StatStrip` cell gutters, table row rules, and outline badges.
 - **Strong Rule** (`line-strong`): borders of inputs, selects, secondary buttons, inactive scope toggles, fully-booked pitch plates, and custom scrollbars.
@@ -252,7 +252,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 
 **The Engraving Paper Rule.** Every surface belongs to the paper/ink ramp (`canvas`, `surface`, `plate-tint`, `surface-muted`, `ink`, `ink-muted`, `line`, `line-strong`). Never introduce raw Tailwind grays or hardcoded hex values in TSX.
 
-**The Fixed-Meaning Pigment Rule.** Turf green means open standard time, selected booking range, or confirmed. Floodlight amber means prime time (`17:00+`, `+15%`) or pending desk confirmation. Vermilion means error, conflict, cancellation, or no-show.
+**The Fixed-Meaning Pigment Rule.** Turf green means open standard time, selected booking range, or confirmed. Floodlight amber means prime time (`17:00+`) or pending desk confirmation. Vermilion means error, conflict, cancellation, or no-show.
 
 ## Typography
 
@@ -268,7 +268,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 - **Figure** (Source Serif 4, 700, `1.5rem`–`1.875rem`, `tabular-nums`): hourly rate on pitch plates, `StatStrip` KPIs, booking dates on plate shoulders, and dialog grand total.
 - **Body** (Public Sans, 400–500, `0.875rem`, line-height `1.43`, `tabular-nums`): addresses, descriptions, table cells, inputs, and field values.
 - **Label** (Public Sans, 700, `0.75rem`, uppercase, tracking `0.07em`, `ink-muted`; utility `field-label`): uppercase labels above filter groups, table column headers, `PlateField` keys, and guide-words bar entries.
-- **Wordmark** (Public Sans, 800, `1rem`, uppercase, tracking `0.09em`, `ink`): `BK-88 STADIUM` in the monochrome `Logo`.
+- **Wordmark** (`Logo`): `BK-88` in Source Serif 4 (`1.25rem`, `ink`), a `1px` rule, then `STADIUM` in Public Sans (700, `0.75rem`, uppercase, tracking `0.16em`, `ink-muted`).
 
 ### Named Rules
 **The Sentence-Case Serif Rule.** Display headings, pitch names, and section titles stay sentence case in Source Serif 4 — never forced uppercase. Only micro labels (`field-label`), the guide-words bar, and the `BK-88 STADIUM` wordmark use uppercase tracking.
@@ -290,7 +290,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 
 ## Elevation & Depth
 
-Flat as printed reference stock. Hierarchy comes from warm-paper-to-white tonal steps and crisp `1.5px` engraving-ink borders, not drop shadows. Cards, pitch plates, booking plates, ledger panels, inputs, and secondary buttons sit completely flat with zero hover lift.
+Flat as printed reference stock. Hierarchy comes from warm-paper-to-white tonal steps and crisp `1px` engraving-ink borders, not drop shadows. Cards, pitch plates, booking plates, ledger panels, inputs, and secondary buttons sit completely flat with zero hover lift.
 
 ### Shadow Vocabulary
 - **Float** (`0 10px 15px -3px ink/10%`): `Toast` notifications only.
@@ -315,7 +315,7 @@ Icons use `1.6px` round-capped stroke on a `24px` viewBox (`14–16px` display).
 
 ### Buttons
 Decisive, flat engraving-ink controls via `buttonClass()` (`components/ui/button.ts`).
-- **Shape:** `4px` radius across `sm` (`36px`), `md` (`40px`), and `lg` (`44px`). Every button grows to `44px` minimum height below `sm`.
+- **Shape:** `2px` radius across `sm` (`36px`), `md` (`40px`), and `lg` (`44px`). Every button grows to `44px` minimum height below `sm`.
 - **Primary:** solid `ink` fill, white text, transitions to `brand-strong` on hover (confirming action in turf green without breaking the monochrome resting frame); `translate-y-px` on press; disabled switches to `surface-muted` fill, `ink-muted` text, `1px line` ring.
 - **Secondary:** `surface` fill, `1px line-strong` border, `ink` text; hovers to `ink` border and `surface-muted` fill.
 - **Danger:** `danger` fill, white text, hovers to `danger-strong`, `danger` focus outline. Reserved strictly for confirming cancellation or no-show.
@@ -343,9 +343,9 @@ Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), an
 - Axis labels: opening time, `17:00` in bold `prime-ink` when room permits, closing time. Wrapped in `role="img"` with full plain-English `aria-label`.
 
 ### Booking Dialog & Slot Grid (`BookingDialog`)
-- `Modal` with `1.5px solid ink` border, `4px` desktop radius (`rounded-t-lg` bottom sheet on mobile), `ink` header rule, `canvas/70` footer.
-- Duration toggles: monochrome `ink` active / `line-strong` hairline inactive (`4px` radius).
-- **Quarantined Slot Grid Frame** (`bg-plate-tint border border-line rounded-[4px] p-3`): slots grouped into `Morning`, `Afternoon`, `Evening · prime time` with rate stated once per group.
+- `Modal` with `1px solid ink` border, `2px` desktop radius (`rounded-t-md` bottom sheet on mobile), `ink` header rule, `canvas/70` footer.
+- Duration toggles: monochrome `ink` active / `line-strong` hairline inactive (`2px` radius).
+- **Quarantined Slot Grid Frame** (`bg-plate-tint border border-line rounded-[2px] p-3`): slots grouped into `Morning`, `Afternoon`, `Evening · prime time` with rate stated once per group.
   - **Free (standard):** `surface` fill, `brand-line` border, `brand-strong` text.
   - **Free (prime):** `prime-soft/75` fill, `prime-line` border, `prime-ink` text (prime time is signaled by the group marker and unselected amber border/tint — no one-sided bar inside the button).
   - **Start:** solid `brand-strong` fill, white text.
@@ -355,7 +355,7 @@ Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), an
 - Sticky footer holds the single authoritative computed grand total (`text-xl font-display`) and standard/prime split (plus deposit when enabled) alongside Cancel and Confirm. While composing, a clean hairline-ruled itemized `<dl>` sits below the slot grid (zero duplicate total or redundant `BookingPlate`); once confirmed (`issued`), the dialog presents the authoritative double-ruled `BookingPlate`. Confirmation reads `"Booking recorded"` when status is `PENDING` and `"Booking confirmed"` when already confirmed.
 
 ### Inputs & Shoulder Filters
-- `inputClass`, `selectClass`, `selectCompactClass`: `4px` radius, `1px line-strong` border, flat `surface`, focuses to `ink` border + global monochrome `2px ink` focus outline (`::selection` uses `surface-muted`, caret uses `ink`).
+- `inputClass`, `selectClass`, `selectCompactClass`: `2px` radius, `1px line-strong` border, flat `surface`, focuses to `ink` border + global monochrome `2px ink` focus outline (`::selection` uses `surface-muted`, caret uses `ink`).
 - Shoulder filter rows (`Pitch format`, `Free time`, `Rate`): hairline-underlined monochrome index rows on `lg+` (`border-b border-line`, active gets `border-b-2 border-ink font-bold text-ink` with bold count, zero solid black blocks) and compact `2px`-radius buttons on `< lg` (`h-11`).
 
 ### Status Mark (`StatusMark`)
@@ -363,11 +363,11 @@ Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), an
 
 ### Stat Strip & Admin Ledger
 - `StatStrip`: monochrome `canvas` cells divided by `1px line` gutters, framed top and bottom by `1px ink`.
-- `AdminDashboard`: `1.5px solid ink` bordered white ledger panels (`p-5`), `ink` scope buttons (`Today`, `All dates`, `Pending (n)`), `2px solid ink` table header rule, tabular `BK-xxxx` serials in `ink`, inline `Confirm` / `Mark played` next-step primary button beside compact `Change…` select, inline danger confirmation for `No-show` / `Cancelled`, and stacked hairline rows below `md`.
+- `AdminDashboard`: double-hairline `plate-frame` white ledger panels, `ink` scope buttons (`Today`, `All dates`, `Pending (n)`), `2px solid ink` table header rule, tabular `BK-xxxx` serials in `ink`, inline `Confirm` / `Mark played` next-step primary button beside compact `Change…` select, inline danger confirmation for `No-show` / `Cancelled`, and stacked hairline rows below `md`.
 
 ### Feedback
-- **Toast:** `1.5px solid ink`, `4px` radius, `surface` fill, `Float` shadow, `3px` icon tile (`info` monochrome `ink`, `success` turf green, `error` vermilion), `2px` bottom bar, auto-dismiss 4.5s (pauses on hover/focus).
-- **EmptyState:** `1px dashed ink/40`, `4px` radius, `surface` fill, `48px` monochrome `canvas` icon box, serif sentence-case title.
+- **Toast:** `1px solid ink`, `2px` radius, `surface` fill, `Float` shadow, `2px` icon tile (`info` monochrome `ink`, `success` turf green, `error` vermilion), `2px` bottom bar, auto-dismiss 4.5s (pauses on hover/focus).
+- **EmptyState:** `1px dashed ink/40`, `2px` radius, `surface` fill, `48px` monochrome `canvas` icon box, serif sentence-case title.
 
 ## Do's and Don'ts
 
@@ -376,7 +376,7 @@ Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), an
 - **Do** quarantine turf green, floodlight amber, and vermilion inside bordered plates, slot grids, status marks, alerts, toasts, and primary button hover states.
 - **Do** use `Source Serif 4` (`font-display`) in sentence case for headings, pitch names, dates, and monetary figures, and `Public Sans` with `tabular-nums` for UI copy and tables.
 - **Do** use `BookingPlate` and `PlateField` for every booking summary, confirmation, and history entry.
-- **Do** derive prime-time surcharge labels from `PRIME_SURCHARGE` (`+15%`), never hardcoded percentages.
+- **Do** derive surcharge labels from data, never hardcoded percentages: the server's `price_per_hour` in live mode (weekend rates differ), `PRIME_SURCHARGE` (`+15%`) offline.
 - **Do** add `min-w-0` to grid and flex children holding truncating Vietnamese names or addresses so `390px` viewports stay overflow-free.
 - **Do** give every interactive control below `sm` a `44px` minimum height (`min-h-11` / `h-11`).
 - **Do** reuse `Badge`, `StatusPill`, `EmptyState`, `Field`, `Select`, `Modal`, `Toast`, `StatStrip`, `BookingPlate`, `StatusMark`, `DayStrip`, and `buttonClass()` before creating new primitives.
