@@ -94,9 +94,9 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        className="relative flex max-h-[92svh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-line bg-surface shadow-2xl shadow-ink/20 sm:rounded-3xl"
+        className="relative flex max-h-[92svh] w-full max-w-2xl flex-col overflow-hidden rounded-t-lg border-[1.5px] border-ink bg-surface shadow-2xl shadow-ink/15 sm:rounded-[4px]"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+        <header className="flex items-start justify-between gap-4 border-b border-ink px-5 py-4 sm:px-6">
           <div>
             <h2 id={titleId} className="font-display text-2xl text-ink">
               {title}
@@ -111,7 +111,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="-mr-1 grid size-11 shrink-0 sm:size-9 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-muted hover:text-ink"
+            className="-mr-1 grid size-11 shrink-0 place-items-center rounded-[4px] text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:size-9"
           >
             <CloseIcon className="size-4.5" />
           </button>
@@ -120,7 +120,7 @@ export function Modal({
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">{children}</div>
 
         {footer && (
-          <footer className="border-t border-line bg-surface-muted/40 px-5 py-4 sm:px-6">
+          <footer className="border-t border-line bg-canvas/70 px-5 py-4 sm:px-6">
             {footer}
           </footer>
         )}

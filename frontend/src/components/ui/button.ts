@@ -9,19 +9,19 @@ const base =
 
 const variants: Record<Variant, string> = {
   primary:
-    'bg-brand-strong text-white shadow-sm shadow-brand-strong/30 hover:bg-brand-deep active:translate-y-px disabled:bg-surface-muted disabled:text-ink-muted disabled:shadow-none disabled:ring-1 disabled:ring-line',
+    'bg-ink text-white hover:bg-brand-strong active:translate-y-px disabled:bg-surface-muted disabled:text-ink-muted disabled:ring-1 disabled:ring-line',
   secondary:
-    'border border-line bg-surface font-medium text-ink-muted shadow-sm hover:bg-surface-muted hover:text-ink disabled:opacity-50',
+    'border border-line-strong bg-surface font-medium text-ink hover:border-ink hover:bg-surface-muted disabled:opacity-50',
   danger:
     'bg-danger text-white hover:bg-danger-strong focus-visible:outline-danger disabled:opacity-50',
-  link: 'font-medium text-brand-strong underline-offset-2 hover:text-brand-deep hover:underline',
+  link: 'font-medium text-ink underline decoration-line-strong underline-offset-4 hover:text-brand-strong hover:decoration-brand-strong',
 }
 
 // Small buttons grow to a 44px touch target below the sm breakpoint.
 const sizes: Record<Size, string> = {
-  sm: 'h-11 rounded-lg px-3 text-sm sm:h-9',
-  md: 'h-11 rounded-xl px-4 text-sm sm:h-10',
-  lg: 'h-11 rounded-xl px-5 text-sm',
+  sm: 'h-11 rounded-[4px] px-3 text-sm sm:h-9',
+  md: 'h-11 rounded-[4px] px-4 text-sm sm:h-10',
+  lg: 'h-11 rounded-[4px] px-5 text-sm',
 }
 
 export function buttonClass(variant: Variant, size: Size = 'md'): string {

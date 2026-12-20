@@ -20,7 +20,7 @@ export function MapLink({ location, className, children }: MapLinkProps) {
       rel="noopener noreferrer"
       className={
         className ??
-        'inline-flex items-start gap-1.5 underline-offset-2 transition hover:text-brand-deep hover:underline'
+        'inline-flex items-start gap-1.5 underline-offset-2 transition hover:text-brand-strong hover:underline'
       }
     >
       {children}

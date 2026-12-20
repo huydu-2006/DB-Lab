@@ -26,8 +26,8 @@ const tones: Record<
     icon: <AlertIcon className="size-4" />,
   },
   info: {
-    ring: 'text-brand-strong bg-surface-muted',
-    bar: 'bg-brand-strong',
+    ring: 'text-ink bg-surface-muted',
+    bar: 'bg-ink',
     icon: <InfoIcon className="size-4" />,
   },
 }
@@ -55,9 +55,9 @@ export function Toast({
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-xl border border-line bg-surface p-3.5 shadow-lg shadow-ink/10"
+      className="pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-[4px] border-[1.5px] border-ink bg-surface p-3.5 shadow-lg shadow-ink/10"
     >
-      <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${tone.ring}`}>
+      <span className={`grid size-8 shrink-0 place-items-center rounded-[3px] ${tone.ring}`}>
         {tone.icon}
       </span>
       <div className="min-w-0 flex-1">
@@ -72,7 +72,7 @@ export function Toast({
         type="button"
         onClick={() => onDismiss(toast.id)}
         aria-label="Dismiss notification"
-        className="-mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:size-9"
+        className="-mr-2 -mt-2 grid size-11 shrink-0 place-items-center rounded-[3px] text-ink-muted transition hover:bg-surface-muted hover:text-ink sm:size-9"
       >
         <CloseIcon className="size-3.5" />
       </button>

@@ -5,7 +5,7 @@ import { BookingDialog } from '../components/BookingDialog'
 import type { BookingExtra, BookingPayment, IssuedTicket } from '../components/BookingDialog'
 import { MyBookings } from '../components/MyBookings'
 import { PitchCard } from '../components/PitchCard'
-import { EmptyState, Badge } from '../components/ui/Badge'
+import { EmptyState } from '../components/ui/Badge'
 import { Select } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
 import {
@@ -20,15 +20,13 @@ import {
   type ApiServiceItem,
   type AuthSession,
 } from '../lib/api'
-import {
-  CalendarIcon,
-  SearchIcon,
-} from '../components/ui/Icons'
+import { CalendarIcon, SearchIcon } from '../components/ui/Icons'
 import { ToastStack } from '../components/ui/Toast'
 import type { ToastMessage, ToastTone } from '../components/ui/Toast'
 import {
   APP_TIME_ZONE,
   PRIME_START_HOUR,
+  PRIME_SURCHARGE,
   bookingDates,
   getSlotStates,
   priceRanges,
@@ -57,7 +55,7 @@ import type {
 } from '../lib/types'
 
 const fieldClass =
-  'h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-brand sm:h-10'
+  'h-11 w-full rounded-[4px] border border-line-strong bg-surface px-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink sm:h-10'
 
 /** Plain words for the API's refusals; the 409 is the database's no-overlap guarantee at work. */
 function bookingErrorMessage(error: unknown): string {
@@ -74,6 +72,20 @@ const sortLabels: Record<SortOption, string> = {
   recommended: 'Bookable first',
   'price-asc': 'Price: low to high',
   'price-desc': 'Price: high to low',
+}
+
+const rateLabels: Record<PriceRange, string> = {
+  all: 'Any rate',
+  low: 'Under 300.000 ₫',
+  mid: '300.000 – 500.000 ₫',
+  high: 'Over 500.000 ₫',
+}
+
+const freeTimeLabels: Record<StatusFilter, string> = {
+  all: 'Any open time',
+  available: 'Has free time',
+  evening: `Free from ${PRIME_START_HOUR}:00`,
+  booked: 'Fully booked',
 }
 
 let toastId = 0
@@ -97,13 +109,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [sort, setSort] = useState<SortOption>('recommended')
   // The desk works on today even after closing; players are moved on to tomorrow.
   const [adminDate, setAdminDate] = useState(today)
-  // Phones show format and search; the rest opens on request so the pitches stay in view.
+  // Phones show date, format and search; the rest opens on request so the plates stay in view.
   const [moreFilters, setMoreFilters] = useState(false)
 
   const [tab, setTab] = useState<DashboardTab>('pitches')
   const [bookings, setBookings] = useState<Booking[]>([])
   const [dialogPitch, setDialogPitch] = useState<Pitch | null>(null)
+  const [dialogInitialStart, setDialogInitialStart] = useState<string | null>(null)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
+
+  const openBooking = (pitch: Pitch, initialStart?: string) => {
+    setDialogPitch(pitch)
+    setDialogInitialStart(initialStart ?? null)
+  }
 
   const pushToast = (tone: ToastTone, title: string, description?: string) => {
     const id = ++toastId
@@ -126,7 +144,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [slotsReload, setSlotsReload] = useState(0)
   const [dialogBusy, setDialogBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
-  // A confirmed booking: the dialog turns into its ticket until closed.
+  // A confirmed booking: the dialog turns into its recorded plate until closed.
   const [issued, setIssued] = useState<IssuedTicket | null>(null)
   // Offline demo: keep staff desk status changes across tab/date switches.
   const [sampleOverrides, setSampleOverrides] = useState<Record<number, string>>({})
@@ -192,7 +210,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     let cancelled = false
     void (async () => {
       try {
-        // Drop the previous day's counts so cards show loading, not stale numbers.
+        // Drop the previous day's counts so plates show loading, not stale numbers.
         setApiFree(new Map())
         await refreshAvailability(date)
       } catch {
@@ -242,7 +260,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const activePitches = livePitches.length > 0 ? livePitches : pitches
 
   // In live mode only server counts are shown; until they arrive a pitch has
-  // no entry and its card shows a loading state instead of mock numbers.
+  // no entry and its plate shows a loading state instead of mock numbers.
   const availability = useMemo(() => {
     if (apiUp) return apiFree
     return new Map(
@@ -259,6 +277,35 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       }),
     )
   }, [apiUp, apiFree, activePitches, date, bookings, nowHour, today])
+
+  const formatCounts = useMemo(() => {
+    const counts: Record<PitchType | 'all', number> = {
+      all: activePitches.length,
+      '5-a-side': 0,
+      '7-a-side': 0,
+      '11-a-side': 0,
+    }
+    for (const pitch of activePitches) counts[pitch.type] += 1
+    return counts
+  }, [activePitches])
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<StatusFilter, number> = {
+      all: activePitches.length,
+      available: 0,
+      evening: 0,
+      booked: 0,
+    }
+    for (const pitch of activePitches) {
+      const entry = availability.get(pitch.id)
+      const free = entry?.free ?? 0
+      const evening = entry ? summarizeDay(pitch, entry.states).eveningFreeHours : 0
+      if (free > 0) counts.available += 1
+      else counts.booked += 1
+      if (evening > 0) counts.evening += 1
+    }
+    return counts
+  }, [activePitches, availability])
 
   const search = location.trim().toLowerCase()
   const visiblePitches = useMemo(() => {
@@ -323,7 +370,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           })
         } catch (error) {
           setDialogError(bookingErrorMessage(error))
-          // The grid the user chose from is stale: reload it and the card counts.
+          // The grid the user chose from is stale: reload it and the plate counts.
           setSlotsReload((count) => count + 1)
           void refreshAvailability(date).catch(() => undefined)
           setDialogBusy(false)
@@ -440,7 +487,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     )
   }
 
-  const offline = !apiUp
   const liveBookings = bookings.filter(
     (booking) => booking.status !== 'CANCELLED' && booking.status !== 'NO_SHOW',
   ).length
@@ -468,58 +514,80 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       : []),
   ]
 
+  // Running guide words in the monochrome head rule name the span currently in view.
+  const guideSpan =
+    tab === 'pitches'
+      ? visiblePitches.length === 0
+        ? 'No matching pitches'
+        : visiblePitches.length === 1
+          ? visiblePitches[0].name
+          : `${visiblePitches[0].name} — ${visiblePitches[visiblePitches.length - 1].name}`
+      : tab === 'bookings'
+        ? `My bookings · ${liveBookings} active`
+        : `Operations ledger · ${formatRelativeDate(adminDate)}`
+
+  const surchargePct = Math.round(PRIME_SURCHARGE * 100)
+
   return (
     <div className="min-h-svh bg-canvas text-ink">
-      <header className="sticky top-0 z-20 text-white [&_:focus-visible]:outline-white">
-        <div className="bg-board">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
-            <Logo />
-            <nav aria-label="Sections" className="hidden sm:block">
-              <div className="flex items-center gap-1">
-                {tabs.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-current={tab === value ? 'page' : undefined}
-                    onClick={() => setTab(value)}
-                    className={
-                      tab === value
-                        ? 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-surface px-3 text-sm font-semibold text-ink'
-                        : 'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-board-muted transition hover:bg-white/10 hover:text-white'
-                    }
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </nav>
-            <div className="flex items-center gap-3">
-              {session && (
-                <span className="hidden max-w-48 truncate text-right text-sm font-medium leading-tight text-white lg:block">
-                  {session.user.full_name}
-                  <span className="block text-xs font-normal text-board-muted">{roleLabel[session.user.role] ?? session.user.role}</span>
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={onLogout}
-                className="inline-flex h-11 items-center rounded-lg border border-white/25 px-3 text-sm font-semibold text-white transition hover:bg-white/10 sm:h-9"
-              >
-                Sign out
-              </button>
+      <header className="sticky top-0 z-20 border-b-2 border-ink bg-canvas">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3.5">
+          <Logo />
+          <nav aria-label="Sections" className="hidden sm:block">
+            <div className="flex items-center gap-6">
+              {tabs.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-current={tab === value ? 'page' : undefined}
+                  onClick={() => setTab(value)}
+                  className={
+                    tab === value
+                      ? 'inline-flex min-h-9 items-center border-b-2 border-ink pb-0.5 text-sm font-semibold text-ink'
+                      : 'inline-flex min-h-9 items-center border-b-2 border-transparent pb-0.5 text-sm font-medium text-ink-muted transition hover:text-ink'
+                  }
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+          </nav>
+          <div className="flex items-center gap-3">
+            {session && (
+              <span className="hidden max-w-48 truncate text-right text-sm font-medium leading-tight text-ink lg:block">
+                {session.user.full_name}
+                <span className="block text-xs font-normal text-ink-muted">
+                  {roleLabel[session.user.role] ?? session.user.role}
+                </span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onLogout}
+              className={buttonClass('secondary', 'sm')}
+            >
+              Sign out
+            </button>
           </div>
         </div>
-        {/* Perforated bottom edge, punched through to the page like a ticket's tear line. */}
-        <div
-          aria-hidden="true"
-          className="h-1.5 bg-[radial-gradient(circle_at_50%_100%,transparent_3px,var(--color-board)_3.5px)] bg-[length:12px_6px] bg-repeat-x"
-        />
+        <div className="border-t border-line">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-2 text-xs font-semibold uppercase tracking-[0.07em] text-ink-muted">
+            <span className="truncate">{guideSpan}</span>
+            {tab === 'pitches' && (
+              <span className="hidden md:inline">
+                {formatRelativeDate(date)} · 06:00–23:00 (ICT)
+              </span>
+            )}
+            <span className={apiUp ? 'text-ink' : 'text-ink-muted'}>
+              {apiUp ? 'Live DB lock' : 'Offline demo · sample data'}
+            </span>
+          </div>
+        </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="mx-auto max-w-7xl px-6 py-7">
         <nav aria-label="Sections" className="mb-6 sm:hidden">
-          <div className="flex gap-1 rounded-xl bg-surface-muted p-1">
+          <div className="flex gap-1 rounded-[4px] border border-line bg-surface-muted p-1">
             {tabs.map(({ value, short }) => (
               <button
                 key={value}
@@ -528,8 +596,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 onClick={() => setTab(value)}
                 className={
                   tab === value
-                    ? 'min-h-11 flex-1 rounded-lg bg-surface px-2 text-sm font-semibold text-ink shadow-sm'
-                    : 'min-h-11 flex-1 rounded-lg px-2 text-sm font-medium text-ink-muted'
+                    ? 'min-h-11 flex-1 rounded-[3px] bg-ink px-2 text-sm font-semibold text-white'
+                    : 'min-h-11 flex-1 rounded-[3px] px-2 text-sm font-medium text-ink-muted'
                 }
               >
                 {short}
@@ -538,87 +606,31 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           </div>
         </nav>
 
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-4xl uppercase sm:text-5xl">
-              {tab === 'pitches'
-                ? 'Find a pitch'
-                : tab === 'admin'
-                  ? 'Staff & revenue'
-                  : 'My bookings'}
-            </h1>
-            <p className="mt-2 text-sm text-ink-muted">
-              {tab === 'pitches'
-                ? 'Compare pitches, check availability, and lock in a slot.'
-                : tab === 'admin'
-                  ? 'Check teams in, record how each booking ended, and read the day’s takings.'
-                  : 'Every session you have reserved, in one place.'}
-            </p>
-            {offline && tab !== 'admin' && (
-              <p className="mt-2">
-                <Badge tone="outline">
-                  <span className="size-1.5 rounded-full bg-ink-muted/60" aria-hidden="true" />
-                  Offline demo · sample data
-                </Badge>
-              </p>
-            )}
-          </div>
-          {tab !== 'bookings' && (
-            <div className="flex items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 shadow-sm">
-              <CalendarIcon className="size-4 text-ink-muted" />
-              <label htmlFor="play-date" className="field-label">
-                {tab === 'admin' ? 'Day' : 'Play on'}
-              </label>
-              <Select
-                id="play-date"
-                value={tab === 'admin' ? adminDate : date}
-                onChange={(event) =>
-                  (tab === 'admin' ? setAdminDate : setDate)(event.target.value)
-                }
-                className="w-40"
-              >
-                {dates.map((value) => (
-                  <option key={value} value={value}>
-                    {formatRelativeDate(value)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
-        </div>
-
         {tab === 'pitches' ? (
-          <section className="mt-8" aria-labelledby="pitches-heading">
-            {/* The page title already names the task; the heading stays for screen readers. */}
-            <h2 id="pitches-heading" className="sr-only">
-              Pitches
-            </h2>
-
-            <div className="flex flex-col gap-3 border-y border-line-strong py-4 lg:flex-row lg:items-end">
+          <div className="lg:grid lg:grid-cols-[252px_1fr] lg:items-start lg:gap-8">
+            <aside
+              aria-label="Filters"
+              className="mb-6 flex flex-col gap-5 border-b border-line pb-5 lg:sticky lg:top-28 lg:mb-0 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6"
+            >
               <div className="flex flex-col gap-1.5">
-                <span id="format-label" className="field-label">
-                  Format
-                </span>
-                <div role="group" aria-labelledby="format-label" className="grid grid-cols-4 gap-1">
-                  {(['all', '5-a-side', '7-a-side', '11-a-side'] as const).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={type === option}
-                      onClick={() => setType(option)}
-                      className={`h-11 whitespace-nowrap rounded-lg px-1.5 text-sm font-semibold transition sm:h-10 sm:px-3 ${
-                        type === option
-                          ? 'bg-board text-white'
-                          : 'border border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink'
-                      }`}
-                    >
-                      {option === 'all' ? 'All' : option}
-                    </button>
+                <label htmlFor="play-date" className="field-label flex items-center gap-1.5">
+                  <CalendarIcon className="size-3.5 text-ink-muted" />
+                  Play on
+                </label>
+                <Select
+                  id="play-date"
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                >
+                  {dates.map((value) => (
+                    <option key={value} value={value}>
+                      {formatRelativeDate(value)}
+                    </option>
                   ))}
-                </div>
+                </Select>
               </div>
 
-              <label className="flex flex-1 flex-col gap-1.5">
+              <label className="flex flex-col gap-1.5">
                 <span className="field-label">Search</span>
                 <div className="relative">
                   <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
@@ -632,6 +644,43 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 </div>
               </label>
 
+              <div className="flex flex-col gap-1.5">
+                <span id="format-label" className="field-label">
+                  Pitch format
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="format-label"
+                  className="grid grid-cols-4 gap-1 lg:flex lg:flex-col"
+                >
+                  {(['all', '5-a-side', '7-a-side', '11-a-side'] as const).map((option) => {
+                    const active = type === option
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setType(option)}
+                        className={`flex h-11 min-w-0 items-center justify-center rounded-[4px] px-1 text-xs font-semibold transition sm:px-2 sm:text-sm lg:h-9 lg:justify-between lg:px-2.5 ${
+                          active
+                            ? 'bg-ink font-semibold text-white'
+                            : 'border border-line bg-surface text-ink-muted hover:border-ink/40 hover:text-ink lg:border-transparent lg:bg-transparent lg:hover:bg-surface-muted'
+                        }`}
+                      >
+                        <span className="whitespace-nowrap">
+                          {option === 'all' ? 'All' : option}
+                        </span>
+                        <span
+                          className={`hidden text-xs tabular-nums lg:inline ${active ? 'text-white/80' : 'text-ink-muted'}`}
+                        >
+                          {formatCounts[option]}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
               <button
                 type="button"
                 aria-expanded={moreFilters}
@@ -644,35 +693,74 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
               <div
                 id="more-filters"
-                className={`${moreFilters ? 'grid' : 'hidden'} grid-cols-2 gap-3 lg:flex`}
+                className={`${moreFilters ? 'flex' : 'hidden'} flex-col gap-5 lg:flex`}
               >
-                <label className="flex flex-col gap-1.5">
-                  <span className="field-label">Rate</span>
-                  <Select
-                    value={priceRange}
-                    onChange={(event) => setPriceRange(event.target.value as PriceRange)}
+                <div className="flex flex-col gap-1.5">
+                  <span id="free-time-label" className="field-label">
+                    Free time
+                  </span>
+                  <div
+                    role="group"
+                    aria-labelledby="free-time-label"
+                    className="grid grid-cols-2 gap-1 lg:flex lg:flex-col"
                   >
-                    <option value="all">Any rate</option>
-                    <option value="low">Under 300.000 ₫</option>
-                    <option value="mid">300.000 – 500.000 ₫</option>
-                    <option value="high">Over 500.000 ₫</option>
-                  </Select>
-                </label>
+                    {(['all', 'available', 'evening', 'booked'] as const).map((option) => {
+                      const active = status === option
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setStatus(option)}
+                          className={`flex h-11 items-center justify-between rounded-[4px] px-2.5 text-sm transition lg:h-9 ${
+                            active
+                              ? 'bg-ink font-semibold text-white'
+                              : 'border border-line bg-surface text-ink-muted hover:border-ink/40 hover:text-ink lg:border-transparent lg:bg-transparent lg:hover:bg-surface-muted'
+                          }`}
+                        >
+                          <span className="truncate">{freeTimeLabels[option]}</span>
+                          <span
+                            className={`ml-2 text-xs tabular-nums ${active ? 'text-white/80' : 'text-ink-muted'}`}
+                          >
+                            {statusCounts[option]}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <span id="rate-label" className="field-label">
+                    Rate
+                  </span>
+                  <div
+                    role="group"
+                    aria-labelledby="rate-label"
+                    className="grid grid-cols-2 gap-1 lg:flex lg:flex-col"
+                  >
+                    {(['all', 'low', 'mid', 'high'] as const).map((option) => {
+                      const active = priceRange === option
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setPriceRange(option)}
+                          className={`flex h-11 items-center rounded-[4px] px-2.5 text-left text-sm transition lg:h-9 ${
+                            active
+                              ? 'bg-ink font-semibold text-white'
+                              : 'border border-line bg-surface text-ink-muted hover:border-ink/40 hover:text-ink lg:border-transparent lg:bg-transparent lg:hover:bg-surface-muted'
+                          }`}
+                        >
+                          <span className="truncate">{rateLabels[option]}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
 
                 <label className="flex flex-col gap-1.5">
-                  <span className="field-label">Free time</span>
-                  <Select
-                    value={status}
-                    onChange={(event) => setStatus(event.target.value as StatusFilter)}
-                  >
-                    <option value="all">Any</option>
-                    <option value="available">Has free time</option>
-                    <option value="evening">Free from {PRIME_START_HOUR}:00</option>
-                    <option value="booked">Fully booked</option>
-                  </Select>
-                </label>
-
-                <label className="col-span-2 flex flex-col gap-1.5">
                   <span className="field-label">Sort</span>
                   <Select value={sort} onChange={(event) => setSort(event.target.value as SortOption)}>
                     {(Object.keys(sortLabels) as SortOption[]).map((option) => (
@@ -683,131 +771,206 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   </Select>
                 </label>
               </div>
-            </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-ink-muted">
-              <p aria-live="polite">
-                Showing <span className="font-medium text-ink">{visiblePitches.length}</span> of{' '}
-                {total} pitches · {formatRelativeDate(date).toLowerCase()}
-              </p>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className={`${buttonClass('link')} self-start`}
+                >
+                  Reset filters
+                </button>
+              )}
+
+              <div className="hidden border-t border-line pt-4 lg:block">
+                <p className="field-label">Plate legend</p>
+                <ul className="mt-2.5 flex flex-col gap-2 text-xs text-ink-muted">
+                  <li className="flex items-center gap-2">
+                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-brand" />
+                    Standard open slot
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-prime-strong" />
+                    Prime {PRIME_START_HOUR}:00+ (+{surchargePct}%)
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-ink" />
+                    Booked / locked
+                  </li>
+                </ul>
+              </div>
+            </aside>
+
+            <section aria-labelledby="pitches-heading" className="min-w-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-4">
+                <div>
+                  <h1 id="pitches-heading" className="font-display text-3xl text-ink sm:text-4xl">
+                    Find a pitch
+                  </h1>
+                  <p className="mt-1 text-sm text-ink-muted">
+                    Compare pitches, inspect availability, and lock a 30-minute slot.
+                  </p>
+                </div>
+                <p aria-live="polite" className="text-sm text-ink-muted">
+                  Showing <span className="font-semibold text-ink">{visiblePitches.length}</span> of{' '}
+                  {total} pitches · {formatRelativeDate(date).toLowerCase()}
+                </p>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted lg:hidden">
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-brand/30" /> Free
+                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-brand" /> Free
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-prime-strong" /> Prime {PRIME_START_HOUR}:00+
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-ink" /> Booked
                 </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-[3px] w-3 rounded-sm bg-prime-strong" /> Prime {PRIME_START_HOUR}:00
-                </span>
-                {hasFilters && (
-                  <button type="button" onClick={resetFilters} className={buttonClass('link')}>
-                    Reset filters
-                  </button>
-                )}
               </div>
+
+              {visiblePitches.length === 0 ? (
+                <div className="mt-5">
+                  <EmptyState
+                    icon={<SearchIcon className="size-6" />}
+                    title="No pitches match these filters"
+                    description="Try widening the price range, picking another date, or clearing the search."
+                    action={
+                      <button
+                        type="button"
+                        onClick={resetFilters}
+                        className={buttonClass('secondary', 'md')}
+                      >
+                        Clear filters
+                      </button>
+                    }
+                  />
+                </div>
+              ) : (
+                <ul className="mt-5 grid gap-5 xl:grid-cols-2">
+                  {visiblePitches.map((pitch) => {
+                    const entry = availability.get(pitch.id)
+                    return (
+                      <li key={pitch.id} className="flex min-w-0">
+                        <PitchCard
+                          pitch={pitch}
+                          states={entry?.states ?? []}
+                          loading={apiUp && !entry}
+                          onBook={openBooking}
+                        />
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+
+              <p className="mt-6 text-xs text-ink-muted">
+                Showing availability for {formatRelativeDate(date)}. Prime time from {PRIME_START_HOUR}:00 carries a{' '}
+                {surchargePct}% surcharge. Slots are 30 minutes long; {formatDuration(0.5)} minimum booking.
+              </p>
+            </section>
+          </div>
+        ) : (
+          <>
+            <div
+              className={`flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5 ${
+                tab === 'bookings' ? 'max-w-4xl' : ''
+              }`}
+            >
+              <div>
+                <h1 className="font-display text-3xl text-ink sm:text-4xl">
+                  {tab === 'admin' ? 'Staff & revenue' : 'My bookings'}
+                </h1>
+                <p className="mt-1.5 text-sm text-ink-muted">
+                  {tab === 'admin'
+                    ? 'Check teams in, record how each booking ended, and read the day’s takings.'
+                    : 'Every session you have reserved, in one place.'}
+                </p>
+              </div>
+              {tab === 'admin' && (
+                <div className="flex items-center gap-2">
+                  <CalendarIcon className="size-4 text-ink-muted" />
+                  <label htmlFor="play-date" className="field-label">
+                    Day
+                  </label>
+                  <Select
+                    id="play-date"
+                    value={adminDate}
+                    onChange={(event) => setAdminDate(event.target.value)}
+                    className="w-40"
+                  >
+                    {dates.map((value) => (
+                      <option key={value} value={value}>
+                        {formatRelativeDate(value)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
             </div>
 
-            {visiblePitches.length === 0 ? (
-              <div className="mt-4">
-                <EmptyState
-                  icon={<SearchIcon className="size-6" />}
-                  title="No pitches match these filters"
-                  description="Try widening the price range, picking another date, or clearing the search."
-                  action={
-                    <button
-                      type="button"
-                      onClick={resetFilters}
-                      className={buttonClass('secondary', 'md')}
-                    >
-                      Clear filters
-                    </button>
-                  }
-                />
-              </div>
-            ) : (
-              <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {visiblePitches.map((pitch) => {
-                  const entry = availability.get(pitch.id)
-                  return (
-                    <li key={pitch.id}>
-                      <PitchCard
-                        pitch={pitch}
-                        states={entry?.states ?? []}
-                        loading={apiUp && !entry}
-                        onBook={setDialogPitch}
-                      />
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-
-            <p className="mt-6 text-xs text-ink-muted">
-              Showing availability for {formatRelativeDate(date)}. Prime time from 17:00 carries a
-              15% surcharge. Slots are 30 minutes long;{' '}
-              {formatDuration(0.5)} minimum booking.
-            </p>
-          </section>
-        ) : tab === 'admin' ? (
-          <section className="mt-8" aria-labelledby="admin-heading">
-            <h2 id="admin-heading" className="sr-only">
-              Staff & revenue
-            </h2>
-            {apiUp && token && token !== 'demo' ? (
-              <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} date={adminDate} />
-            ) : (
-              <AdminDashboard
-                // A new day gets a fresh sample schedule.
-                key={adminDate}
-                token={null}
-                role={session?.user.role ?? 'CUSTOMER'}
-                date={adminDate}
-                sample={{
-                  rows: sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today).map(
-                    (row) =>
-                      sampleOverrides[row.booking_id]
-                        ? { ...row, status: sampleOverrides[row.booking_id] }
-                        : row,
-                  ),
-                  onStatusChange: (bookingId, nextStatus) => {
-                    setSampleOverrides((current) => ({ ...current, [bookingId]: nextStatus }))
-                    setBookings((current) =>
-                      current.map((item) =>
-                        item.id === `BK-${bookingId}` ? { ...item, status: nextStatus } : item,
+            {tab === 'admin' ? (
+              <section className="mt-6" aria-labelledby="admin-heading">
+                <h2 id="admin-heading" className="sr-only">
+                  Staff & revenue
+                </h2>
+                {apiUp && token && token !== 'demo' ? (
+                  <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} date={adminDate} />
+                ) : (
+                  <AdminDashboard
+                    // A new day gets a fresh sample schedule.
+                    key={adminDate}
+                    token={null}
+                    role={session?.user.role ?? 'CUSTOMER'}
+                    date={adminDate}
+                    sample={{
+                      rows: sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today).map(
+                        (row) =>
+                          sampleOverrides[row.booking_id]
+                            ? { ...row, status: sampleOverrides[row.booking_id] }
+                            : row,
                       ),
-                    )
-                  },
-                  buildReport: (rows) =>
-                    sampleReport(
-                      rows.filter((row) => row.booking_date === adminDate),
-                      activePitches,
-                      adminDate,
-                    ),
-                }}
-              />
+                      onStatusChange: (bookingId, nextStatus) => {
+                        setSampleOverrides((current) => ({ ...current, [bookingId]: nextStatus }))
+                        setBookings((current) =>
+                          current.map((item) =>
+                            item.id === `BK-${bookingId}` ? { ...item, status: nextStatus } : item,
+                          ),
+                        )
+                      },
+                      buildReport: (rows) =>
+                        sampleReport(
+                          rows.filter((row) => row.booking_date === adminDate),
+                          activePitches,
+                          adminDate,
+                        ),
+                    }}
+                  />
+                )}
+              </section>
+            ) : (
+              <section className="mt-6" aria-labelledby="bookings-heading">
+                <h2 id="bookings-heading" className="sr-only">
+                  My bookings
+                </h2>
+                <MyBookings
+                  bookings={bookings}
+                  onCancel={cancelBooking}
+                  onBrowse={() => setTab('pitches')}
+                />
+              </section>
             )}
-          </section>
-        ) : (
-          <section className="mt-8" aria-labelledby="bookings-heading">
-            <h2 id="bookings-heading" className="sr-only">
-              My bookings
-            </h2>
-            <MyBookings
-              bookings={bookings}
-              onCancel={cancelBooking}
-              onBrowse={() => setTab('pitches')}
-            />
-          </section>
+          </>
         )}
       </main>
 
       <BookingDialog
-        key={`${dialogPitch?.id ?? 'none'}-${date}`}
+        key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}`}
         pitch={dialogPitch}
         date={date}
         bookings={bookings}
         nowHour={nowHour}
+        initialStart={dialogInitialStart}
         live={apiUp}
         liveSlots={dialogSlots}
         onRetrySlots={() => {
@@ -820,11 +983,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         issued={issued}
         onViewBookings={() => {
           setDialogPitch(null)
+          setDialogInitialStart(null)
           setIssued(null)
           setTab('bookings')
         }}
         onClose={() => {
           setDialogPitch(null)
+          setDialogInitialStart(null)
           setDialogError(null)
           setIssued(null)
         }}
