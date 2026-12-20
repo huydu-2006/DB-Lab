@@ -39,9 +39,9 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 
 **Database design**
 
-- `FIELDS` is not in 3NF: `address` determines `district` and the coordinates, and Courts 1 and 2 repeat them. `amenities` is a comma-separated list. `backend/sql/DESIGN.md` and the ERD still say 3NF/BCNF.
+- `FIELDS` is not in 3NF: `address` determines `district` and the coordinates, and Courts 1 and 2 repeat them. `amenities` is a comma-separated list. `backend/sql/DESIGN.md` §1 explains why; the draw.io ERD on Google Drive still says 3NF/BCNF.
 - `rating` and `review_count` have no source table.
-- `DESIGN.md` mentions a status history, but no table stores one.
+- Status changes are not recorded anywhere; only the latest status is kept.
 - Deleting a booking also deletes its payments.
 
 ## Recent work
@@ -53,6 +53,8 @@ Newest first.
 - `CURRENT.md` rewritten as a short state page; the old log moved to `docs/history.md`.
 - `README.md`: added SQL Server in Docker for macOS and Linux. `AGENTS.md`: added time zone, weekend pricing, live design check and handoff rules.
 - `project_specification.md`: removed dark-mode claims and the "backend pending" status. Links to a local `D:` drive fixed there and in `PLAN.md`.
+- Checked every document against the code and the live schema, and fixed what disagreed: the spec's ERD (now all 74 columns) and API list, the normalization and audit claims in `backend/sql/DESIGN.md`, radii, borders and colour usage in `frontend/DESIGN.md`, and the Node.js version in `README.md`.
+- `frontend/.impeccable/design.json` still has the old surcharge-label wording. It must not be edited by hand, so the next design change should run `/impeccable document`.
 - Removed `skills/`: generic Postgres/Prisma advice that contradicted the fixed stack.
 - Not checked: the ODBC Driver 18 install on macOS. The checks above ran through `pymssql` instead.
 

@@ -32,7 +32,7 @@ Thành công nghĩa là:
 
 ## Positioning
 
-**Không bao giờ đặt trùng giờ.** Database bảo đảm điều này: trigger chống chồng lấn (`THROW 50001`) và khóa `UPDLOCK, HOLDLOCK` trong transaction, nên frontend không phải tự kiểm tra. Giá cũng do server tính từ `PRICING_RULES` (giờ cao điểm từ 17:00, giá cuối tuần khác ngày thường), không bao giờ lấy số tiền client gửi lên.
+**Không bao giờ đặt trùng giờ.** Database bảo đảm điều này: trigger chống chồng lấn (`THROW 50001`) và khóa `UPDLOCK, HOLDLOCK` trong transaction, nên frontend không phải tự kiểm tra. Hiện còn một kẽ hở khi khôi phục booking đã hủy, xem "Known issues" trong [CURRENT.md](CURRENT.md). Giá cũng do server tính từ `PRICING_RULES` (giờ cao điểm từ 17:00, giá cuối tuần khác ngày thường), không bao giờ lấy số tiền client gửi lên.
 
 ## Operating Context
 
@@ -64,9 +64,9 @@ Thành công nghĩa là:
 
 ## Brand Commitments
 
-- Tên sản phẩm: **BK-88 Stadium**. Các sân đặt tên theo dạng "BK-88 Arena – Court N".
+- Tên sản phẩm: **BK-88 Stadium**. Hai sân của chính BK-88 đặt tên theo dạng "BK-88 Arena – Court N"; các sân khác giữ tên riêng, ví dụ "Sân Tao Đàn".
 - Đã có logo (`frontend/src/Logo.tsx`) và favicon (`frontend/public/favicon.svg`).
-- Chữ trên UI ngắn và trực tiếp, ví dụ "Compare pitches, check live availability, and lock in a slot."
+- Chữ trên UI ngắn và trực tiếp, ví dụ "Never double-booked."
 
 ## Evidence on Hand
 

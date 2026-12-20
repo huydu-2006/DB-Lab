@@ -29,6 +29,8 @@ Not built yet: see "Có trong spec nhưng chưa có trên UI" in [PRODUCT.md](PR
 
 ## 3. Target User Roles & Functional Requirements
 
+This section is the target. What is built today is listed in [PRODUCT.md](PRODUCT.md).
+
 ### 3.1 User Roles
 1. **Customer (Player / Team Captain):** Registers an account, searches available pitches by date/time/type, creates and cancels bookings, adds extra services, and views booking/payment history.
 2. **Staff (Receptionist / Field Coordinator):** Views daily match schedules, checks in teams on arrival, records on-site walk-in bookings, adds post-match consumables/rentals, and processes payments.
@@ -70,6 +72,8 @@ Not built yet: see "Có trong spec nhưng chưa có trên UI" in [PRODUCT.md](PR
 
 ## 4. Relational Database Schema Specification
 
+The full schema is in [`backend/sql/01_schema.sql`](backend/sql/01_schema.sql) and the reasons behind it in [`backend/sql/DESIGN.md`](backend/sql/DESIGN.md). If this diagram and the SQL ever differ, the SQL is right.
+
 ```mermaid
 erDiagram
     USERS ||--o{ BOOKINGS : places
@@ -79,35 +83,47 @@ erDiagram
     BOOKINGS ||--o{ BOOKING_SERVICES : includes
     SERVICES ||--o{ BOOKING_SERVICES : "used in"
     BOOKINGS ||--o{ PAYMENTS : "paid via"
+    USERS |o--o{ PAYMENTS : "records (recorded_by)"
 
     USERS {
         int user_id PK
-        string clerk_user_id UK
-        string full_name
-        string email UK
-        string phone UK
-        string auth_provider "CLERK | GOOGLE"
-        string role "CUSTOMER | STAFF | ADMIN"
-        datetime created_at
+        nvarchar clerk_user_id UK
+        nvarchar full_name
+        nvarchar email UK
+        nvarchar phone UK "unique when not NULL, nullable"
+        nvarchar auth_provider "CLERK | GOOGLE"
+        nvarchar role "CUSTOMER | STAFF | ADMIN"
+        nvarchar team_name "nullable"
+        datetime2 created_at
     }
 
     FIELDS {
         int field_id PK
-        string name "e.g., Pitch A1"
-        string field_type "5v5 | 7v7 | 11v11"
-        string surface_type
+        nvarchar name UK
+        nvarchar address
+        nvarchar district
+        decimal latitude "nullable"
+        decimal longitude "nullable"
+        nvarchar field_type "5v5 | 7v7 | 11v11"
+        nvarchar surface_type "ARTIFICIAL_TURF | NATURAL_GRASS"
         decimal base_price_per_hour
-        string status "ACTIVE | MAINTENANCE | INACTIVE"
+        decimal rating
+        int review_count
+        nvarchar amenities
+        time open_time
+        time close_time
+        nvarchar status "ACTIVE | MAINTENANCE | INACTIVE"
+        datetime2 created_at
     }
 
     PRICING_RULES {
         int rule_id PK
         int field_id FK
-        int day_of_week "0=Sun .. 6=Sat"
+        tinyint day_of_week "0=Sun .. 6=Sat"
         time start_time
         time end_time
         decimal price_per_hour
-        string label "Off-Peak | Peak | Weekend"
+        nvarchar label "OFF_PEAK | PEAK | WEEKEND"
     }
 
     BOOKINGS {
@@ -117,55 +133,62 @@ erDiagram
         date booking_date
         time start_time
         time end_time
-        string status "PENDING | CONFIRMED | COMPLETED | CANCELLED"
+        nvarchar status "PENDING | CONFIRMED | COMPLETED | CANCELLED | NO_SHOW"
         decimal pitch_amount
         decimal service_amount
-        decimal total_amount
-        string notes
-        datetime created_at
+        decimal total_amount "computed"
+        nvarchar notes "nullable"
+        datetime2 created_at
     }
 
     SERVICES {
         int service_id PK
-        string name "Water | Ball Rental | Bibs | Referee"
-        string unit "bottle | match | hour"
+        nvarchar name UK
+        nvarchar unit "BOTTLE | MATCH | HOUR | PIECE"
         decimal unit_price
         int stock_quantity
+        bit is_active
+        datetime2 created_at
     }
 
     BOOKING_SERVICES {
         int booking_service_id PK
-        int booking_id FK
-        int service_id FK
+        int booking_id FK,UK
+        int service_id FK,UK
         int quantity
-        decimal subtotal
+        decimal unit_price_snapshot
+        decimal subtotal "computed"
+        datetime2 created_at
     }
 
     PAYMENTS {
         int payment_id PK
         int booking_id FK
+        int recorded_by FK "USERS.user_id, nullable"
         decimal amount
-        string payment_type "DEPOSIT | FULL | REMAINDER | REFUND"
-        string payment_method "CASH | BANK_TRANSFER | CARD"
-        string payment_status "PENDING | PAID | FAILED"
-        datetime paid_at
+        nvarchar payment_type "DEPOSIT | FULL | REMAINDER | REFUND"
+        nvarchar payment_method "CASH | BANK_TRANSFER | E_WALLET | CARD"
+        nvarchar payment_status "PENDING | PAID | FAILED"
+        datetime2 paid_at "nullable"
+        datetime2 created_at
     }
 
     MAINTENANCE_LOGS {
         int maintenance_id PK
         int field_id FK
-        datetime start_datetime
-        datetime end_datetime
-        string description
+        datetime2 start_datetime
+        datetime2 end_datetime
+        nvarchar description "nullable"
         decimal cost
+        datetime2 created_at
     }
 ```
 
 > [!IMPORTANT]
 > **Key Database Integrity Constraints & Features for DB Lab (Microsoft SQL Server)**
 > - **Overlap Prevention:** `AFTER INSERT` and `AFTER UPDATE` T-SQL triggers on `BOOKINGS` (using `ROLLBACK TRANSACTION; THROW 50001`) ensuring no two `CONFIRMED`/`PENDING` bookings on the same `field_id` and `booking_date` have overlapping `[start_time, end_time)` intervals, paired with `SELECT ... WITH (UPDLOCK, HOLDLOCK)` locking in transactions.
-> - **Check Constraints:** `CHECK (end_time > start_time)`, `CHECK (total_amount >= 0)`, `CHECK (quantity > 0)` (CHECK constraints also replace MySQL ENUM domains for roles, statuses, and payment types; `total_amount`/`subtotal` are `PERSISTED` computed columns).
-> - **Transactions:** Atomic booking creation + deposit recording + service stock deduction in SQL Server ACID transactions.
+> - **Check Constraints:** `CHECK (end_time > start_time)`, `CHECK (pitch_amount >= 0 AND service_amount >= 0)`, `CHECK (quantity > 0)` (CHECK constraints also replace MySQL ENUM domains for roles, statuses, and payment types; `total_amount`/`subtotal` are `PERSISTED` computed columns).
+> - **Transactions:** Creating a booking, adding a service (with its stock deduction) and recording a payment each run in their own SQL Server transaction.
 
 ---
 
@@ -193,19 +216,24 @@ flowchart LR
     Controllers <-->|"SQL / ACID Transactions"| RDBMS
 ```
 
-### Core REST API Endpoints (Target)
+### REST API Endpoints
 | Method | Endpoint | Description | Access |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/sync` | Sync authenticated Clerk / Google OAuth user into the SQL Server `USERS` table | Authenticated |
 | `GET` | `/api/auth/me` | Get current user profile and DB role (`CUSTOMER`/`STAFF`/`ADMIN`) | Authenticated |
+| `POST` | `/api/auth/dev/register`, `/api/auth/dev/login` | Sign up / sign in without Clerk. Only mounted in dev-fallback mode | Public |
 | `GET` | `/api/fields` | List all pitches with filtering by type/status | Public |
-| `GET` | `/api/fields/{id}/availability` | Get time-slot availability for a specific date | Public |
-| `POST` | `/api/bookings` | Create a new field reservation (transactional) | Customer / Staff |
-| `GET` | `/api/bookings` | List current user's bookings (or all for Staff/Admin) | Authenticated |
-| `PATCH` | `/api/bookings/{id}/status` | Confirm, check-in, complete, or cancel a booking | Staff / Admin |
-| `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Customer / Staff |
-| `POST` | `/api/payments` | Record deposit or settlement payment | Customer / Staff |
+| `GET` | `/api/fields/availability?date=` | Free/total slot counts for every active pitch on a date | Public |
+| `GET` | `/api/fields/{id}/availability?date=` | Slot grid with states and prices for one pitch on a date | Public |
+| `GET` | `/api/services` | List active add-on services | Public |
+| `POST` | `/api/bookings` | Create a new field reservation (transactional) | Authenticated |
+| `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Staff/Admin only) | Authenticated |
+| `PATCH` | `/api/bookings/{id}/status` | Confirm, complete, mark no-show, or cancel a booking | Staff / Admin; owners can only cancel their own |
+| `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner / Staff / Admin |
+| `POST` | `/api/payments` | Record a deposit, settlement or refund | Owner / Staff / Admin |
+| `GET` | `/api/bookings/{id}/payments` | List a booking's payments | Owner / Staff / Admin |
 | `GET` | `/api/reports/revenue` | Aggregate revenue & utilization analytics | Admin |
+| `GET` | `/api/health` | Service status and auth mode | Public |
 
 ---
 
@@ -233,4 +261,4 @@ flowchart LR
 - **Responsive Design:** Desktop first; phones must work but are not the priority (see [PRODUCT.md](PRODUCT.md)).
 - **Theme:** Light only.
 - **Data Integrity & Concurrency:** SQL Server ACID transactions + `AFTER INSERT`/`AFTER UPDATE` overlap triggers preventing race conditions when two users attempt to book the same pitch slot simultaneously.
-- **Security:** Clerk + Google OAuth RS256 JWT validation, parameterized SQL queries to prevent SQL injection, and RBAC route dependencies.
+- **Security:** Clerk + Google OAuth RS256 JWT validation in production (dev-fallback mode checks no password and must never be deployed), parameterized SQL queries to prevent SQL injection, and RBAC route dependencies.

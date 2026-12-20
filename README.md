@@ -19,7 +19,7 @@ Follow the steps below in order after cloning the repository. They take you from
 | :--- | :--- | :--- |
 | Git | any recent | `git --version` |
 | Python | 3.12+ | `python --version` |
-| Node.js | 18+ (20+ recommended) | `node --version` |
+| Node.js | 20.19+ or 22.13+ (required by Vite 8 and ESLint 10) | `node --version` |
 | SQL Server | 2019+ (Express is fine) | `sqlcmd -?` — and the service running |
 
 You also need the **Microsoft ODBC Driver 18 for SQL Server** (installed with SQL Server Management tools; otherwise download from Microsoft) and permission to connect — the Windows steps use Windows Authentication, so no passwords are stored in the repo. On macOS or Linux, follow [SQL Server in Docker](#macos--linux-sql-server-in-docker) instead of steps 2 and 3.
@@ -100,15 +100,15 @@ export BK88_TEST_DATABASE_URL='mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Dr
 ```bash
 cd backend
 
-# 3a. (recommended) create an isolated environment
+# 4a. (recommended) create an isolated environment
 python -m venv .venv
 .venv\Scripts\activate        # Windows
 # source .venv/bin/activate   # macOS / Linux
 
-# 3b. install dependencies
+# 4b. install dependencies
 python -m pip install -r requirements.txt
 
-# 3c. configure the environment
+# 4c. configure the environment
 copy .env.example .env        # macOS / Linux: cp .env.example .env
 ```
 
@@ -183,7 +183,7 @@ npm run lint     # ESLint
 | `certificate chain was issued by an authority that is not trusted` | Add `TrustServerCertificate=yes` to the ODBC connect string (or use the `-C` flag with sqlcmd). |
 | `Login failed for user ...` | Server uses SQL logins: replace `Trusted_Connection%3Dyes` with `UID%3D<user>%3BPWD%3D<password>` in `DATABASE_URL`. |
 | `Cannot open database "bk88_stadium"` | Step 2 was skipped — apply `backend/sql/01_schema.sql` again, and check the `DATABASE=` part of `DATABASE_URL`. |
-| Frontend shows "Could not reach the API backend" | Backend not running (`uvicorn`, step 3) or `VITE_API_URL` in `frontend/.env` doesn't match the API host/port. |
+| Frontend shows "Could not reach the API backend" | Backend not running (`uvicorn`, step 4) or `VITE_API_URL` in `frontend/.env` doesn't match the API host/port. |
 | Port 8000 already in use | Start uvicorn on another port: `python -m uvicorn app.main:app --reload --port 8001`, and update `VITE_API_URL`. |
 | `CORS policy` errors in the browser console | Add your frontend origin to `CORS_ORIGINS` in `backend/.env` and restart the backend. |
 
@@ -200,9 +200,12 @@ DB-Lab/
 │   └── .env.example          # backend environment template
 ├── frontend/
 │   ├── src/                  # React app (Login, Dashboard, booking logic)
+│   ├── DESIGN.md             # visual system
 │   └── .env.example          # frontend environment template
-├── PLAN.md                   # scope + action items
-├── project_specification.md  # full functional spec + ERD
+├── AGENTS.md                 # rules for anyone (or any agent) changing the code
+├── PRODUCT.md                # users, what is built, product principles
+├── project_specification.md  # functional spec, ERD, API list
+├── PLAN.md                   # original scope (finished)
 ├── CURRENT.md                # current state, known issues, handoff notes
 └── docs/history.md           # old progress log
 ```

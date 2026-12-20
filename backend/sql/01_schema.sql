@@ -10,7 +10,7 @@
 --   * BEFORE INSERT/UPDATE overlap triggers (SIGNAL SQLSTATE '45000')
 --                     -> AFTER INSERT/UPDATE triggers (ROLLBACK + THROW 50001).
 --   * updated_at     -> dropped: SQL Server has no ON UPDATE CURRENT_TIMESTAMP;
---                       auditability is covered by created_at + status history.
+--                       only created_at is kept.
 --   * utf8mb4         -> NVARCHAR (Unicode-native, Vietnamese addresses).
 -- ============================================================================
 

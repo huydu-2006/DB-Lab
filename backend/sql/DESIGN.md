@@ -17,18 +17,25 @@ BOOKINGS ||--o{ PAYMENTS : "paid via"
 USERS ||--o{ PAYMENTS : "records (staff)"   (recorded_by, nullable)
 ```
 
-The schema is in 3NF/BCNF:
+The schema follows 3NF, with these deliberate exceptions:
 
-- No multivalued/derived attributes stored redundantly: invoice totals are **computed columns PERSISTED**, subtotals derive from `quantity × unit_price_snapshot`, and the amount actually billed per service is snapshotted (a historical fact), not duplicated from `SERVICES`.
-- `PRICING_RULES` is keyed by `(field_id, day_of_week, time window)` so weekday/weekend and peak/off-peak price tiers never repeat across booking rows.
+- `FIELDS.address` determines `district`, `latitude` and `longitude`, so pitches at the same venue repeat them (Courts 1 and 2). A `VENUES` table would remove this; it was left out to keep the 8-table design.
+- `FIELDS.amenities` is a comma-separated list, which is not even 1NF. It is display-only and never queried.
+- `FIELDS.rating` and `review_count` are sample figures with no source table.
+- `BOOKINGS.service_amount` is a stored sum, kept in sync by triggers.
+
+Elsewhere:
+
+- Other derived values cannot drift: invoice totals are **computed columns PERSISTED**, subtotals derive from `quantity × unit_price_snapshot`, and the amount actually billed per service is snapshotted (a historical fact), not duplicated from `SERVICES`.
+- `PRICING_RULES` holds one row per `(field_id, day_of_week, time window)` by convention (nothing in the database stops two windows overlapping), so weekday/weekend and peak/off-peak price tiers never repeat across booking rows.
 - M:N between bookings and services resolves through the `BOOKING_SERVICES` junction (with `UNIQUE(booking_id, service_id)` — one consolidated line item per service per booking).
 
 ## 2. Table Notes
 
 | Table | Key decisions |
 |---|---|
-| `USERS` | Sync target of Clerk. Natural keys (`clerk_user_id`, `email`, `phone`) are unique; `phone` is nullable (a single NULL passes the UNIQUE constraint). Roles (`CUSTOMER/STAFF/ADMIN`) and providers (`CLERK/GOOGLE`) are CHECK-constrained domains. |
-| `FIELDS` | Enriched beyond the spec's minimal ERD to serve the frontend `Pitch` card: `address`, `district`, `rating`, `review_count`, `open_time`/`close_time`, `amenities` (a comma-separated token list — display-only, fixed domain; a junction table would be over-engineering, a character-class CHECK limits it). `base_price_per_hour` is the anchor the backend matches against `PRICING_RULES`. |
+| `USERS` | Sync target of Clerk. Natural keys (`clerk_user_id`, `email`, `phone`) are unique; `phone` is nullable, so its uniqueness is a filtered index (`WHERE phone IS NOT NULL`): a SQL Server UNIQUE constraint would allow only one NULL. Roles (`CUSTOMER/STAFF/ADMIN`) and providers (`CLERK/GOOGLE`) are CHECK-constrained domains. |
+| `FIELDS` | Enriched beyond the spec's minimal ERD to serve the frontend `Pitch` card: `address`, `district`, `rating`, `review_count`, `open_time`/`close_time`, `amenities` (a comma-separated token list — display-only, fixed domain; a junction table would be over-engineering, a character-class CHECK limits it). `base_price_per_hour` is the fallback when no `PRICING_RULES` row covers a slot. |
 | `PRICING_RULES` | Time-local windows per field per `day_of_week` (0=Sun..6=Sat), matching the frontend's prime-time concept (≥17:00 → `PEAK`). `CHECK (end_time > start_time)` guards window sanity. |
 | `BOOKINGS` | Central integrity point. `total_amount` = **computed `(pitch_amount + service_amount) PERSISTED`** — desynchronization is structurally impossible. Lifecycle: `PENDING → CONFIRMED → COMPLETED` / `CANCELLED` / `NO_SHOW`. |
 | `SERVICES` | Catalogue + on-site stock (`stock_quantity >= 0` via CHECK; deducted inside the booking transaction). |
@@ -36,16 +43,16 @@ The schema is in 3NF/BCNF:
 | `PAYMENTS` | Deposit (30%), full, remainder, refund flows. `recorded_by` → `USERS` (SET NULL on delete) identifies the staff member who processed it. `REFUND` rows are positive amounts with type `REFUND`. |
 | `MAINTENANCE_LOGS` | Datetime windows (not date+time) because maintenance routinely crosses midnight. Drives the "unavailable" state in the admin UI and availability queries. |
 
-**Note on `updated_at`:** MySQL's `ON UPDATE CURRENT_TIMESTAMP` has no SQL Server equivalent as a column default, so the audit story is `created_at` + explicit status transitions (`status` history matters more than wall-clock mutation times here). Every table carries `created_at DATETIME2 DEFAULT GETDATE()`; `updated_at` was removed rather than left untrustworthy.
+**Note on `updated_at`:** MySQL's `ON UPDATE CURRENT_TIMESTAMP` has no SQL Server equivalent as a column default, so the only audit column is `created_at`. Status changes overwrite the old value; no history is stored. Every table except `PRICING_RULES` carries `created_at DATETIME2 DEFAULT GETDATE()`; `updated_at` was removed rather than left untrustworthy.
 
 ## 3. Integrity Strategy (defense in depth)
 
 1. **Application:** `SELECT ... WITH (UPDLOCK, HOLDLOCK)` inside an explicit transaction serializes slot checks per pitch range — the SQL Server pattern that replaces MySQL's `SELECT ... FOR UPDATE` row locking.
 2. **Triggers:** `trg_bookings_no_overlap_ins` / `trg_bookings_no_overlap_upd`
-   SQL Server has no BEFORE triggers; the AFTER triggers detect half-open interval overlap (`i.start_time < b.end_time AND i.end_time > b.start_time`) among `PENDING`/`CONFIRMED` bookings on the same `(field_id, booking_date)`, then `ROLLBACK TRANSACTION; THROW 50001` — cancelling the statement and surfacing the same "Slot conflict…" error the old `SIGNAL SQLSTATE '45000'` produced. The UPDATE trigger joins `inserted`/`deleted` and only runs the check when a slot-defining column actually changed; pure status transitions and recalc-trigger writes never re-run the overlap check. `CANCELLED`/`NO_SHOW` rows free their slots.
+   SQL Server has no BEFORE triggers; the AFTER triggers detect half-open interval overlap (`i.start_time < b.end_time AND i.end_time > b.start_time`) among `PENDING`/`CONFIRMED` bookings on the same `(field_id, booking_date)`, then `ROLLBACK TRANSACTION; THROW 50001` — cancelling the statement and surfacing the same "Slot conflict…" error the old `SIGNAL SQLSTATE '45000'` produced. The UPDATE trigger joins `inserted`/`deleted` and only runs the check when a slot-defining column actually changed; pure status transitions and recalc-trigger writes never re-run the overlap check. This leaves a gap when a cancelled booking is set back to an active status; see "Known issues" in [CURRENT.md](../../CURRENT.md). `CANCELLED`/`NO_SHOW` rows free their slots.
 3. **CHECKs:** `end_time > start_time` on BOOKINGS/PRICING_RULES, `end_datetime > start_datetime` on MAINTENANCE_LOGS, `quantity > 0`, non-negative prices/amounts/costs/stock, day-of-week range, and every ENUM-replacement domain list.
 4. **Computed columns:** `BOOKINGS.total_amount`, `BOOKING_SERVICES.subtotal` — derived data cannot drift.
-5. **Cascade policy:** booking artifacts (`BOOKING_SERVICES`, `PAYMENTS`) cascade-delete with their booking; `FIELDS` and `SERVICES` use `NO ACTION` (≈ RESTRICT) while referenced — never lose financial history to a pitch typo-delete; `MAINTENANCE_LOGS`/`PRICING_RULES` cascade with their field (SQL Server allows only one cascading path, which this graph respects).
+5. **Cascade policy:** booking artifacts (`BOOKING_SERVICES`, `PAYMENTS`) cascade-delete with their booking; `FIELDS` and `SERVICES` use `NO ACTION` (≈ RESTRICT) while referenced — a pitch with bookings cannot be deleted by mistake, although deleting a booking does delete its payments; `MAINTENANCE_LOGS`/`PRICING_RULES` cascade with their field (SQL Server allows only one cascading path, which this graph respects).
 
 ### Invoice sync triggers
 
@@ -57,7 +64,7 @@ The schema is in 3NF/BCNF:
 
 ### Recurring bookings
 
-Weekly recurring reservations are expanded **in the application** into individual `BOOKINGS` rows inside one transaction (each row gets its own trigger-validated slot). No recurrence metadata is stored; a `recurrence` behavioural field was judged out of scope for the 8-table design fixed in PLAN.md.
+Not built yet. The intended design is to expand weekly reservations **in the application** into individual `BOOKINGS` rows inside one transaction, so each row gets its own trigger-validated slot. No recurrence metadata would be stored; a `recurrence` behavioural field was judged out of scope for the 8-table design fixed in PLAN.md.
 
 ## 4. Index Strategy
 
@@ -71,7 +78,7 @@ Principles: equality columns before range columns, cover foreign keys, do not ov
 | `FIELDS (field_type, status)` | Frontend pitch filters (type + availability). |
 | `PRICING_RULES (field_id, day_of_week)` | Price computation per pitch per weekday. |
 | `BOOKING_SERVICES` PK/unique | Line-item lookup and duplicate protection. |
-| `PAYMENTS (booking_id)`, `PAYMENTS (created_at)` | Invoice detail; daily revenue GROUP BY. |
+| `PAYMENTS (booking_id)`, `PAYMENTS (created_at)` | Invoice detail; payments by creation date. `vw_revenue_daily` groups by `paid_at`, so it does not use the second index. |
 | `MAINTENANCE_LOGS (field_id, start_datetime, end_datetime)` | Availability blocking windows per field/date. |
 
 All UNIQUE keys are backed by indexes automatically; CHECK-constrained `NVARCHAR` domains avoid free-text drift on every domain value (roles, statuses, payment types).
@@ -80,7 +87,7 @@ All UNIQUE keys are backed by indexes automatically; CHECK-constrained `NVARCHAR
 
 - **VND amounts:** `DECIMAL(12,2)` — exact arithmetic, no float drift. Amounts are whole-VND at the application layer.
 - **Encoding:** `NVARCHAR` (UTF-16) for Vietnamese names/addresses (`Sân Tao Đàn`, `Phan Đăng Lưu`); string comparisons follow the database's case-insensitive collation (emails are matched case-insensitively — the dev-register duplicate test relies on it).
-- **Time:** `DATE` + `TIME` for bookings (matches frontend slot grid), `DATETIME2` for payments/maintenance. App business timezone is `Asia/Ho_Chi_Minh` (frontend `APP_TIME_ZONE`); the DB stores wall-clock times consistently with that.
+- **Time:** `DATE` + `TIME` for bookings (matches frontend slot grid), `DATETIME2` for payments/maintenance. App business timezone is `Asia/Ho_Chi_Minh` (frontend `APP_TIME_ZONE`); the DB stores wall-clock times. `GETDATE()` follows the server clock, so run SQL Server on Vietnam time (`TZ` in the README's Docker command).
 
 ## 6. Analytical Read Models (spec §3.2-F)
 
@@ -95,6 +102,6 @@ Views are pure aggregate read models with no security/ownership filtering — th
 ## 7. Deliberate Non-Choices
 
 - **No JSON columns** — every domain is structured and enumerable; amenities use a CHECK-constrained token list.
-- **No soft deletes** — operational actions are status transitions (`CANCELLED`, `INACTIVE`), preserving audit trails without `deleted_at` flags on every table.
+- **No soft deletes** — operational actions are status transitions (`CANCELLED`, `INACTIVE`), so rows are kept without `deleted_at` flags on every table.
 - **No denormalized aggregates on hot paths** — booking volume for a single-stadium lab scale is trivially aggregatable; premature counters would add write-path complexity for no measurable gain.
-- **No `updated_at` triggers** — maintaining them via an extra AFTER UPDATE trigger per table was judged noise over signal; `created_at` + status history covers the audit need.
+- **No `updated_at` triggers** — maintaining them via an extra AFTER UPDATE trigger per table was judged noise over signal for this project.
