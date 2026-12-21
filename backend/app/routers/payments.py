@@ -17,7 +17,7 @@ class PaymentCreateIn(BaseModel):
     booking_id: int
     amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     payment_type: str = Field(pattern="^(DEPOSIT|FULL|REMAINDER|REFUND)$")
-    payment_method: str = Field(pattern="^(CASH|BANK_TRANSFER|E_WALLET|CARD)$")
+    payment_method: str | None = Field(default=None, pattern="^(CASH|BANK_TRANSFER|E_WALLET|CARD)$")
 
 
 @router.post("/payments", status_code=status.HTTP_201_CREATED)
@@ -51,8 +51,8 @@ async def record_payment(
 
         entries = conn.execute(
             text(
-                "SELECT payment_id, amount, payment_type, payment_status "
-                "FROM PAYMENTS WHERE booking_id = :bid AND payment_status IN ('PAID', 'PENDING')"
+                "SELECT payment_id, amount, payment_type, payment_status, payment_method "
+                "FROM PAYMENTS WHERE booking_id = :bid AND payment_status IN ('PAID', 'PENDING') ORDER BY payment_id"
             ),
             {"bid": payload.booking_id},
         ).mappings().all()
@@ -68,6 +68,7 @@ async def record_payment(
 
         balance = booking["total_amount"] - paid
         amount = payload.amount
+        method = payload.payment_method
         if is_deposit:
             if any(p["payment_type"] == "DEPOSIT" and p["payment_status"] == "PAID" for p in entries):
                 raise HTTPException(status.HTTP_409_CONFLICT, detail="A deposit has already been paid")
@@ -75,6 +76,13 @@ async def record_payment(
                 amount = (booking["pitch_amount"] * Decimal("0.30")).quantize(
                     Decimal("1"), rounding=ROUND_HALF_UP
                 )
+            elif pending:
+                if amount is None:
+                    amount = pending["amount"]
+                if method is None:
+                    method = pending["payment_method"]
+        if method is None:
+            raise HTTPException(422, detail="A payment method is required")
         if amount is None or amount <= 0:
             raise HTTPException(422, detail="A positive amount is required")
         limit = paid if is_refund else balance
@@ -87,7 +95,7 @@ async def record_payment(
         paid_at = None if is_customer else now_vn().replace(tzinfo=None)
         values = {
             "bid": payload.booking_id, "uid": user["user_id"], "amt": amount,
-            "ptype": payload.payment_type, "pmethod": payload.payment_method,
+            "ptype": payload.payment_type, "pmethod": method,
             "state": "PENDING" if is_customer else "PAID", "paid_at": paid_at,
         }
         if pending and is_deposit:

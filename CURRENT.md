@@ -38,11 +38,17 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 
 Newest first.
 
+### 2026-12-22 · Staff deposit confirmation and SQL Server verification
+
+- Staff can verify receipt and confirm pending deposits from the dashboard. Confirmation updates the existing payment and its booking balance.
+- Direct SQL tests cover booking inserts and updates against maintenance and maintenance inserts and updates against bookings.
+- Live Clerk sign-in remains unverified.
+
 ### 2026-12-21 · Authentication, booking integrity, and payments
 
 - Local dev authentication is opt-in. Registration creates customer accounts and Clerk-backed requests use refreshed session tokens.
 - Booking and maintenance now check full time intervals. The API enforces the Vietnam booking window and lifecycle. Cancellation returns stock and closes pending deposits.
-- Customer deposit requests stay pending until staff verifies receipt and confirms them through the API. Follow the deposit confirmation steps in [README.md](README.md#confirm-a-customer-deposit). Refunds reduce balances and revenue. Manual refunds require an administrator.
+- Customer deposit requests stay pending until staff verifies receipt and confirms them from the Staff dashboard or through the API. Follow the deposit confirmation steps in [README.md](README.md#confirm-a-customer-deposit). Refunds reduce balances and revenue. Manual refunds require an administrator.
 - The review follow-up adds the Windows time zone dependency, clarifies disabled local sign-in, and aligns the frontend slot grid and cancellation cutoff with the API.
 - Reapply `01_schema.sql` on existing databases. Live Clerk sign-in, SQL Server regressions, and concurrent database behavior still need verification. Review existing overlaps and historical payments before release.
 

@@ -77,28 +77,32 @@ def _booking_payload(row: dict) -> dict:
     data["service_amount"] = float(data.get("service_amount") or 0)
     data["total_amount"] = float(data.get("total_amount") or 0)
     data["paid_amount"] = float(data.get("paid_amount") or 0)
+    data["pending_deposit_amount"] = float(data.get("pending_deposit_amount") or 0)
     return data
 
 
-BOOKING_SELECT = (
-    "SELECT b.booking_id, b.user_id, u.full_name AS user_name, b.field_id, "
-    "       f.name AS field_name, b.booking_date, b.start_time, b.end_time, "
-    "       b.status, b.pitch_amount, b.service_amount, b.total_amount, b.notes, "
-    "       COALESCE((SELECT SUM(CASE WHEN p.payment_type = 'REFUND' THEN -p.amount ELSE p.amount END) FROM PAYMENTS p "
-    "                WHERE p.booking_id = b.booking_id AND p.payment_status = 'PAID'), 0) "
-    "         AS paid_amount "
-    "FROM BOOKINGS b "
-    "JOIN USERS u ON u.user_id = b.user_id "
-    "JOIN FIELDS f ON f.field_id = b.field_id "
-)
+def _booking_select(*, lock: bool = False) -> str:
+    lock_hint = " WITH (UPDLOCK, HOLDLOCK)" if lock else ""
+    return (
+        "SELECT b.booking_id, b.user_id, u.full_name AS user_name, b.field_id, "
+        "       f.name AS field_name, b.booking_date, b.start_time, b.end_time, "
+        "       b.status, b.pitch_amount, b.service_amount, b.total_amount, b.notes, "
+        "       COALESCE((SELECT SUM(CASE WHEN p.payment_type = 'REFUND' THEN -p.amount ELSE p.amount END) "
+        "                 FROM PAYMENTS p WHERE p.booking_id = b.booking_id "
+        "                 AND p.payment_status = 'PAID'), 0) AS paid_amount, "
+        "       pending.amount AS pending_deposit_amount, pending.payment_method AS pending_deposit_method "
+        f"FROM BOOKINGS b{lock_hint} "
+        "JOIN USERS u ON u.user_id = b.user_id "
+        "JOIN FIELDS f ON f.field_id = b.field_id "
+        "OUTER APPLY (SELECT TOP 1 p.amount, p.payment_method FROM PAYMENTS p "
+        "             WHERE p.booking_id = b.booking_id AND p.payment_type = 'DEPOSIT' "
+        "             AND p.payment_status = 'PENDING' ORDER BY p.payment_id) pending "
+    )
 
 
 def _load_booking(conn, booking_id: int, *, lock: bool = False) -> dict | None:
-    query = BOOKING_SELECT
-    if lock:
-        query = query.replace("FROM BOOKINGS b", "FROM BOOKINGS b WITH (UPDLOCK, HOLDLOCK)")
     row = conn.execute(
-        text(query + "WHERE b.booking_id = :bid"),
+        text(_booking_select(lock=lock) + "WHERE b.booking_id = :bid"),
         {"bid": booking_id},
     ).mappings().first()
     return _booking_payload(dict(row)) if row else None
@@ -264,7 +268,7 @@ async def list_bookings(
         bookings = [
             _booking_payload(dict(r))
             for r in conn.execute(
-                text(BOOKING_SELECT + where + " ORDER BY b.booking_date DESC, b.start_time"),
+                text(_booking_select() + where + " ORDER BY b.booking_date DESC, b.start_time"),
                 params,
             ).mappings()
         ]

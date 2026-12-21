@@ -185,6 +185,8 @@ export type ApiBooking = {
   service_amount: number
   total_amount: number
   paid_amount: number
+  pending_deposit_amount?: number
+  pending_deposit_method?: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD' | null
   services: ApiBookingLineService[]
 }
 
@@ -318,7 +320,7 @@ export const paymentsApi = {
       booking_id: number
       amount?: number
       payment_type: 'DEPOSIT' | 'FULL' | 'REMAINDER' | 'REFUND'
-      payment_method: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
+      payment_method?: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
     },
   ) => apiFetch<ApiPayment>('/api/payments', { method: 'POST', body: input, token }),
 

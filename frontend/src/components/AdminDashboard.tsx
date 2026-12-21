@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   apiBookingToBooking,
   bookingsApi,
+  paymentsApi,
   reportsApi,
   type ApiBooking,
   type ApiReport,
@@ -53,7 +54,17 @@ const NEXT_STEP: Record<string, { status: string; label: string }> = {
 // Statuses that end a booking for good: ask before applying them.
 const FINAL = new Set(['CANCELLED', 'NO_SHOW'])
 
+const DEPOSIT_METHOD_LABELS = {
+  CASH: 'Cash',
+  BANK_TRANSFER: 'Bank transfer',
+  E_WALLET: 'E-wallet',
+  CARD: 'Card',
+}
+
 function paymentNote(row: ApiBooking): string {
+  if (row.pending_deposit_amount) {
+    return `Deposit pending · ${formatCurrency(row.pending_deposit_amount)}`
+  }
   if (row.paid_amount <= 0) return 'Unpaid'
   if (row.paid_amount >= row.total_amount) return 'Paid in full'
   return `Deposit ${formatCurrency(row.paid_amount)}`
@@ -108,6 +119,42 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
     () => (sample ? sample.buildReport(rows) : liveReport),
     [sample, rows, liveReport],
   )
+
+  const confirmDeposit = async (bookingId: number) => {
+    if (!token || busyId !== null) return
+    setBusyId(bookingId)
+    setError(null)
+    try {
+      await paymentsApi.record(token, { booking_id: bookingId, payment_type: 'DEPOSIT' })
+      await load()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not confirm deposit')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const depositAction = (row: ApiBooking) => {
+    if (!token || !row.pending_deposit_amount || FINAL.has(row.status)) return null
+    return (
+      <div className="mt-1">
+        {row.pending_deposit_method && (
+          <span className="block text-xs text-ink-muted">
+            {DEPOSIT_METHOD_LABELS[row.pending_deposit_method]}
+          </span>
+        )}
+        <button
+          type="button"
+          className={`${buttonClass('secondary', 'sm')} mt-1 min-h-11 whitespace-nowrap md:min-h-8`}
+          aria-label={`Confirm deposit for BK-${row.booking_id} after verifying receipt`}
+          disabled={busyId !== null}
+          onClick={() => void confirmDeposit(row.booking_id)}
+        >
+          Confirm deposit
+        </button>
+      </div>
+    )
+  }
 
   const changeStatus = async (bookingId: number, status: string) => {
     if (!token) {
@@ -315,6 +362,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                           {formatCurrency(raw.total_amount)}
                         </p>
                         <p className="text-xs text-ink-muted">{paymentNote(raw)}</p>
+                        {depositAction(raw)}
                       </div>
                     </div>
                     {confirming?.id === raw.booking_id ? (
@@ -415,6 +463,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                             {formatCurrency(raw.total_amount)}
                           </span>
                           <span className="block text-xs text-ink-muted">{paymentNote(raw)}</span>
+                          {depositAction(raw)}
                         </td>
                         <td className="py-2.5 pr-3">
                           <StatusMark status={raw.status} />

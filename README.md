@@ -159,12 +159,9 @@ sqlcmd -S localhost\SQLEXPRESS -E -C -Q "USE BK88_STADIUM; SELECT user_id, full_
 
 #### Confirm a customer deposit
 
-Staff confirm deposits through the API. A request from the booking dialog stays `PENDING` until staff verifies that the money was received.
+A deposit request from the booking dialog stays `PENDING` until staff verifies receipt. In **Staff & revenue**, find the booking, check the amount and method against the receipt, and select **Confirm deposit**. The paid balance updates after confirmation.
 
-1. Sign in as Staff or Admin and authorize your session token in `/docs` on the API server.
-2. Call `GET /api/bookings/{booking_id}/payments` and find the `DEPOSIT` with status `PENDING`. Check the amount and method against the receipt.
-3. Call `POST /api/payments` with that `booking_id`, the verified `amount` and `payment_method`, and `payment_type: "DEPOSIT"`. The API updates the pending deposit to `PAID`.
-4. Refresh the Staff dashboard to see the deposit in the paid balance.
+For API use, authorize a Staff or Admin session in `/docs`. Look up the pending request with `GET /api/bookings/{booking_id}/payments`, then call `POST /api/payments` with its `booking_id` and `payment_type: "DEPOSIT"`. Omitting the amount and method uses the stored request. The same payment record becomes `PAID`.
 
 ### 7. Run the tests
 
