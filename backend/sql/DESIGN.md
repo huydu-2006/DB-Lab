@@ -1,6 +1,6 @@
 # BK-88 Stadium — Database Design (Microsoft SQL Server 2019+/Express, T-SQL)
 
-Implementation: [`01_schema.sql`](./01_schema.sql). This document records the design decisions and how they map to the spec ([project_specification.md](../../project_specification.md)) and the frontend data model ([types.ts](../../frontend/src/lib/types.ts), [booking.ts](../../frontend/src/lib/booking.ts)).
+Implementation: [`01_schema.sql`](./01_schema.sql). This document records the design decisions and how they map to the spec ([SPEC.md](../../SPEC.md)) and the frontend data model ([types.ts](../../frontend/src/lib/types.ts), [booking.ts](../../frontend/src/lib/booking.ts)).
 
 > **Change record (2026-11-09):** the requirement changed from MySQL 8.0+ (InnoDB) to **Microsoft SQL Server**. Translation notes are inline in the schema header; the MySQL `SIGNAL SQLSTATE '45000'` overlap design became `AFTER` triggers with `ROLLBACK TRANSACTION; THROW 50001`, and `ENUM`/`SET`/generated-column/`AUTO_INCREMENT` constructs became `CHECK` constraints, an `NVARCHAR` token list, `PERSISTED` computed columns, and `IDENTITY(1,1)`.
 

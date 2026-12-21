@@ -71,7 +71,7 @@ All frontend UI work (new screens, restyling, copy, layout, accessibility) follo
 
 - **Sources of truth, in order:**
   1. `frontend/DESIGN.md`: the visual system. Its YAML frontmatter holds the normative tokens (colors, type, radius, spacing, components); the prose holds the named rules and the Do's and Don'ts. Visual decisions follow it.
-  2. `PRODUCT.md`: users, voice and product principles. Product and copy decisions follow it.
+  2. `SPEC.md` sections 1.3 and 8: users, voice and product principles. Product and copy decisions follow it.
   3. `frontend/src/index.css` (`@theme` tokens) and `frontend/src/components/ui/`: the implementation. Use these tokens and primitives; never hard-code a hex value or a raw Tailwind color that has a token.
 - **Before a UI edit,** read the `DESIGN.md` sections for what you touch (the component under "Components", plus "Colors" and its named rules).
 - **Check your result** in the browser with `npm run dev`, at 1440×900 and 390×844, against the checklist at the end of `frontend/DESIGN.md`. Then run the usual frontend test, lint and build.
@@ -98,5 +98,5 @@ Several agents (Claude Code, Codex, Antigravity, ...) and people work on this re
 
 - Never commit `.env`. Add new variables to the matching `.env.example`.
 - Commit messages use a type prefix: `feat:`, `fix:`, `refactor:`, `chore:`.
-- `project_specification.md` is the functional spec, `CURRENT.md` the current state, known issues and handoff notes.
-- `PRODUCT.md` holds product context (users, purpose, principles). `frontend/DESIGN.md` holds the visual system; read it before UI work.
+- `SPEC.md` is the functional spec and product context (users, what is built, principles, voice), `CURRENT.md` the current state, known issues and handoff notes.
+- `frontend/DESIGN.md` holds the visual system; read it before UI work.

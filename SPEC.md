@@ -12,6 +12,22 @@ Customers can browse pitch availability in real time, book time slots, order add
 - **Centralize Matchday Operations:** Provide a unified command centre for customers, staff, and stadium managers.
 - **Demonstrate Relational Database Design:** Apply core database engineering concepts including normalization (3NF/BCNF), transactional integrity (ACID), indexing, views, triggers/constraints, and analytical SQL queries.
 
+### 1.3 How the Product Is Judged
+The app is judged in **two equally important contexts**:
+- **Grading for the Database Lab course:** the demo must run smoothly, and the database design must be visible through the product: the trigger that blocks overlapping bookings, transactions, analytical reports.
+- **As a real product** for a football venue: it replaces holding a pitch by phone or text message with an accurate availability schedule.
+
+All three roles use the app mainly on a **computer**. Mobile only needs to work; it is not a priority.
+
+Success means:
+- a customer can book a slot in a few steps and is never double-booked;
+- staff can see at a glance who is playing on which pitch today and whether they have paid a deposit;
+- the owner can see revenue and occupancy;
+- the lecturer can clearly see the database concepts at work in a real flow.
+
+### 1.4 Positioning
+**Never double-booked.** The database guarantees this: an overlap trigger (`THROW 50001`) and `UPDLOCK, HOLDLOCK` locks inside the transaction, so the frontend does not have to check for itself. There is currently one gap, when a cancelled booking is restored; see "Known issues" in [CURRENT.md](CURRENT.md). Prices are computed by the server from `PRICING_RULES` (prime time from 17:00, weekend prices different from weekdays), and an amount sent by the client is never used.
+
 ---
 
 ## 2. Current Implementation Status
@@ -23,18 +39,33 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 | **Frontend (`frontend/`)** | **Implemented** — login, pitch search, booking dialog, My bookings, Staff & revenue | `frontend/src/` |
 | **Backend (`backend/`)** | **Implemented** — auth, fields, bookings, payments and reports API over SQL Server | `backend/app/`, `backend/sql/` |
 
-Not built yet: see "In the spec but not in the UI yet" in [PRODUCT.md](PRODUCT.md).
+**Built:**
+- Sign-in: dev-fallback; Clerk is not switched on yet.
+- Browsing pitches, with filters for price and for pitches that still have free slots.
+- Free times by date.
+- Booking a pitch with services and a deposit.
+- The "My bookings" list, and cancelling a booking.
+- The admin tab: a booking table with status changes (STAFF/ADMIN), and a revenue report, top pitches and top customers (ADMIN only).
+
+**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, staff management, promotions, an occupancy heatmap, invoices and receipts.
+
+### 2.1 Operating Context
+- Slots are on a 30-minute grid. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
+- Payments are only recorded; they do not go through a payment gateway. A customer can pay a 30% deposit first and the rest later.
+- Pitch addresses open through a Google Maps link.
+- The app runs in two modes: the live API when signed in, and offline sample data (`frontend/src/lib/data.ts`) when there is no backend. Both must work, because the demo may have to use offline mode.
+- There is no router. `frontend/src/pages/Dashboard.tsx` holds most of the state.
 
 ---
 
 ## 3. Target User Roles & Functional Requirements
 
-This section is the target. What is built today is listed in [PRODUCT.md](PRODUCT.md).
+This section is the target. What is built today is listed in section 2.
 
 ### 3.1 User Roles
-1. **Customer (Player / Team Captain):** Registers an account, searches available pitches by date/time/type, creates and cancels bookings, adds extra services, and views booking/payment history.
-2. **Staff (Receptionist / Field Coordinator):** Views daily match schedules, checks in teams on arrival, records on-site walk-in bookings, adds post-match consumables/rentals, and processes payments.
-3. **Administrator (Stadium Owner / Manager):** Manages pitch inventory, maintenance windows, pricing tiers, staff accounts, promotions, and financial/occupancy analytics.
+1. **Customer (Player / Team Captain):** A player or team captain in Ho Chi Minh City. Registers an account, compares pitches, searches available pitches by date/time/type, creates and cancels bookings, adds extra services (ball, bibs, water, referee), pays a deposit, and views booking/payment history.
+2. **Staff (Receptionist / Field Coordinator):** Works the front desk. Views the day's match schedule, checks in teams on arrival, records on-site walk-in bookings, adds post-match consumables/rentals, processes payments, and changes booking statuses (check-in, completed, no-show).
+3. **Administrator (Stadium Owner / Manager):** The owner or manager of the venue. Manages pitch inventory, maintenance windows, pricing tiers, staff accounts, promotions, and financial/occupancy analytics: revenue, and the pitches and customers that bring in the most.
 
 ### 3.2 Core Functional Modules
 
@@ -258,7 +289,30 @@ flowchart LR
 ---
 
 ## 7. Non-Functional Requirements
-- **Responsive Design:** Desktop first; phones must work but are not the priority (see [PRODUCT.md](PRODUCT.md)).
+- **Responsive Design:** Desktop first; phones must work but are not the priority (see section 1.3).
 - **Theme:** Light only.
 - **Data Integrity & Concurrency:** SQL Server ACID transactions + `AFTER INSERT`/`AFTER UPDATE` overlap triggers preventing race conditions when two users attempt to book the same pitch slot simultaneously.
 - **Security:** Clerk + Google OAuth RS256 JWT validation in production (dev-fallback mode checks no password and must never be deployed), parameterized SQL queries to prevent SQL injection, and RBAC route dependencies.
+
+---
+
+## 8. Product Principles, Brand and Content Rules
+
+Product and copy decisions follow this section.
+
+### 8.1 Principles
+1. **Certainty is the product.** A slot shown as free must be bookable. When a booking is refused, say exactly why: the time is taken, the pitch is under maintenance, or the time is off the slot grid.
+2. **Transparent prices.** Always show where a price comes from (prime time, weekend, extra services, deposit) before the user confirms.
+3. **Each role sees its own work.** Customers see what they need to book, staff see what they need to run the day, and admins see what they need to make decisions.
+4. **It can be demonstrated in any conditions.** Offline mode and live mode must both be complete, and a connection error must be reported clearly instead of breaking the screen.
+5. **The database must be visible.** The constraints and reports behind the app should show up as a clear experience for the user, not stay hidden.
+
+### 8.2 Brand and Voice
+- Product name: **BK-88 Stadium**. BK-88's own two pitches are named "BK-88 Arena – Court N"; the others keep their own names, for example "Sân Tao Đàn".
+- There is a logo (`frontend/src/Logo.tsx`) and a favicon (`frontend/public/favicon.svg`).
+- UI text stays in **English**, short and direct, for example "Never double-booked." Pitch names, addresses and VND amounts (`₫`) keep their Vietnamese form.
+
+### 8.3 Evidence on Hand
+- The project's real seed data (`backend/sql/02_seed.sql`): 8 pitches with GPS coordinates, 112 pricing rules, 4 services, 4 sample accounts and a few sample bookings.
+- The ratings (`rating`) and review counts in `data.ts` are **sample data, not real reviews**. Do not present them as customer endorsements.
+- There are currently **no** testimonials, real pitch photos, real customers or real business figures. Do not make any up.

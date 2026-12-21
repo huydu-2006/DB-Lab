@@ -8,7 +8,7 @@ Last checked: 2026-12-20. Read this before starting work. Older notes are in the
 - **Database:** 8 tables, 5 triggers, 3 views. Schema and seed are safe to re-run.
 - **Backend:** auth, fields, bookings, payments, services and reports. Auth runs in dev-fallback mode; Clerk is wired in but not switched on.
 - **Frontend:** Find a pitch, booking dialog, My bookings, Staff & revenue. The current look is "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
-- **Not built:** see "In the spec but not in the UI yet" in `PRODUCT.md`.
+- **Not built:** see "In this spec but not in the UI yet" in `SPEC.md` section 2.
 - **No CI.** The checks in `AGENTS.md` only run if you run them.
 
 Last full check (2026-12-20, SQL Server in Docker on macOS): backend 36 passed with 0 skipped, frontend 66 passed, lint and build clean.
@@ -47,6 +47,12 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 ## Recent work
 
 Newest first.
+
+### 2026-12-21 · PRODUCT.md merged into SPEC.md (branch `chore/merge-product-into-spec`)
+
+- `project_specification.md` renamed to `SPEC.md`, matching the other upper-case root documents.
+- `PRODUCT.md` deleted. Its content moved into `SPEC.md`: judging context and positioning (1.3, 1.4), what is built and operating context (2), role details (3.1), and principles, brand, voice and evidence rules (8).
+- References updated in `AGENTS.md`, `README.md`, `CURRENT.md` and `backend/sql/DESIGN.md`. Older entries below still name the old files.
 
 ### 2026-12-21 · Impeccable dropped (branch `chore/drop-impeccable`)
 

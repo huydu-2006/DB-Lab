@@ -203,7 +203,6 @@ DB-Lab/
 │   ├── DESIGN.md             # visual system
 │   └── .env.example          # frontend environment template
 ├── AGENTS.md                 # rules for anyone (or any agent) changing the code
-├── PRODUCT.md                # users, what is built, product principles
-├── project_specification.md  # functional spec, ERD, API list
+├── SPEC.md                   # functional spec, ERD, API list, product principles
 └── CURRENT.md                # current state, known issues, handoff notes
 ```
