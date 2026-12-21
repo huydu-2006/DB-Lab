@@ -128,7 +128,7 @@ python -m uvicorn app.main:app --reload
 
 If you see `{"status":"ok","auth_mode":"dev-fallback"}` at **http://127.0.0.1:8000/api/health** — the backend is up. The interactive API documentation is at **http://127.0.0.1:8000/docs**.
 
-> **Auth modes:** with `CLERK_JWKS_URL` empty the backend runs in *dev-fallback* mode: sign-up/sign-in works directly against the SQL Server `USERS` table (`POST /api/auth/dev/register`, `POST /api/auth/dev/login`). When you later adopt Clerk + Google OAuth (see `PLAN.md`), fill in `CLERK_JWKS_URL` and `CLERK_ISSUER` and the same endpoints switch to Clerk RS256 JWT verification — no code changes required.
+> **Auth modes:** with `CLERK_JWKS_URL` empty the backend runs in *dev-fallback* mode: sign-up/sign-in works directly against the SQL Server `USERS` table (`POST /api/auth/dev/register`, `POST /api/auth/dev/login`). When you later adopt Clerk + Google OAuth, fill in `CLERK_JWKS_URL` and `CLERK_ISSUER` and the same endpoints switch to Clerk RS256 JWT verification — no code changes required.
 
 ### 5. Set up and start the frontend (React + Vite)
 
@@ -205,7 +205,5 @@ DB-Lab/
 ├── AGENTS.md                 # rules for anyone (or any agent) changing the code
 ├── PRODUCT.md                # users, what is built, product principles
 ├── project_specification.md  # functional spec, ERD, API list
-├── PLAN.md                   # original scope (finished)
-├── CURRENT.md                # current state, known issues, handoff notes
-└── docs/history.md           # old progress log
+└── CURRENT.md                # current state, known issues, handoff notes
 ```

@@ -35,7 +35,7 @@ Elsewhere:
 | Table | Key decisions |
 |---|---|
 | `USERS` | Sync target of Clerk. Natural keys (`clerk_user_id`, `email`, `phone`) are unique; `phone` is nullable, so its uniqueness is a filtered index (`WHERE phone IS NOT NULL`): a SQL Server UNIQUE constraint would allow only one NULL. Roles (`CUSTOMER/STAFF/ADMIN`) and providers (`CLERK/GOOGLE`) are CHECK-constrained domains. |
-| `FIELDS` | Enriched beyond the spec's minimal ERD to serve the frontend `Pitch` card: `address`, `district`, `rating`, `review_count`, `open_time`/`close_time`, `amenities` (a comma-separated token list — display-only, fixed domain; a junction table would be over-engineering, a character-class CHECK limits it). `base_price_per_hour` is the fallback when no `PRICING_RULES` row covers a slot. |
+| `FIELDS` | Enriched beyond the spec's minimal ERD to serve the frontend `Pitch` card: `address`, `district`, `rating`, `review_count`, `open_time`/`close_time`, `amenities` (a comma-separated token list — display-only, fixed domain; a junction table would be over-engineering, a character-class CHECK limits it). `base_price_per_hour` is the fallback when no `PRICING_RULES` row covers a slot. `latitude`/`longitude` are nullable WGS-84 `DECIMAL(9,6)` rather than a Google Maps URL or place ID, so any map provider can use them; links are built only in `frontend/src/lib/maps.ts`, which falls back to the address text when coordinates are missing. |
 | `PRICING_RULES` | Time-local windows per field per `day_of_week` (0=Sun..6=Sat), matching the frontend's prime-time concept (≥17:00 → `PEAK`). `CHECK (end_time > start_time)` guards window sanity. |
 | `BOOKINGS` | Central integrity point. `total_amount` = **computed `(pitch_amount + service_amount) PERSISTED`** — desynchronization is structurally impossible. Lifecycle: `PENDING → CONFIRMED → COMPLETED` / `CANCELLED` / `NO_SHOW`. |
 | `SERVICES` | Catalogue + on-site stock (`stock_quantity >= 0` via CHECK; deducted inside the booking transaction). |
@@ -64,7 +64,7 @@ Elsewhere:
 
 ### Recurring bookings
 
-Not built yet. The intended design is to expand weekly reservations **in the application** into individual `BOOKINGS` rows inside one transaction, so each row gets its own trigger-validated slot. No recurrence metadata would be stored; a `recurrence` behavioural field was judged out of scope for the 8-table design fixed in PLAN.md.
+Not built yet. The intended design is to expand weekly reservations **in the application** into individual `BOOKINGS` rows inside one transaction, so each row gets its own trigger-validated slot. No recurrence metadata would be stored; a `recurrence` behavioural field was judged out of scope for the fixed 8-table design.
 
 ## 4. Index Strategy
 
