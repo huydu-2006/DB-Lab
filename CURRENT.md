@@ -36,6 +36,7 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 9. The seeded 1.5-hour booking is priced 483,000 ₫; the pricing rules give 724,500 ₫ on a weekday.
 10. `init_db` does not create the database. `ensure_database()` in `session.py` does, but nothing calls it.
 11. "Today" in the backend follows the host clock, so it is wrong on a server outside Vietnam time (from reading the code).
+12. `SPEC.md` now describes a single venue (BK-88 Arena, courts coded `BK-88 Arena – Court N`), but the seed and `data.ts` still hold 6 pitches at other venues.
 
 **Database design**
 
