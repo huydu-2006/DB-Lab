@@ -63,8 +63,75 @@ export function buildSlots(pitch: Pitch): string[] {
   return slots
 }
 
-/** One pitch's availability for a date: counts plus per-slot states in grid order. */
-export type DayAvailability = { free: number; total: number; states: SlotState[] }
+/** One pitch's availability for a date: counts plus per-slot states (and optional server prices) in grid order. */
+export type DayAvailability = {
+  free: number
+  total: number
+  states: SlotState[]
+  prices?: number[]
+}
+
+/** Representative daytime and prime-time hourly rates for a pitch on a given date. */
+export type DayRates = {
+  standardRate: number
+  primeRate: number
+  /** True when derived from the server's per-slot prices rather than offline constants. */
+  fromServer: boolean
+}
+
+/**
+ * Derive standard and prime hourly rates from live server slot prices, or fall
+ * back to the offline constants when per-slot server prices are not present.
+ */
+export function summarizeDayRates(pitch: Pitch, prices?: number[]): DayRates {
+  const starts = buildSlots(pitch)
+  if (prices && prices.length === starts.length && prices.length > 0) {
+    const standard: number[] = []
+    const prime: number[] = []
+    for (let index = 0; index < starts.length; index += 1) {
+      const rate = prices[index]
+      if (isPrimeTime(starts[index])) prime.push(rate)
+      else standard.push(rate)
+    }
+    return {
+      standardRate: standard.length > 0 ? Math.min(...standard) : Math.min(...prices),
+      primeRate: prime.length > 0 ? Math.min(...prime) : Math.max(...prices),
+      fromServer: true,
+    }
+  }
+  return {
+    standardRate: pitch.pricePerHour,
+    primeRate: slotPrice(pitch, `${String(PRIME_START_HOUR).padStart(2, '0')}:00`),
+    fromServer: false,
+  }
+}
+
+export type QuickStartOption = {
+  start: string
+  durationHours: number
+}
+
+/**
+ * Pick up to 4 free start times for a card's "Jump to" row, preferring evening
+ * prime slots when open. Uses 1h when the following 30-minute slot is also free,
+ * falling back to 0.5h for an isolated half-hour gap so the dialog opens valid.
+ */
+export function quickStartOptions(
+  pitch: Pitch,
+  states: SlotState[],
+): QuickStartOption[] {
+  const starts = buildSlots(pitch)
+  const freeIndices: number[] = []
+  for (let index = 0; index < starts.length; index += 1) {
+    if (states[index] === 'free') freeIndices.push(index)
+  }
+  const primeIndices = freeIndices.filter((index) => isPrimeTime(starts[index]))
+  const chosen = (primeIndices.length > 0 ? primeIndices : freeIndices).slice(0, 4)
+  return chosen.map((index) => ({
+    start: starts[index],
+    durationHours: states[index + 1] === 'free' ? 1 : 0.5,
+  }))
+}
 
 /** A pitch's day at a glance, for the card's day strip and the evening filter. */
 export type DaySummary = {
