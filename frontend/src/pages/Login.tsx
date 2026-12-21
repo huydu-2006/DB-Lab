@@ -135,7 +135,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             Never double-booked.
           </p>
           <p className="mt-4 max-w-md font-serif text-base italic leading-relaxed text-ink-muted">
-            Database-locked 30-minute slots across eight Ho Chi Minh City pitches.
+            Database-locked 30-minute slots across BK-88 Arena’s eight courts.
           </p>
           <dl className="mt-6 divide-y divide-line border-y border-line text-sm">
             <div className="flex items-baseline justify-between gap-4 py-2.5">
@@ -144,7 +144,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             </div>
             <div className="flex items-baseline justify-between gap-4 py-2.5">
               <dt className="field-label">Pricing</dt>
-              <dd className="text-right text-ink">30-minute grid · Prime 17:00+ (+15%)</dd>
+              <dd className="text-right text-ink">30-minute grid · Prime 17:00+ &amp; weekend rates</dd>
             </div>
             <div className="flex items-baseline justify-between gap-4 py-2.5">
               <dt className="field-label">Guarantee</dt>
@@ -349,15 +349,15 @@ function demoUser(): AuthSession['user'] {
   }
 }
 
-/** Illustrative only: Court 1's real rate with prime time, 280.000 ₫ × 1.15 × 1.5h. */
+/** Illustrative only: Court 1's weekday prime rate, 280.000 ₫ × 1.15 × 1.5h. */
 function SampleBookingPlate() {
   return (
     <BookingPlate
       shoulder={
         <div className="flex items-end justify-between gap-3 sm:block">
           <div>
-            <p className="field-label">Sat</p>
-            <p className="font-display text-2xl text-ink">26 Dec</p>
+            <p className="field-label">Thu</p>
+            <p className="font-display text-2xl text-ink">24 Dec</p>
             <p className="mt-2 field-label">Time</p>
             <p className="text-base font-bold tabular-nums text-ink">19:00 – 20:30</p>
           </div>

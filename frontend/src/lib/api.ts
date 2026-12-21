@@ -132,6 +132,8 @@ export type ApiAvailabilitySummary = {
   total: number
   /** Per-slot states in grid order (absent on older backends). */
   states?: ('free' | 'taken' | 'past')[]
+  /** Per-slot hourly rates in grid order (absent on older backends). */
+  prices?: number[]
 }
 
 export type ApiServiceItem = {
@@ -228,12 +230,18 @@ export function apiFieldToPitch(field: ApiField): Pitch {
   }
 }
 
-export function apiBookingToBooking(booking: ApiBooking, address = ''): Booking {
+export function apiBookingToBooking(
+  booking: ApiBooking,
+  location: string | { address: string; lat?: number; lng?: number } = '',
+): Booking {
   const start = booking.start_time.slice(0, 5)
   const end = booking.end_time.slice(0, 5)
   const [sh, sm] = start.split(':').map(Number)
   const [eh, em] = end.split(':').map(Number)
   const durationHours = (eh * 60 + em - (sh * 60 + sm)) / 60
+  const address = typeof location === 'string' ? location : location.address
+  const lat = typeof location === 'string' ? undefined : location.lat
+  const lng = typeof location === 'string' ? undefined : location.lng
   return {
     id: `BK-${booking.booking_id}`,
     dbId: booking.booking_id,
@@ -241,12 +249,20 @@ export function apiBookingToBooking(booking: ApiBooking, address = ''): Booking 
     pitchId: booking.field_id,
     pitchName: booking.field_name,
     address,
+    ...(lat !== undefined ? { lat } : {}),
+    ...(lng !== undefined ? { lng } : {}),
     date: booking.booking_date,
     startTime: start,
     endTime: end,
     durationHours,
     pricePerHour: Math.round(booking.pitch_amount / Math.max(durationHours, 0.5)),
     total: booking.total_amount,
+    paidAmount: booking.paid_amount,
+    services: booking.services.map((line) => ({
+      name: line.name,
+      quantity: line.quantity,
+      subtotal: line.subtotal,
+    })),
     createdAt: booking.booking_date,
   }
 }
