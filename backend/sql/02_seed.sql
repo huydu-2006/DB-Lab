@@ -10,7 +10,24 @@ USE BK88_STADIUM;
 GO
 
 -- ----------------------------------------------------------------------------
--- FIELDS (8 pitches from the frontend mock catalogue)
+-- FIELDS rename: databases seeded before the single-venue spec hold six
+-- pitches at other venues. They become Courts 3–8 at the BK-88 Arena address,
+-- keeping field_id so their bookings and pricing rules stay attached.
+-- ----------------------------------------------------------------------------
+UPDATE f SET name = v.new_name, address = N'88 Phan Đăng Lưu, Bình Thạnh', district = N'Bình Thạnh',
+             latitude = 10.803300, longitude = 106.687000
+FROM dbo.FIELDS f
+JOIN (VALUES (N'Thống Nhất Field', N'BK-88 Arena – Court 3'),
+          (N'Cửu Long Pitch', N'BK-88 Arena – Court 4'),
+          (N'Rạch Miễu Pitch', N'BK-88 Arena – Court 5'),
+          (N'Phú Thọ Stadium', N'BK-88 Arena – Court 6'),
+          (N'Sân Kỳ Hòa', N'BK-88 Arena – Court 7'),
+          (N'Sân Tao Đàn', N'BK-88 Arena – Court 8')) AS v(old_name, new_name) ON f.name = v.old_name
+WHERE NOT EXISTS (SELECT 1 FROM dbo.FIELDS x WHERE x.name = v.new_name);
+GO
+
+-- ----------------------------------------------------------------------------
+-- FIELDS (Courts 1–8 of BK-88 Arena, mirroring the frontend mock catalogue)
 -- ----------------------------------------------------------------------------
 IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 1')
 INSERT INTO dbo.FIELDS
@@ -28,51 +45,51 @@ VALUES (N'BK-88 Arena – Court 2', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bì
         N'7v7', N'ARTIFICIAL_TURF', 420000.00, 4.6, 98,
         N'FLOODLIGHTS,CHANGING_ROOMS,PARKING,SHOWERS', '06:00', '22:30');
 GO
-IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'Thống Nhất Field')
+IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 3')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'Thống Nhất Field', N'138 Đào Duy Từ, District 10', N'District 10',
+VALUES (N'BK-88 Arena – Court 3', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'11v11', N'NATURAL_GRASS', 750000.00, 4.9, 214,
         N'FLOODLIGHTS,SHOWERS,PARKING,FIRST_AID,EQUIPMENT_HIRE', '06:00', '21:00');
 GO
-IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'Cửu Long Pitch')
+IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 4')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'Cửu Long Pitch', N'45 Trần Não, District 2', N'District 2',
+VALUES (N'BK-88 Arena – Court 4', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'7v7', N'ARTIFICIAL_TURF', 380000.00, 4.4, 63,
         N'FLOODLIGHTS,PARKING,CAFE', '06:30', '22:00');
 GO
-IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'Rạch Miễu Pitch')
+IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 5')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'Rạch Miễu Pitch', N'12 Nguyễn Hữu Cảnh, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 5', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'5v5', N'ARTIFICIAL_TURF', 220000.00, 4.1, 41,
         N'FLOODLIGHTS,CHANGING_ROOMS', '06:00', '22:00');
 GO
-IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'Phú Thọ Stadium')
+IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 6')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'Phú Thọ Stadium', N'219 Lý Thường Kiệt, District 11', N'District 11',
+VALUES (N'BK-88 Arena – Court 6', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'11v11', N'NATURAL_GRASS', 900000.00, 4.7, 187,
         N'FLOODLIGHTS,SHOWERS,CHANGING_ROOMS,PARKING,FIRST_AID', '06:00', '21:30');
 GO
-IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'Sân Kỳ Hòa')
+IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 7')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'Sân Kỳ Hòa', N'6 Cao Thắng, District 3', N'District 3',
+VALUES (N'BK-88 Arena – Court 7', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'5v5', N'ARTIFICIAL_TURF', 260000.00, 4.3, 72,
         N'FLOODLIGHTS,CAFE,FREE_WIFI', '06:00', '23:00');
 GO
-IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'Sân Tao Đàn')
+IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 8')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'Sân Tao Đàn', N'55 Nguyễn Thị Minh Khai, District 1', N'District 1',
+VALUES (N'BK-88 Arena – Court 8', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'7v7', N'NATURAL_GRASS', 480000.00, 4.5, 109,
         N'FLOODLIGHTS,CHANGING_ROOMS,SHOWERS,PARKING', '06:00', '22:00');
 GO
@@ -83,19 +100,7 @@ GO
 -- statement idempotent.
 -- ----------------------------------------------------------------------------
 UPDATE dbo.FIELDS SET latitude = 10.803300, longitude = 106.687000
-WHERE name IN (N'BK-88 Arena – Court 1', N'BK-88 Arena – Court 2') AND latitude IS NULL;
-UPDATE dbo.FIELDS SET latitude = 10.770800, longitude = 106.662100
-WHERE name = N'Thống Nhất Field' AND latitude IS NULL;
-UPDATE dbo.FIELDS SET latitude = 10.791000, longitude = 106.746200
-WHERE name = N'Cửu Long Pitch' AND latitude IS NULL;
-UPDATE dbo.FIELDS SET latitude = 10.793800, longitude = 106.708600
-WHERE name = N'Rạch Miễu Pitch' AND latitude IS NULL;
-UPDATE dbo.FIELDS SET latitude = 10.775600, longitude = 106.631400
-WHERE name = N'Phú Thọ Stadium' AND latitude IS NULL;
-UPDATE dbo.FIELDS SET latitude = 10.771500, longitude = 106.690200
-WHERE name = N'Sân Kỳ Hòa' AND latitude IS NULL;
-UPDATE dbo.FIELDS SET latitude = 10.776500, longitude = 106.697200
-WHERE name = N'Sân Tao Đàn' AND latitude IS NULL;
+WHERE name LIKE N'BK-88 Arena – Court %' AND latitude IS NULL;
 GO
 
 -- ----------------------------------------------------------------------------
@@ -177,7 +182,7 @@ GO
 -- ----------------------------------------------------------------------------
 DECLARE @ron INT = (SELECT user_id FROM dbo.USERS WHERE email = N'ron@bk88.vn');
 DECLARE @court2 INT = (SELECT field_id FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 2');
-DECLARE @taodan INT = (SELECT field_id FROM dbo.FIELDS WHERE name = N'Sân Tao Đàn');
+DECLARE @court8 INT = (SELECT field_id FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 8');
 DECLARE @in2 DATE = CAST(DATEADD(DAY, 2, GETDATE()) AS DATE);
 DECLARE @in3 DATE = CAST(DATEADD(DAY, 3, GETDATE()) AS DATE);
 
@@ -191,7 +196,7 @@ BEGIN
     VALUES (@b1, 144900.00, N'DEPOSIT', N'BANK_TRANSFER', N'PAID', GETDATE());
 END
 
-IF NOT EXISTS (SELECT 1 FROM dbo.BOOKINGS WHERE user_id = @ron AND field_id = @taodan AND booking_date = @in3)
+IF NOT EXISTS (SELECT 1 FROM dbo.BOOKINGS WHERE user_id = @ron AND field_id = @court8 AND booking_date = @in3)
 INSERT INTO dbo.BOOKINGS (user_id, field_id, booking_date, start_time, end_time, status, pitch_amount)
-VALUES (@ron, @taodan, @in3, '09:00', '10:00', N'PENDING', 480000.00);         -- 1h off-peak
+VALUES (@ron, @court8, @in3, '09:00', '10:00', N'PENDING', 480000.00);         -- 1h off-peak
 GO

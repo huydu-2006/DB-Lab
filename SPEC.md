@@ -47,8 +47,6 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - The "My bookings" list, and cancelling a booking.
 - The admin tab: a booking table with status changes (STAFF/ADMIN), and a revenue report, top pitches and top customers (ADMIN only).
 
-**Not matching the single-venue spec yet:** the seed (`backend/sql/02_seed.sql`) and the offline sample data (`frontend/src/lib/data.ts`) still hold 8 pitches at different addresses around the city. Only Courts 1 and 2 belong to BK-88 Arena; the others must become `BK-88 Arena – Court 3` onwards at the venue's address.
-
 **In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, staff management, promotions, an occupancy heatmap, invoices and receipts.
 
 ### 2.1 Operating Context
@@ -317,6 +315,6 @@ Product and copy decisions follow this section.
 - UI text stays in **English**, short and direct, for example "Never double-booked." Pitch names, addresses and VND amounts (`₫`) keep their Vietnamese form.
 
 ### 8.3 Evidence on Hand
-- The project's real seed data (`backend/sql/02_seed.sql`): 8 pitches with GPS coordinates (6 of them still at other venues, see section 2), 112 pricing rules, 4 services, 4 sample accounts and a few sample bookings.
+- The project's real seed data (`backend/sql/02_seed.sql`): 8 courts (`BK-88 Arena – Court 1` to `Court 8`) at the venue's address and GPS coordinates, 112 pricing rules, 4 services, 4 sample accounts and a few sample bookings.
 - The ratings (`rating`) and review counts in `data.ts` are **sample data, not real reviews**. Do not present them as customer endorsements.
 - There are currently **no** testimonials, real pitch photos, real customers or real business figures. Do not make any up.
