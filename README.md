@@ -64,10 +64,10 @@ Seeded sign-in accounts (dev-mode login, any password): `admin@bk88.vn` (ADMIN),
 Use this instead of steps 2 and 3. Pick your own password: at least 8 characters, with upper case, lower case and digits. Use letters and digits only, so it needs no escaping in the connection string.
 
 ```bash
-docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<password>' -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 mcr.microsoft.com/azure-sql-edge:latest
+docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<password>' -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 -v bk88-sql-data:/var/opt/mssql mcr.microsoft.com/azure-sql-edge:latest
 ```
 
-`azure-sql-edge` runs natively on Apple Silicon. On an Intel machine you can use `mcr.microsoft.com/mssql/server:2022-latest` instead. `TZ` matters: the app treats the server clock as Vietnam time.
+`azure-sql-edge` runs natively on Apple Silicon. On an Intel machine you can use `mcr.microsoft.com/mssql/server:2022-latest` instead. `TZ` matters: the app treats the server clock as Vietnam time. The `bk88-sql-data` volume holds the databases, so they survive `docker rm`; recreate the container with the same `-v` to keep them.
 
 Install the ODBC driver (macOS; for Linux see Microsoft's instructions). `HOMEBREW_ACCEPT_EULA=Y` accepts Microsoft's licence for the driver:
 
