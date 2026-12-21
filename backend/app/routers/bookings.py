@@ -49,7 +49,7 @@ class BookingCreateIn(BaseModel):
     def validate_grid(self) -> None:
         if self.duration_minutes % SLOT_MINUTES != 0:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 detail=f"duration_minutes must be a multiple of {SLOT_MINUTES}",
             )
 
@@ -141,7 +141,7 @@ async def create_booking(
         tzinfo=now.tzinfo,
     )
     if start_at < now or payload.booking_date >= now.date() + timedelta(days=BOOKING_WINDOW_DAYS):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+        raise HTTPException(422,
                             detail="Choose a future slot within the next 14 calendar days")
 
     start = minutes_of(payload.start_time)
@@ -158,13 +158,13 @@ async def create_booking(
         grid = build_slot_starts(field["open_time"], field["close_time"])
         if start not in grid:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 detail=f"start_time must be within the opening window "
                        f"{field['open_time']}–{field['close_time']} on the {SLOT_MINUTES}-minute grid",
             )
         if end > grid[-1] + SLOT_MINUTES:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 detail=f"The booking would run past closing time ({field['close_time']}).",
             )
         if overlaps_maintenance(

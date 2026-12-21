@@ -29,7 +29,7 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 
 **Database design**
 
-- `FIELDS` is not in 3NF: `address` determines `district` and the coordinates, and Courts 1 and 2 repeat them. `amenities` is a comma-separated list. `backend/sql/DESIGN.md` §1 explains why; the draw.io ERD on Google Drive still says 3NF/BCNF.
+- `FIELDS` is not in 3NF: `address` determines `district` and the coordinates, and all 8 courts repeat the same venue values. `amenities` is a comma-separated list. `backend/sql/DESIGN.md` §1 explains why; the draw.io ERD on Google Drive still says 3NF/BCNF.
 - `rating` and `review_count` have no source table.
 - Status changes are not recorded anywhere; only the latest status is kept.
 - Deleting a booking also deletes its payments.
@@ -42,8 +42,15 @@ Newest first.
 
 - Local dev authentication is opt-in. Registration creates customer accounts and Clerk-backed requests use refreshed session tokens.
 - Booking and maintenance now check full time intervals. The API enforces the Vietnam booking window and lifecycle. Cancellation returns stock and closes pending deposits.
-- Customer deposits await staff confirmation. Refunds reduce balances and revenue. Manual refunds require an administrator.
+- Customer deposit requests stay pending until staff verifies receipt and confirms them through the API. Follow the deposit confirmation steps in [README.md](README.md#confirm-a-customer-deposit). Refunds reduce balances and revenue. Manual refunds require an administrator.
+- The review follow-up adds the Windows time zone dependency, clarifies disabled local sign-in, and aligns the frontend slot grid and cancellation cutoff with the API.
 - Reapply `01_schema.sql` on existing databases. Live Clerk sign-in, SQL Server regressions, and concurrent database behavior still need verification. Review existing overlaps and historical payments before release.
+
+### 2026-12-21 · Single venue: BK-88 Arena Courts 1–8 (branch `chore/single-venue-spec`)
+
+- `SPEC.md` now describes one venue, BK-88 Arena, with every pitch coded `BK-88 Arena – Court N`.
+- `02_seed.sql` and `data.ts`: the six outside pitches became Courts 3–8 (same field_id, type, price and hours) at 88 Phan Đăng Lưu. The seed renames them in place on databases seeded earlier, so their bookings and pricing rules stay attached. Checked on SQL Server: an upgrade from the old seed, a re-run, and a fresh seed all end with 8 courts, 112 rules and 1 address.
+- Left: the search placeholder still says "Name or district", and the pitch cards still show the same address on every court. The UI was not checked in the browser.
 
 ### 2026-12-21 · PRODUCT.md merged into SPEC.md (branch `chore/merge-product-into-spec`)
 

@@ -76,11 +76,11 @@ async def record_payment(
                     Decimal("1"), rounding=ROUND_HALF_UP
                 )
         if amount is None or amount <= 0:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="A positive amount is required")
+            raise HTTPException(422, detail="A positive amount is required")
         limit = paid if is_refund else balance
         if amount > limit:
             label = "refundable amount" if is_refund else "outstanding balance"
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+            raise HTTPException(422,
                                 detail=f"Amount exceeds the {label} ({limit:,.2f} ₫)")
 
         # A deposit request records intent. A staff member records receipt after verification.

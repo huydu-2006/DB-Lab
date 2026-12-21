@@ -83,9 +83,19 @@ export async function apiFetch<T>(
   return (await response.json()) as T
 }
 
+const authHealth = () => apiFetch<{ status: string; auth_mode: string }>('/api/health')
+
 export const authApi = {
-  /** Check the backend is up and which auth mode it runs (clerk | dev-fallback). */
-  health: () => apiFetch<{ status: string; auth_mode: string }>('/api/health'),
+  health: authHealth,
+
+  requireDevAuth: async () => {
+    const { auth_mode: mode } = await authHealth()
+    if (mode === 'dev-fallback') return
+    const detail = mode === 'clerk'
+      ? 'This server uses Clerk. Configure VITE_CLERK_PUBLISHABLE_KEY in the frontend.'
+      : 'Local sign-in is disabled. Set DEV_AUTH_ENABLED=true and configure DEV_AUTH_SECRET in backend/.env, then restart the API.'
+    throw new ApiError(503, detail)
+  },
 
   /**
    * Dev-mode sign-in/sign-up (backend without Clerk configured). Passwords

@@ -3,9 +3,9 @@
 ## 1. Project Overview
 
 ### 1.1 Project Description
-The **Football Field Booking and Management System** (branded in the UI as **BK-88 Stadium**) is a full-stack web application developed as a Database Lab final project. It streamlines the reservation, scheduling, billing, and administration of football pitches (5-a-side, 7-a-side, and 11-a-side fields).
+The **Football Field Booking and Management System** (branded in the UI as **BK-88 Stadium**) is a full-stack web application developed as a Database Lab final project. It serves **one venue only: the BK-88 Arena pitch complex**. It is not a marketplace of venues. It streamlines the reservation, scheduling, billing, and administration of that complex's pitches (5-a-side, 7-a-side, and 11-a-side fields). Every pitch shares the venue's single address and is identified by its code, `BK-88 Arena – Court N` (see section 8.2).
 
-Customers can browse pitch availability in real time, book time slots, order add-on matchday services (equipment rental, refreshments, refereeing), and manage their reservations. Venue administrators and staff can manage pitches, configure dynamic time-slot pricing (peak vs. off-peak), process check-ins and payments, and view occupancy and revenue reports.
+Customers can browse the courts' availability in real time, book time slots, order add-on matchday services (equipment rental, refreshments, refereeing), and manage their reservations. The venue's administrators and staff can manage its courts, configure dynamic time-slot pricing (peak vs. off-peak), process check-ins and payments, and view occupancy and revenue reports.
 
 ### 1.2 Objectives
 - **Eliminate Double Bookings:** Enforce strict schedule integrity at the database level so overlapping time slots on the same pitch cannot be double-booked.
@@ -15,7 +15,7 @@ Customers can browse pitch availability in real time, book time slots, order add
 ### 1.3 How the Product Is Judged
 The app is judged in **two equally important contexts**:
 - **Grading for the Database Lab course:** the demo must run smoothly, and the database design must be visible through the product: the trigger that blocks overlapping bookings, transactions, analytical reports.
-- **As a real product** for a football venue: it replaces holding a pitch by phone or text message with an accurate availability schedule.
+- **As a real product** for the BK-88 Arena complex: it replaces holding a pitch by phone or text message with an accurate availability schedule.
 
 All three roles use the app mainly on a **computer**. Mobile only needs to work; it is not a priority.
 
@@ -52,7 +52,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 ### 2.1 Operating Context
 - Slots are on a 30-minute grid. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
 - Payments are only recorded; they do not go through a payment gateway. A customer can pay a 30% deposit first and the rest later.
-- Pitch addresses open through a Google Maps link.
+- The venue has one address, which opens through a Google Maps link.
 - The app runs in two modes: the live API when signed in, and offline sample data (`frontend/src/lib/data.ts`) when there is no backend. Both must work, because the demo may have to use offline mode.
 - There is no router. `frontend/src/pages/Dashboard.tsx` holds most of the state.
 
@@ -63,9 +63,9 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 This section is the target. What is built today is listed in section 2.
 
 ### 3.1 User Roles
-1. **Customer (Player / Team Captain):** A player or team captain in Ho Chi Minh City. Registers an account, compares pitches, searches available pitches by date/time/type, creates and cancels bookings, adds extra services (ball, bibs, water, referee), pays a deposit, and views booking/payment history.
+1. **Customer (Player / Team Captain):** A player or team captain in Ho Chi Minh City who plays at BK-88 Arena. Registers an account, compares the venue's courts, searches available courts by date/time/type, creates and cancels bookings, adds extra services (ball, bibs, water, referee), pays a deposit, and views booking/payment history.
 2. **Staff (Receptionist / Field Coordinator):** Works the front desk. Views the day's match schedule, checks in teams on arrival, records on-site walk-in bookings, adds post-match consumables/rentals, processes payments, and changes booking statuses (check-in, completed, no-show).
-3. **Administrator (Stadium Owner / Manager):** The owner or manager of the venue. Manages pitch inventory, maintenance windows, pricing tiers, staff accounts, promotions, and financial/occupancy analytics: revenue, and the pitches and customers that bring in the most.
+3. **Administrator (Stadium Owner / Manager):** The owner or manager of BK-88 Arena. Manages the court inventory, maintenance windows, pricing tiers, staff accounts, promotions, and financial/occupancy analytics: revenue, and the pitches and customers that bring in the most.
 
 ### 3.2 Core Functional Modules
 
@@ -75,7 +75,7 @@ This section is the target. What is built today is listed in section 2.
 - Profile management (contact phone number, team name, booking history).
 
 #### B. Pitch & Pricing Management
-- CRUD operations for football fields (`5v5`, `7v7`, `11v11`), surface type (artificial turf, natural grass), floodlight availability, and status (`ACTIVE`, `MAINTENANCE`, `INACTIVE`).
+- CRUD operations for the venue's courts, each named by its code (`BK-88 Arena – Court N`): field type (`5v5`, `7v7`, `11v11`), surface type (artificial turf, natural grass), floodlight availability, and status (`ACTIVE`, `MAINTENANCE`, `INACTIVE`).
 - Dynamic time-slot pricing rules based on day of week (weekday vs. weekend) and time of day (off-peak vs. peak evening hours).
 
 #### C. Real-Time Booking & Scheduling Engine
@@ -104,6 +104,8 @@ This section is the target. What is built today is listed in section 2.
 ## 4. Relational Database Schema Specification
 
 The full schema is in [`backend/sql/01_schema.sql`](backend/sql/01_schema.sql) and the reasons behind it in [`backend/sql/DESIGN.md`](backend/sql/DESIGN.md). If this diagram and the SQL ever differ, the SQL is right.
+
+Each `FIELDS` row is one court of BK-88 Arena. `name` holds the court code, and `address`, `district`, `latitude` and `longitude` hold the same venue values on every row.
 
 ```mermaid
 erDiagram
@@ -261,7 +263,7 @@ flowchart LR
 | `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Staff/Admin only) | Authenticated |
 | `PATCH` | `/api/bookings/{id}/status` | Confirm, complete, mark no-show, or cancel a booking | Staff / Admin; owners can only cancel their own |
 | `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner / Staff / Admin |
-| `POST` | `/api/payments` | Record a deposit, settlement or refund | Owner / Staff / Admin |
+| `POST` | `/api/payments` | Request or confirm a deposit, record settlement, or refund | Owner requests deposits. Staff/Admin confirm deposits and record settlement. Admin issues refunds. |
 | `GET` | `/api/bookings/{id}/payments` | List a booking's payments | Owner / Staff / Admin |
 | `GET` | `/api/reports/revenue` | Aggregate revenue & utilization analytics | Admin |
 | `GET` | `/api/health` | Service status and auth mode | Public |
@@ -308,11 +310,11 @@ Product and copy decisions follow this section.
 5. **The database must be visible.** The constraints and reports behind the app should show up as a clear experience for the user, not stay hidden.
 
 ### 8.2 Brand and Voice
-- Product name: **BK-88 Stadium**. BK-88's own two pitches are named "BK-88 Arena – Court N"; the others keep their own names, for example "Sân Tao Đàn".
+- Product name: **BK-88 Stadium**. The venue is **BK-88 Arena**, one pitch complex at one address. Every pitch is named by its code, "BK-88 Arena – Court N" (N = 1, 2, 3, ...). There are no pitches from other venues.
 - There is a logo (`frontend/src/Logo.tsx`) and a favicon (`frontend/public/favicon.svg`).
 - UI text stays in **English**, short and direct, for example "Never double-booked." Pitch names, addresses and VND amounts (`₫`) keep their Vietnamese form.
 
 ### 8.3 Evidence on Hand
-- The project's real seed data (`backend/sql/02_seed.sql`): 8 pitches with GPS coordinates, 112 pricing rules, 4 services, 4 sample accounts and a few sample bookings.
+- The project's real seed data (`backend/sql/02_seed.sql`): 8 courts (`BK-88 Arena – Court 1` to `Court 8`) at the venue's address and GPS coordinates, 112 pricing rules, 4 services, 4 sample accounts and a few sample bookings.
 - The ratings (`rating`) and review counts in `data.ts` are **sample data, not real reviews**. Do not present them as customer endorsements.
 - There are currently **no** testimonials, real pitch photos, real customers or real business figures. Do not make any up.

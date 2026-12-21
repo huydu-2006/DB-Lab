@@ -77,6 +77,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
       // The local dev API does not check passwords — credentials are handled
       // by Clerk (email/password or Google OAuth) in production, where the
       // token comes from <ClerkProvider> and is verified via /api/auth/sync.
+      await authApi.requireDevAuth()
       const session =
         mode === 'signin'
           ? await authApi.devLogin(email.trim().toLowerCase())
@@ -100,11 +101,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
           form: 'Could not reach the API backend. Start it at localhost:8000, or use the demo credentials below.',
         })
       } else if (error instanceof ApiError) {
-        const hint =
-          mode === 'signin' && error.status === 404
-            ? ' (No account with this email yet — switch to Sign up.)'
-            : ''
-        setErrors({ form: `${error.detail}${hint}` })
+        setErrors({ form: error.detail })
       } else {
         setErrors({ form: 'Something went wrong. Please try again.' })
       }

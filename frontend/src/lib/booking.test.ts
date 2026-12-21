@@ -5,6 +5,7 @@ import {
   availableStarts,
   bookingDates,
   buildSlots,
+  canCancelBooking,
   findConflict,
   freeSlotCount,
   getSlotStates,
@@ -58,6 +59,10 @@ describe('buildSlots', () => {
     expect(slots[0]).toBe('06:00')
     expect(slots.at(-1)).toBe('22:30')
     expect(slots).toHaveLength(34)
+  })
+
+  it('omits a final slot that would run past closing', () => {
+    expect(buildSlots({ ...court1, openAt: '21:00', closeAt: '21:45' })).toEqual(['21:00'])
   })
 
   it('respects non-round opening hours', () => {
@@ -355,5 +360,21 @@ describe('sampleTakenSlots', () => {
         expect(buildSlots(court1)).toContain(start)
       }
     }
+  })
+})
+
+
+describe('canCancelBooking', () => {
+  const reservation = booking({ pitchId: 1, startTime: '10:00', endTime: '11:00', status: 'CONFIRMED' })
+
+  it('allows cancellation before kickoff and blocks it from kickoff onward', () => {
+    expect(canCancelBooking(reservation, TODAY, 9.99)).toBe(true)
+    expect(canCancelBooking(reservation, TODAY, 10)).toBe(false)
+    expect(canCancelBooking(reservation, TODAY, 10.5)).toBe(false)
+    expect(canCancelBooking(reservation, TOMORROW, 8)).toBe(false)
+  })
+
+  it.each(['COMPLETED', 'CANCELLED', 'NO_SHOW'] as const)('blocks %s bookings', (status) => {
+    expect(canCancelBooking({ ...reservation, status }, TODAY, 9)).toBe(false)
   })
 })

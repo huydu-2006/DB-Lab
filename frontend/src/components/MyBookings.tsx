@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { APP_TIME_ZONE } from '../lib/booking'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { APP_TIME_ZONE, canCancelBooking } from '../lib/booking'
 import {
   formatCurrency,
   formatDate,
@@ -43,8 +43,14 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
   const browseRef = useRef<HTMLButtonElement>(null)
   const [cancelledOne, setCancelledOne] = useState(false)
 
-  const today = todayISOIn(APP_TIME_ZONE)
-  const nowHour = nowHourIn(APP_TIME_ZONE)
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000))
+  useEffect(() => {
+    const timer = window.setInterval(() => setMinute(Math.floor(Date.now() / 60_000)), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const now = new Date(minute * 60_000)
+  const today = todayISOIn(APP_TIME_ZONE, now)
+  const nowHour = nowHourIn(APP_TIME_ZONE, now)
   const isOver = (booking: Booking) =>
     booking.status === 'COMPLETED' ||
     booking.date < today ||
@@ -147,7 +153,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
               </dl>
             </div>
 
-            {!voided && !over && booking.status !== 'COMPLETED' && (
+            {canCancelBooking(booking, today, nowHour) && (
               <div className="flex shrink-0 items-center gap-2 sm:justify-end">
                 {confirming ? (
                   <>

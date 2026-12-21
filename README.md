@@ -49,7 +49,7 @@ sqlcmd -S localhost\SQLEXPRESS -E -C -Q "USE BK88_STADIUM; SELECT name FROM sys.
 
 ### 3. Seed sample data (optional, recommended)
 
-Populates the 8 pitches (including GPS coordinates for the Google Maps location links), pricing rules, services, sample users and bookings (idempotent, safe to re-run):
+Populates the 8 courts of BK-88 Arena (including GPS coordinates for the Google Maps location links), pricing rules, services, sample users and bookings (idempotent, safe to re-run):
 
 ```bash
 sqlcmd -S localhost\SQLEXPRESS -E -C -i backend/sql/02_seed.sql
@@ -64,10 +64,10 @@ For a local demo, set `DEV_AUTH_ENABLED=true` and a random `DEV_AUTH_SECRET` of 
 Use this instead of steps 2 and 3. Pick your own password: at least 8 characters, with upper case, lower case and digits. Use letters and digits only, so it needs no escaping in the connection string.
 
 ```bash
-docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<password>' -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 mcr.microsoft.com/azure-sql-edge:latest
+docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<password>' -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 -v bk88-sql-data:/var/opt/mssql mcr.microsoft.com/azure-sql-edge:latest
 ```
 
-`azure-sql-edge` runs natively on Apple Silicon. On an Intel machine you can use `mcr.microsoft.com/mssql/server:2022-latest` instead. `TZ` matters: the app treats the server clock as Vietnam time.
+`azure-sql-edge` runs natively on Apple Silicon. On an Intel machine you can use `mcr.microsoft.com/mssql/server:2022-latest` instead. `TZ` matters: the app treats the server clock as Vietnam time. The `bk88-sql-data` volume holds the databases, so they survive `docker rm`; recreate the container with the same `-v` to keep them.
 
 Install the ODBC driver (macOS; for Linux see Microsoft's instructions). `HOMEBREW_ACCEPT_EULA=Y` accepts Microsoft's licence for the driver:
 
@@ -156,6 +156,15 @@ sqlcmd -S localhost\SQLEXPRESS -E -C -Q "USE BK88_STADIUM; SELECT user_id, full_
 ```
 
 > If the backend isn't running, the login page automatically falls back to an offline demo account: `manager@bk88.vn` / `matchday`.
+
+#### Confirm a customer deposit
+
+Staff confirm deposits through the API. A request from the booking dialog stays `PENDING` until staff verifies that the money was received.
+
+1. Sign in as Staff or Admin and authorize your session token in `/docs` on the API server.
+2. Call `GET /api/bookings/{booking_id}/payments` and find the `DEPOSIT` with status `PENDING`. Check the amount and method against the receipt.
+3. Call `POST /api/payments` with that `booking_id`, the verified `amount` and `payment_method`, and `payment_type: "DEPOSIT"`. The API updates the pending deposit to `PAID`.
+4. Refresh the Staff dashboard to see the deposit in the paid balance.
 
 ### 7. Run the tests
 

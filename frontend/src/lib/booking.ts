@@ -52,15 +52,23 @@ function minutesOf(time: string): number {
   return Math.round(toDecimalHours(time) * 60)
 }
 
-/** Every 30-minute start time between openAt and closeAt. */
+/** Start times for complete 30-minute slots within opening hours. */
 export function buildSlots(pitch: Pitch): string[] {
   const slots: string[] = []
   const open = minutesOf(pitch.openAt)
   const close = minutesOf(pitch.closeAt)
-  for (let minute = open; minute < close; minute += SLOT_MINUTES) {
+  for (let minute = open; minute + SLOT_MINUTES <= close; minute += SLOT_MINUTES) {
     slots.push(fromDecimalHours(minute / 60))
   }
   return slots
+}
+
+/** Customers can cancel active bookings up to kickoff. */
+export function canCancelBooking(booking: Booking, today: string, nowHour: number): boolean {
+  const status = booking.status ?? 'CONFIRMED'
+  return (status === 'PENDING' || status === 'CONFIRMED') &&
+    (booking.date > today ||
+      (booking.date === today && toDecimalHours(booking.startTime) > nowHour))
 }
 
 /** One pitch's availability for a date: counts plus per-slot states in grid order. */
