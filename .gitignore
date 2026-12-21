@@ -233,3 +233,7 @@ Desktop.ini
 .codex/
 .opencode/
 **/.impeccable/
+
+# ---- Turborepo ----
+.turbo/
+node_modules/

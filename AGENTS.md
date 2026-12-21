@@ -10,6 +10,8 @@ Setup is in `README.md` (Windows: SQL Server Express; macOS/Linux: the Docker se
 
 | Directory | Command | Purpose |
 | :--- | :--- | :--- |
+| root | `npm install` | Install JS deps for the whole repo (npm workspaces; one `package-lock.json` at the root) |
+| root | `npm run dev` / `test` / `lint` / `build` | Turborepo runs the task in `frontend/` and `backend/` together (`turbo.json`) |
 | `backend/` | `python -m uvicorn app.main:app --reload` | API on :8000, docs at `/docs` |
 | `backend/` | `python -m pytest` | Tests |
 | `backend/` | `python -m app.db.init_db` | Apply schema + seed (`--seed-only` skips the schema). The database must already exist |
@@ -18,7 +20,7 @@ Setup is in `README.md` (Windows: SQL Server Express; macOS/Linux: the Docker se
 | `frontend/` | `npm run lint` | ESLint |
 | `frontend/` | `npm run build` | Type-check + production build |
 
-Activate `backend/.venv` first. Before finishing, run the tests for the side you changed, plus lint and build for the frontend.
+Activate `backend/.venv` first, also before the root commands: Turborepo calls `python` from your `PATH`. `backend#test` is never cached because it depends on the database. Before finishing, run the tests for the side you changed, plus lint and build for the frontend.
 
 - DB-backed tests **skip** when SQL Server is unreachable. Skipped is not passed: report it. If Docker is available, start SQL Server as in `README.md` instead of settling for skipped tests.
 - pytest **drops and recreates** the database named in `BK88_TEST_DATABASE_URL` (default `BK88_STADIUM_TEST`). Never point it at the app database.

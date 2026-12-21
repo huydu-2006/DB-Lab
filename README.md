@@ -135,10 +135,9 @@ If you see `{"status":"ok","auth_mode":"dev-fallback"}` at **http://127.0.0.1:80
 In a **new terminal**, from the repository root:
 
 ```bash
+npm install                  # at the repository root: installs frontend + Turborepo
+
 cd frontend
-
-npm install
-
 copy .env.example .env       # macOS / Linux: cp .env.example .env
 npm run dev
 ```
@@ -175,6 +174,19 @@ npm run build    # type-check + production build
 npm run lint     # ESLint
 ```
 
+### Run everything from the root (Turborepo)
+
+With `backend/.venv` activated, these run the task in both `frontend/` and `backend/` (config in `turbo.json`):
+
+```bash
+npm run dev      # uvicorn on :8000 + Vite on :5173
+npm run test     # pytest + Vitest (the frontend result is cached when nothing changed)
+npm run lint
+npm run build
+```
+
+Add `-- --filter=frontend` (or `backend`) to run one side only.
+
 ### Troubleshooting
 
 | Symptom | Fix |
@@ -202,6 +214,7 @@ DB-Lab/
 │   ├── src/                  # React app (Login, Dashboard, booking logic)
 │   ├── DESIGN.md             # visual system
 │   └── .env.example          # frontend environment template
+├── package.json + turbo.json  # npm workspaces + Turborepo tasks
 ├── AGENTS.md                 # rules for anyone (or any agent) changing the code
 ├── SPEC.md                   # functional spec, ERD, API list, product principles
 └── CURRENT.md                # current state, known issues, handoff notes

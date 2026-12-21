@@ -48,6 +48,12 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 
 Newest first.
 
+### 2026-12-21 · Turborepo (branch `chore/turborepo`)
+
+- Root `package.json` (npm workspaces `frontend`, `backend`) and `turbo.json`: `npm run dev|test|lint|build` from the root runs both sides. `backend/package.json` only wraps the `python -m ...` commands.
+- `frontend/package-lock.json` moved to the root; every package kept its previous version.
+- Checked: `turbo run build lint test` (frontend 66 passed, lint and build clean, cache hit on rerun), `turbo run dev` serves :8000 and :5173. Backend 8 passed, 28 **skipped** (no SQL Server running). Windows not tried.
+
 ### 2026-12-21 · PRODUCT.md merged into SPEC.md (branch `chore/merge-product-into-spec`)
 
 - `project_specification.md` renamed to `SPEC.md`, matching the other upper-case root documents.
