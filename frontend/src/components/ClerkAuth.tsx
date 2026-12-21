@@ -1,25 +1,23 @@
 import { useEffect, useState } from 'react'
 import { SignIn, useAuth, useUser } from '@clerk/clerk-react'
-import { apiFetch, saveSession, type AuthSession } from '../lib/api'
+import { apiFetch, type AuthSession } from '../lib/api'
 import { SpinnerIcon } from './ui/Icons'
 
 /**
  * Clerk-hosted authentication (Google OAuth / email+password). After Clerk
- * signs the user in, the backend session token (same dev format) is obtained
- * from /api/auth/sync, which upserts the user into the database.
+ * signs the user in, the backend verifies the Clerk session and syncs the
+ * application profile through /api/auth/sync.
  */
 export function ClerkAuth({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   const { isSignedIn, getToken } = useAuth()
   const { user, isLoaded } = useUser()
   const [error, setError] = useState<string | null>(null)
-  const [syncing, setSyncing] = useState(false)
 
   useEffect(() => {
-    if (!isSignedIn || !isLoaded || !user || syncing) return
+    if (!isSignedIn || !isLoaded || !user) return
     let cancelled = false
 
     void (async () => {
-      setSyncing(true)
       try {
         const token = await getToken()
         if (!token) throw new Error('Clerk returned no session token')
@@ -29,7 +27,6 @@ export function ClerkAuth({ onLogin }: { onLogin: (session: AuthSession) => void
           token,
         })
         if (cancelled) return
-        saveSession({ token, user: synced })
         onLogin({ token, user: synced })
       } catch (cause) {
         if (!cancelled) {
@@ -37,15 +34,13 @@ export function ClerkAuth({ onLogin }: { onLogin: (session: AuthSession) => void
             cause instanceof Error ? cause.message : 'Could not sync your account.',
           )
         }
-      } finally {
-        if (!cancelled) setSyncing(false)
       }
     })()
 
     return () => {
       cancelled = true
     }
-  }, [isSignedIn, isLoaded, user, getToken, onLogin, syncing])
+  }, [isSignedIn, isLoaded, user, getToken, onLogin])
 
   if (isSignedIn) {
     return (

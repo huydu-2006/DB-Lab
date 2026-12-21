@@ -371,7 +371,7 @@ export function BookingDialog({
               {submitting
                 ? 'Saving…'
                 : depositAmount > 0
-                  ? 'Book + deposit'
+                  ? 'Book and request deposit'
                   : 'Confirm booking'}
             </button>
           </div>
@@ -580,7 +580,7 @@ export function BookingDialog({
                   onChange={(event) => setPayDeposit(event.target.checked)}
                   className="size-4 rounded-[2px] border-line-strong accent-brand-strong"
                 />
-                Pay {Math.round(DEPOSIT_SHARE * 100)}% deposit now
+                Request a {Math.round(DEPOSIT_SHARE * 100)}% deposit for desk confirmation
               </label>
               <label className="flex items-center gap-2 text-sm text-ink-muted">
                 Method

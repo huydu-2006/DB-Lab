@@ -36,8 +36,6 @@ type AdminDashboardProps = {
   }
 }
 
-const STATUS_OPTIONS = ['PENDING', 'CONFIRMED', 'COMPLETED', 'NO_SHOW', 'CANCELLED']
-
 const statusLabel: Record<string, string> = {
   PENDING: 'Pending',
   CONFIRMED: 'Confirmed',
@@ -80,6 +78,13 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
       row.booking_date < today ||
       (row.booking_date === today && toDecimalHours(row.end_time.slice(0, 5)) <= nowHour)
     return row.status === 'CONFIRMED' && !ended ? undefined : NEXT_STEP[row.status]
+  }
+  const statusOptions = (row: ApiBooking) => {
+    if (row.status === 'PENDING') return ['CONFIRMED', 'CANCELLED']
+    if (row.status !== 'CONFIRMED') return []
+    const started = row.booking_date < today ||
+      (row.booking_date === today && toDecimalHours(row.start_time.slice(0, 5)) <= nowHour)
+    return ['CANCELLED', ...(started ? ['NO_SHOW'] : []), ...(nextStep(row) ? ['COMPLETED'] : [])]
   }
   const isSample = token === null
 
@@ -352,7 +357,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                         <Select
                           value=""
                           compact
-                          disabled={busyId === raw.booking_id}
+                          disabled={busyId === raw.booking_id || statusOptions(raw).length === 0}
                           aria-label={`Change status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
                           onChange={(event) => {
                             const target = event.target.value
@@ -364,7 +369,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                           <option value="" disabled>
                             Change…
                           </option>
-                          {STATUS_OPTIONS.filter((option) => option !== raw.status).map((option) => (
+                          {statusOptions(raw).map((option) => (
                             <option key={option} value={option}>
                               {statusLabel[option]}
                             </option>
@@ -457,7 +462,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                               <Select
                                 value=""
                                 compact
-                                disabled={busyId === raw.booking_id}
+                                disabled={busyId === raw.booking_id || statusOptions(raw).length === 0}
                                 aria-label={`Change status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
                                 onChange={(event) => {
                                   const target = event.target.value
@@ -469,7 +474,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                                 <option value="" disabled>
                                   Change…
                                 </option>
-                                {STATUS_OPTIONS.filter((option) => option !== raw.status).map((option) => (
+                                {statusOptions(raw).map((option) => (
                                   <option key={option} value={option}>
                                     {statusLabel[option]}
                                   </option>

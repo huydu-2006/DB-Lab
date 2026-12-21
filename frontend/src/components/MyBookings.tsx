@@ -147,7 +147,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
               </dl>
             </div>
 
-            {!voided && !over && (
+            {!voided && !over && booking.status !== 'COMPLETED' && (
               <div className="flex shrink-0 items-center gap-2 sm:justify-end">
                 {confirming ? (
                   <>

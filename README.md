@@ -57,7 +57,7 @@ sqlcmd -S localhost\SQLEXPRESS -E -C -i backend/sql/02_seed.sql
 
 > Alternative after installing the backend dependencies (step 4): `cd backend && python -m app.db.init_db` (applies schema + seed together; `--seed-only` skips the schema). The database must already exist.
 
-Seeded sign-in accounts (dev-mode login, any password): `admin@bk88.vn` (ADMIN), `staff@bk88.vn` (STAFF), `ron@bk88.vn` and `charles@bk88.vn` (CUSTOMERs).
+For a local demo, set `DEV_AUTH_ENABLED=true` and a random `DEV_AUTH_SECRET` of at least 32 bytes in `backend/.env`. Keep this passwordless mode local. Seeded accounts: `admin@bk88.vn` (ADMIN), `staff@bk88.vn` (STAFF), `ron@bk88.vn` and `charles@bk88.vn` (CUSTOMERs).
 
 ### macOS / Linux: SQL Server in Docker
 
@@ -126,9 +126,9 @@ Start the API:
 python -m uvicorn app.main:app --reload
 ```
 
-If you see `{"status":"ok","auth_mode":"dev-fallback"}` at **http://127.0.0.1:8000/api/health** — the backend is up. The interactive API documentation is at **http://127.0.0.1:8000/docs**.
+If you see a JSON response with `"status":"ok"` at **http://127.0.0.1:8000/api/health** — the backend is up. The interactive API documentation is at **http://127.0.0.1:8000/docs**.
 
-> **Auth modes:** with `CLERK_JWKS_URL` empty the backend runs in *dev-fallback* mode: sign-up/sign-in works directly against the SQL Server `USERS` table (`POST /api/auth/dev/register`, `POST /api/auth/dev/login`). When you later adopt Clerk + Google OAuth, fill in `CLERK_JWKS_URL` and `CLERK_ISSUER` and the same endpoints switch to Clerk RS256 JWT verification — no code changes required.
+> **Auth modes** — With no auth configuration, authenticated endpoints reject requests. On a local machine, opt in to dev auth explicitly. For a shared deployment, configure `CLERK_JWKS_URL`, `CLERK_ISSUER`, and the frontend's `VITE_CLERK_PUBLISHABLE_KEY`. Configure the Clerk session token to include the user's primary email, then use `POST /api/auth/sync` to sync verified accounts. Provision staff and manager roles through the database after their Clerk identities are synced.
 
 ### 5. Set up and start the frontend (React + Vite)
 

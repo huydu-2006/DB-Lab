@@ -1,19 +1,20 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
 import { restoreSession, clearSession, type AuthSession } from './lib/api'
 
-function App() {
+function App({ signOut }: { signOut?: () => void }) {
   // Lazy init restores the session-scoped token after a page refresh.
-  const [session, setSession] = useState<AuthSession | null>(() => restoreSession())
+  const [session, setSession] = useState<AuthSession | null>(() => signOut ? null : restoreSession())
 
-  const handleLogin = (next: AuthSession) => {
+  const handleLogin = useCallback((next: AuthSession) => {
     setSession(next)
-  }
+  }, [])
 
   const handleLogout = () => {
     clearSession()
     setSession(null)
+    signOut?.()
   }
 
   return session ? (

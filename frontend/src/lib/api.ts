@@ -40,17 +40,26 @@ export class ApiError extends Error {
   }
 }
 
+let sessionTokenProvider: (() => Promise<string | null>) | undefined
+
+export function setSessionTokenProvider(provider: typeof sessionTokenProvider) {
+  sessionTokenProvider = provider
+}
+
 export async function apiFetch<T>(
   path: string,
   init: { method?: string; body?: unknown; token?: string } = {},
 ): Promise<T> {
+  const token = init.token && sessionTokenProvider ? await sessionTokenProvider() : init.token
+  if (init.token && !token) throw new ApiError(401, 'Your session has ended. Sign in again.')
+
   let response: Response
   try {
     response = await fetch(`${API_BASE}${path}`, {
       method: init.method ?? 'GET',
       headers: {
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       ...(init.body !== undefined
         ? { body: JSON.stringify(init.body) }
@@ -297,7 +306,7 @@ export const paymentsApi = {
     token: string,
     input: {
       booking_id: number
-      amount: number
+      amount?: number
       payment_type: 'DEPOSIT' | 'FULL' | 'REMAINDER' | 'REFUND'
       payment_method: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
     },

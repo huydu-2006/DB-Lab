@@ -26,14 +26,16 @@ app.include_router(services_router)
 app.include_router(bookings_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
-if not settings.clerk_enabled:
+if settings.dev_enabled:
     # Dev fallback: DB-backed sign-in/sign-up without a Clerk instance.
     app.include_router(dev_router)
 
 
 @app.get("/api/health")
 async def health() -> dict:
-    return {
-        "status": "ok",
-        "auth_mode": "clerk" if settings.clerk_enabled else "dev-fallback",
-    }
+    auth_mode = "disabled"
+    if settings.clerk_enabled:
+        auth_mode = "clerk"
+    elif settings.dev_enabled:
+        auth_mode = "dev-fallback"
+    return {"status": "ok", "auth_mode": auth_mode}

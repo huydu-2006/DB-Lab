@@ -51,12 +51,15 @@ def user_row_to_dict(row) -> dict:
     return data
 
 
-def fetch_user_by_clerk_id(conn: Connection, clerk_user_id: str) -> dict | None:
+def fetch_user_by_clerk_id(
+    conn: Connection, clerk_user_id: str, *, lock: bool = False
+) -> dict | None:
+    source = "USERS WITH (UPDLOCK, HOLDLOCK)" if lock else "USERS"
     row = conn.execute(
         text(
             "SELECT user_id, clerk_user_id, full_name, email, phone, "
             "       auth_provider, role, team_name "
-            "FROM USERS WHERE clerk_user_id = :cid"
+            f"FROM {source} WHERE clerk_user_id = :cid"
         ),
         {"cid": clerk_user_id},
     ).mappings().first()

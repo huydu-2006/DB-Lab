@@ -1,6 +1,8 @@
 """Analytical reports for the Admin dashboard, over the schema's views."""
 
-from datetime import date, timedelta
+from datetime import timedelta
+
+from app.core.clock import now_vn
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import text
@@ -16,7 +18,7 @@ async def revenue_report(
     days: int = Query(default=30, ge=1, le=366),
     user: dict = Depends(require_role("ADMIN")),
 ) -> dict:
-    to_date = date.today()
+    to_date = now_vn().date()
     from_date = to_date - timedelta(days=days - 1)
 
     with engine.connect() as conn:

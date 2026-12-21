@@ -5,7 +5,7 @@ Two modes (Clerk + Google OAuth, with a dev fallback):
 * Production (CLERK_JWKS_URL set): Bearer tokens are Clerk RS256 session
   JWTs, verified against Clerk's JWKS endpoint (works for Google OAuth and
   email/password sign-ins alike — Clerk issues the same session tokens).
-* Dev fallback (CLERK_JWKS_URL empty): local HS256 tokens minted by
+* Dev fallback (DEV_AUTH_ENABLED, with CLERK_JWKS_URL empty): local HS256 tokens minted by
   /api/auth/dev/* so sign-in/sign-up against SQL Server works without a Clerk
   account. Credentials themselves remain Clerk's job in production; the DB
   stores only profile data plus the clerk_user_id linkage.
@@ -19,7 +19,8 @@ import time
 from typing import Any
 
 import jwt
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 
 from app.core.config import settings
@@ -50,6 +51,8 @@ def verify_token(token: str) -> dict[str, Any]:
                 audience=settings.clerk_audience or None,
                 options={"require": ["exp", "sub"]},
             )
+        if not settings.dev_enabled:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Authentication is disabled")
         return jwt.decode(
             token,
             settings.dev_auth_secret,
@@ -62,7 +65,10 @@ def verify_token(token: str) -> dict[str, Any]:
             status.HTTP_401_UNAUTHORIZED,
             detail="Session token expired; please sign in again",
         ) from exc
-    except jwt.InvalidTokenError as exc:
+    except jwt.PyJWKClientConnectionError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Sign-in provider is unavailable") from exc
+    except (jwt.InvalidTokenError, jwt.PyJWKClientError) as exc:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, detail=f"Invalid session token: {exc}"
         ) from exc
@@ -97,17 +103,16 @@ def derive_provider(claims: dict[str, Any]) -> str:
     return "CLERK"
 
 
-def get_token(request: Request) -> str:
-    """Extract the Bearer token from the Authorization header."""
-    auth = request.headers.get("Authorization", "")
-    scheme, _, param = auth.partition(" ")
-    if scheme.lower() != "bearer" or not param.strip():
+def get_token(credentials: HTTPAuthorizationCredentials | None = Depends(
+    HTTPBearer(auto_error=False)
+)) -> str:
+    if credentials is None or not credentials.credentials.strip():
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED,
             detail="Missing Bearer token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return param.strip()
+    return credentials.credentials.strip()
 
 
 async def get_current_claims(token: str = Depends(get_token)) -> dict[str, Any]:

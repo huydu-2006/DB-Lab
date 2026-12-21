@@ -14,12 +14,17 @@ const ClerkProvider = lazy(() =>
   import('@clerk/clerk-react').then((module) => ({ default: module.ClerkProvider })),
 )
 
+// eslint-disable-next-line react-refresh/only-export-components -- entry file, never hot-swapped
+const ClerkApp = lazy(() =>
+  import('./components/ClerkApp').then((module) => ({ default: module.ClerkApp })),
+)
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {clerkKey ? (
       <Suspense fallback={null}>
         <ClerkProvider publishableKey={clerkKey}>
-          <App />
+          <ClerkApp />
         </ClerkProvider>
       </Suspense>
     ) : (

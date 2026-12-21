@@ -355,6 +355,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     extras: BookingExtra[],
     payment: BookingPayment,
   ) => {
+    if (!apiUp && token && token !== 'demo') {
+      setDialogError('Live booking is unavailable. Try again when the server is reachable.')
+      return
+    }
     // ----- live path: transactional create via the API -----
     if (apiUp && token && token !== 'demo') {
       setDialogBusy(true)
@@ -386,7 +390,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           if (payment.deposit) {
             await paymentsApi.record(token, {
               booking_id: created.booking_id,
-              amount: Math.round(created.pitch_amount * 0.3),
               payment_type: 'DEPOSIT',
               payment_method: payment.method as 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD',
             })

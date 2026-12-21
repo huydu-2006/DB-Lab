@@ -5,19 +5,20 @@ JWT (email/password or Google OAuth), then POST /api/auth/sync upserts the
 user into USERS keyed by clerk_user_id. Each later request carries the same
 Bearer token; GET /api/auth/me loads the DB profile and role.
 
-Dev fallback (Clerk not configured): /api/auth/dev/register and
+Dev authentication (explicitly enabled with Clerk off): /api/auth/dev/register and
 /api/auth/dev/login sign users up/in directly against the database and mint
 local HS256 tokens, so the full flow is demonstrable without a Clerk account.
 """
 
+from contextlib import contextmanager
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
+from sqlalchemy.exc import IntegrityError
 
-from app.core.config import settings
 from app.core.security import (
     create_dev_token,
     derive_provider,
@@ -41,11 +42,11 @@ class UserOut(BaseModel):
 
 
 class DevRegisterIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=150)
     phone: str | None = Field(default=None, max_length=20)
     team_name: str | None = Field(default=None, max_length=150)
-    role: str = Field(default="CUSTOMER", pattern="^(CUSTOMER|STAFF|ADMIN)$")
 
 
 class DevLoginIn(BaseModel):
@@ -55,6 +56,20 @@ class DevLoginIn(BaseModel):
 class TokenOut(BaseModel):
     token: str
     user: UserOut
+
+
+@contextmanager
+def _user_write():
+    try:
+        with engine.begin() as conn:
+            yield conn
+    except IntegrityError as exc:
+        if any(name in str(exc.orig) for name in (
+            "UQ_USERS_clerk_id", "UQ_USERS_email", "UQ_USERS_phone",
+        )):
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                detail="This identity, email or phone is already registered") from exc
+        raise
 
 
 def _user_exists(conn: Connection, email: str) -> dict | None:
@@ -82,8 +97,8 @@ def _upsert_from_claims(claims: dict) -> UserOut:
     full_name = (claims.get("name") or (email or "").split("@")[0])[:150]
     phone = (claims.get("phone_number") or None)
 
-    with engine.begin() as conn:
-        existing = fetch_user_by_clerk_id(conn, clerk_user_id)
+    with _user_write() as conn:
+        existing = fetch_user_by_clerk_id(conn, clerk_user_id, lock=True)
         if existing is None:
             conn.execute(
                 text(
@@ -143,7 +158,7 @@ dev_router = APIRouter(prefix="/api/auth/dev", tags=["auth-dev"])
 @dev_router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 async def dev_register(payload: DevRegisterIn) -> TokenOut:
     """Dev-only sign-up: creates the USERS row and returns a local token."""
-    with engine.begin() as conn:
+    with _user_write() as conn:
         if _user_exists(conn, payload.email.lower()):
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
@@ -153,7 +168,7 @@ async def dev_register(payload: DevRegisterIn) -> TokenOut:
             text(
                 "INSERT INTO USERS (clerk_user_id, full_name, email, phone, "
                 "                   team_name, auth_provider, role) "
-                "VALUES (:cid, :name, :email, :phone, :team, 'CLERK', :role)"
+                "VALUES (:cid, :name, :email, :phone, :team, 'CLERK', 'CUSTOMER')"
             ),
             {
                 "cid": f"user_{uuid4().hex[:25]}",
@@ -161,7 +176,6 @@ async def dev_register(payload: DevRegisterIn) -> TokenOut:
                 "email": payload.email.lower(),
                 "phone": payload.phone,
                 "team": payload.team_name,
-                "role": payload.role,
             },
         )
         user = _user_exists(conn, payload.email.lower())

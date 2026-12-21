@@ -5,8 +5,8 @@ Last checked: 2026-12-20. Read this before starting work. Older notes are in the
 ## State
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
-- **Database:** 8 tables, 5 triggers, 3 views. Schema and seed are safe to re-run.
-- **Backend:** auth, fields, bookings, payments, services and reports. Auth runs in dev-fallback mode; Clerk is wired in but not switched on.
+- **Database:** 8 tables, 6 triggers, 3 views. Schema and seed are safe to re-run.
+- **Backend:** auth, fields, bookings, payments, services and reports. Auth requires Clerk configuration or an explicit local dev opt-in.
 - **Frontend:** Find a pitch, booking dialog, My bookings, Staff & revenue. The current look is "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **Not built:** see "In this spec but not in the UI yet" in `SPEC.md` section 2.
 - **No CI.** The checks in `AGENTS.md` only run if you run them.
@@ -17,25 +17,15 @@ Last full check (2026-12-20, SQL Server in Docker on macOS): backend 36 passed w
 
 Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Remove a line when you fix it.
 
-**High**
-
-1. **Double booking through a status change.** `trg_bookings_no_overlap_upd` only checks when the field, date or time changes. Cancel booking A, book the same slot as B, then have staff set A to `CONFIRMED`: both are active.
-2. **Refunds raise revenue.** `vw_revenue_daily` adds `REFUND` rows instead of subtracting them, and `paid_amount` uses the same kind of sum. `POST /api/payments` also lets a customer record a `REFUND` of any amount on their own booking, and refuses refunds on cancelled bookings.
-
-**Medium**
-
-3. Nothing stops a maintenance window from covering an existing booking.
-4. For maintenance that spans several days, the days in between show every slot as free, but booking them returns 409 (`covered_minutes` in `scheduling.py` compares times without dates).
-5. Cancelling a booking does not return its services to `SERVICES.stock_quantity`.
-6. `PRICING_RULES` accepts overlapping time windows for the same pitch and day.
-7. Pitch cards show the weekday price and "+15%" at weekends, while the server charges +10%, and +25% from 17:00.
+1. `PRICING_RULES` accepts overlapping time windows for the same pitch and day.
+2. Pitch cards show the weekday price and "+15%" at weekends, while the server charges +10%, and +25% from 17:00.
 
 **Low**
 
-8. `vw_customer_stats.lifetime_value` counts cancelled bookings.
-9. The seeded 1.5-hour booking is priced 483,000 ₫; the pricing rules give 724,500 ₫ on a weekday.
-10. `init_db` does not create the database. `ensure_database()` in `session.py` does, but nothing calls it.
-11. "Today" in the backend follows the host clock, so it is wrong on a server outside Vietnam time (from reading the code).
+3. `vw_customer_stats.lifetime_value` counts cancelled bookings.
+4. The seeded 1.5-hour booking is priced 483,000 ₫; the pricing rules give 724,500 ₫ on a weekday.
+5. `init_db` does not create the database. `ensure_database()` in `session.py` does, but nothing calls it.
+6. SQL seed dates and legacy SQL timestamp defaults still follow the database host clock.
 
 **Database design**
 
@@ -47,6 +37,13 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 ## Recent work
 
 Newest first.
+
+### 2026-12-21 · Authentication, booking integrity, and payments
+
+- Local dev authentication is opt-in. Registration creates customer accounts and Clerk-backed requests use refreshed session tokens.
+- Booking and maintenance now check full time intervals. The API enforces the Vietnam booking window and lifecycle. Cancellation returns stock and closes pending deposits.
+- Customer deposits await staff confirmation. Refunds reduce balances and revenue. Manual refunds require an administrator.
+- Reapply `01_schema.sql` on existing databases. Live Clerk sign-in, SQL Server regressions, and concurrent database behavior still need verification. Review existing overlaps and historical payments before release.
 
 ### 2026-12-21 · PRODUCT.md merged into SPEC.md (branch `chore/merge-product-into-spec`)
 

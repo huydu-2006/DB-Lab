@@ -20,6 +20,11 @@ TEST_DB_URL = os.environ.get(
     "%3BTrusted_Connection%3Dyes%3BTrustServerCertificate%3Dyes",
 )
 os.environ["DATABASE_URL"] = TEST_DB_URL
+os.environ["DEV_AUTH_ENABLED"] = "true"
+os.environ["DEV_AUTH_SECRET"] = "isolated-test-environment-secret-0123456789"
+os.environ["CLERK_JWKS_URL"] = ""
+os.environ["CLERK_ISSUER"] = ""
+
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
