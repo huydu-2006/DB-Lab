@@ -19,7 +19,7 @@ USERS ||--o{ PAYMENTS : "records (staff)"   (recorded_by, nullable)
 
 The schema follows 3NF, with these deliberate exceptions:
 
-- `FIELDS.address` determines `district`, `latitude` and `longitude`, so pitches at the same venue repeat them (Courts 1 and 2). A `VENUES` table would remove this; it was left out to keep the 8-table design.
+- `FIELDS.address` determines `district`, `latitude` and `longitude`, so the 8 courts, all at the one BK-88 Arena address, repeat them. A `VENUES` table would remove this; it was left out to keep the 8-table design.
 - `FIELDS.amenities` is a comma-separated list, which is not even 1NF. It is display-only and never queried.
 - `FIELDS.rating` and `review_count` are sample figures with no source table.
 - `BOOKINGS.service_amount` is a stored sum, kept in sync by triggers.
@@ -86,7 +86,7 @@ All UNIQUE keys are backed by indexes automatically; CHECK-constrained `NVARCHAR
 ## 5. Currency & Encoding
 
 - **VND amounts:** `DECIMAL(12,2)` — exact arithmetic, no float drift. Amounts are whole-VND at the application layer.
-- **Encoding:** `NVARCHAR` (UTF-16) for Vietnamese names/addresses (`Sân Tao Đàn`, `Phan Đăng Lưu`); string comparisons follow the database's case-insensitive collation (emails are matched case-insensitively — the dev-register duplicate test relies on it).
+- **Encoding:** `NVARCHAR` (UTF-16) for Vietnamese names/addresses (`Phan Đăng Lưu`, `Bình Thạnh`); string comparisons follow the database's case-insensitive collation (emails are matched case-insensitively — the dev-register duplicate test relies on it).
 - **Time:** `DATE` + `TIME` for bookings (matches frontend slot grid), `DATETIME2` for payments/maintenance. App business timezone is `Asia/Ho_Chi_Minh` (frontend `APP_TIME_ZONE`); the DB stores wall-clock times. `GETDATE()` follows the server clock, so run SQL Server on Vietnam time (`TZ` in the README's Docker command).
 
 ## 6. Analytical Read Models (spec §3.2-F)

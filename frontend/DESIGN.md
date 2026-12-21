@@ -215,7 +215,7 @@ The system explicitly replaces the former **Matchday Ticket** look (navy header,
 
 **Key Characteristics:**
 - Strictly monochrome chrome (`canvas`, `ink`, `ink-muted`, hairline rules) paired with colour quarantined inside inlaid availability bands, slot grids, and state marks.
-- Zero-echo **Guide-Words Bar** beneath the header names the court span (`Sân Kỳ Hòa — Rạch Miễu Pitch`), booking serial span (`BK-1001 — BK-1002`), or desk schedule (`06:00–23:00 (ICT)`), plus DB-lock / offline-demo mode.
+- Zero-echo **Guide-Words Bar** beneath the header names the court span (`BK-88 Arena – Court 1 — BK-88 Arena – Court 8`), booking serial span (`BK-1001 — BK-1002`), or desk schedule (`06:00–23:00 (ICT)`), plus DB-lock / offline-demo mode.
 - Sticky **Left Shoulder Filter Rail** (`252px` on `lg+`) uses hairline-underlined index rows (bold `2px` ink underline when active, zero black blocks on desktop) with live tabular counts.
 - Paired self-hosted variable typography: **Source Serif 4** upright (`600–700`, `font-display`) for headings, pitch names, and key figures, **Source Serif 4 italic** (`400–600`) for pitch taxonomy and quiet editorial notes, and **Public Sans** for UI controls, body copy, and tabular data.
 - Double-hairline lexicon plate borders (`plate-frame` / `plate-frame-muted`, `2px` radius), flat paper elevation (no card hover lifts), unboxed engraved `Logo` (`BK-88 | STADIUM`), unboxed square-mark `StatusPill`, and `44px` minimum mobile touch targets below `sm`.
