@@ -1,7 +1,7 @@
 -- ============================================================================
 -- BK-88 Stadium — seed data (T-SQL, idempotent).
 -- Pitches mirror frontend/src/lib/data.ts; services and pricing rules mirror
--- PLAN.md (Water, Ball Rental, Bibs, Referee; prime-time surcharge from
+-- the original scope (Water, Ball Rental, Bibs, Referee; prime-time surcharge from
 -- booking.ts: >= 17:00 is prime at +15%; weekend rates +10%/+25%).
 -- Run after 01_schema.sql (or via: python -m app.db.init_db).
 -- ============================================================================
@@ -130,7 +130,7 @@ WHERE NOT EXISTS (
 GO
 
 -- ----------------------------------------------------------------------------
--- SERVICES — add-on matchday catalogue (PLAN.md: Water, Ball Rental, Bibs, Referee)
+-- SERVICES — add-on matchday catalogue (Water, Ball Rental, Bibs, Referee)
 -- ----------------------------------------------------------------------------
 IF NOT EXISTS (SELECT 1 FROM dbo.SERVICES WHERE name = N'Bottled Water')
 INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity)

@@ -1,4 +1,4 @@
-"""Pitch & availability endpoints (public reading, per PLAN.md)."""
+"""Pitch & availability endpoints (public reading)."""
 
 from datetime import date
 

@@ -1,7 +1,6 @@
 ---
 name: BK-88 Stadium
 description: Editorial grounds lexicon with bordered colour plates for reliable football pitch booking.
-world: rw-lexicon-shoulder-and-plate
 colors:
   canvas: "#f6f3eb"
   surface: "#ffffff"
@@ -197,6 +196,13 @@ components:
 
 # Design System: BK-88 Stadium
 
+## How to use this document
+
+- **The frontmatter is normative.** Its colors, type, radii, spacing and component values match the `@theme` tokens in `src/index.css` and the primitives in `src/components/ui/`. If they disagree, fix whichever is wrong in the same commit; never leave them apart.
+- **The prose explains the rules** behind the tokens: what each color may mean, where it may appear, and the named rules and Do's and Don'ts that keep the look consistent.
+- **Refinements keep this identity.** A different look, a dark theme or a new accent color is a redesign and needs the user's request; a redesign rewrites this file instead of patching it.
+- **Before finishing UI work,** go through the checklist in "Checking UI work" at the end.
+
 ## Overview
 
 **Creative North Star: "Grounds Lexicon & Plate"**
@@ -389,3 +395,17 @@ Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), an
 - **Don't** add decorative rotated rubber stamps (`ISSUED` / `VOID`); use `StatusMark` and clean vermilion strikethroughs for cancelled/no-show plates.
 - **Don't** repeat the offline demo badge inside tab headers when the Guide-Words bar already displays `OFFLINE DEMO · SAMPLE DATA`.
 - **Don't** add icons to header nav tabs or `Book` buttons.
+
+## Checking UI work
+
+Run through this list with `npm run dev` open at 1440×900 (the main target) and 390×844, in offline demo mode and, when SQL Server is running, in live mode.
+
+- **Tokens only.** This finds hard-coded hex values and raw Tailwind palette colors in TSX; it must print nothing:
+  `grep -rnE "#[0-9a-fA-F]{3}\b|#[0-9a-fA-F]{6}\b|(bg|text|border|ring|fill|stroke)-(gray|slate|zinc|neutral|stone|red|green|blue|amber|emerald|yellow|orange)-[0-9]" src --include=*.tsx`
+- **Colour Quarantine.** Header, guide-words bar, tabs, shoulder filters and resting buttons are monochrome; green, amber and vermilion appear only where the Colors section allows.
+- **Contrast.** Body text and status text reach 4.5:1 against their background, large serif headings 3:1. Struck (cancelled, no-show) plates keep full-contrast text.
+- **Touch and focus.** Every control is at least 44px tall below `sm`, and keyboard focus shows the `2px ink` outline.
+- **No overflow at 390px.** Long Vietnamese names and addresses truncate or wrap; the page never scrolls sideways.
+- **Numbers.** Money, times, counts and `BK-xxxx` serials are tabular; prices in live mode come from the server's `price_per_hour`.
+- **States.** Loading, empty, error and fully-booked states are covered, not only the happy path.
+- **Then** `npm run test`, `npm run lint` and `npm run build`.

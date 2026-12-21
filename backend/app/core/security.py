@@ -1,6 +1,6 @@
 """Token verification and RBAC dependencies.
 
-Two modes (see PLAN.md "Clerk + Google OAuth" with a dev fallback):
+Two modes (Clerk + Google OAuth, with a dev fallback):
 
 * Production (CLERK_JWKS_URL set): Bearer tokens are Clerk RS256 session
   JWTs, verified against Clerk's JWKS endpoint (works for Google OAuth and

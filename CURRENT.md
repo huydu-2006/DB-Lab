@@ -1,10 +1,10 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-20. Read this before starting work. Older notes are in [`docs/history.md`](docs/history.md).
+Last checked: 2026-12-20. Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
-- **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server. All items in `PLAN.md` are done.
+- **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 5 triggers, 3 views. Schema and seed are safe to re-run.
 - **Backend:** auth, fields, bookings, payments, services and reports. Auth runs in dev-fallback mode; Clerk is wired in but not switched on.
 - **Frontend:** Find a pitch, booking dialog, My bookings, Staff & revenue. The current look is "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
@@ -48,18 +48,25 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 
 Newest first.
 
+### 2026-12-21 · Impeccable dropped (branch `chore/drop-impeccable`)
+
+- The repo no longer uses the Impeccable skill. Deleted `frontend/.impeccable/design.json` and the Impeccable marker in `PRODUCT.md`; `.gitignore` now ignores any leftover `.impeccable/` folder.
+- `AGENTS.md` "UI design" no longer needs a tool: `frontend/DESIGN.md` stays the visual source of truth, kept in sync with `index.css` by hand.
+- `frontend/DESIGN.md` gained "How to use this document" and a "Checking UI work" checklist that replaces the detector.
+- Deleted `docs/history.md`: the old log was mostly obsolete (MySQL, past designs) and git history keeps it. The one decision not recorded elsewhere, why `FIELDS` stores coordinates, moved to `backend/sql/DESIGN.md`.
+- Deleted `PLAN.md`: its scope was finished and is covered by `project_specification.md` and `PRODUCT.md`. References in docs and code comments removed.
+
 ### 2026-12-20 · Agent instructions refreshed (branch `chore/refresh-agent-instructions`)
 
-- `CURRENT.md` rewritten as a short state page; the old log moved to `docs/history.md`.
+- `CURRENT.md` rewritten as a short state page; the old log moved to `docs/history.md` (since deleted).
 - `README.md`: added SQL Server in Docker for macOS and Linux. `AGENTS.md`: added time zone, weekend pricing, live design check and handoff rules.
-- `project_specification.md`: removed dark-mode claims and the "backend pending" status. Links to a local `D:` drive fixed there and in `PLAN.md`.
+- `project_specification.md`: removed dark-mode claims and the "backend pending" status. Links to a local `D:` drive fixed there and in `PLAN.md` (since deleted).
 - Checked every document against the code and the live schema, and fixed what disagreed: the spec's ERD (now all 74 columns) and API list, the normalization and audit claims in `backend/sql/DESIGN.md`, radii, borders and colour usage in `frontend/DESIGN.md`, and the Node.js version in `README.md`.
-- `frontend/.impeccable/design.json` still has the old surcharge-label wording. It must not be edited by hand, so the next design change should run `/impeccable document`.
 - `PRODUCT.md` translated from Vietnamese to English, so all project documents are in one language.
 - Removed `skills/`: generic Postgres/Prisma advice that contradicted the fixed stack.
 - Not checked: the ODBC Driver 18 install on macOS. The checks above ran through `pymssql` instead.
 
 ### 2026-12-20 · Grounds Lexicon & Plate design (PR #7)
 
-- Replaced the matchday ticket look. Details are in `docs/history.md` and `frontend/DESIGN.md`.
+- Replaced the matchday ticket look. Details are in `frontend/DESIGN.md`.
 - It was finished without SQL Server. Live mode has since been opened for sign-in, Find a pitch and Staff & revenue only; booking through the UI in live mode is still unchecked.

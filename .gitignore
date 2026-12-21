@@ -232,5 +232,4 @@ Desktop.ini
 .claude/
 .codex/
 .opencode/
-**/.impeccable/*
-!**/.impeccable/design.json
+**/.impeccable/
