@@ -241,7 +241,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 ### Neutral
 - **Uncoated Paper** (`canvas`): global page ground, sticky header, guide-words bar, `StatStrip` cells, `BookingPlate` shoulder column, modal footer tint, and `EmptyState` icon box.
 - **Plate Stock** (`surface`): bordered pitch plates, booking plates, ledger panels, modal panels, login form plate, inputs, selects, and secondary buttons.
-- **Plate Tint** (`plate-tint`): subtle inner frame fill inside `PitchCard`, `BookingDialog` slot grid, recorded booking summary box, and `SampleBookingPlate` preview.
+- **Plate Tint** (`plate-tint`): subtle inner frame fill inside `PitchCard`, `BookingDialog` slot grid, recorded booking summary box, and the ground of the login `GroundPlan`.
 - **Pale Stock** (`surface-muted`): mobile nav track, login mode-switch track, disabled primary button fill, past cells in `DayStrip`, taken slot cells, fully-booked `StatusPill`, hover fill for shoulder filters and secondary buttons.
 - **Engraving Ink** (`ink`): primary text, serif headings, resting primary button fill, active shoulder filter and segmented-control fill, `1px` plate borders, `2px` header/table bottom rules, booked cells in `DayStrip`, `Completed` mark, and the `Logo` ball mark.
 - **Faded Ink** (`ink-muted`): secondary copy, guide-words text, uppercase `field-label`, inactive nav tabs, addresses, amenities list, and subtle timestamps.
@@ -258,7 +258,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 
 **The Engraving Paper Rule.** Every surface belongs to the paper/ink ramp (`canvas`, `surface`, `plate-tint`, `surface-muted`, `ink`, `ink-muted`, `line`, `line-strong`). Never introduce raw Tailwind grays or hardcoded hex values in TSX.
 
-**The Fixed-Meaning Pigment Rule.** Turf green means open standard time, selected booking range, or confirmed. Floodlight amber means prime time (`17:00+`) or pending desk confirmation. Vermilion means error, conflict, cancellation, or no-show.
+**The Fixed-Meaning Pigment Rule.** Turf green means open standard time, selected booking range, or confirmed. Floodlight amber means prime time (`17:00+`) or pending desk confirmation. Vermilion means error, conflict, cancellation, or no-show. One exception: in the login `GroundPlan` turf green is a picture of the turf, not a status.
 
 ## Typography
 
@@ -291,7 +291,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 - **Pitch Plate Grid:** single column below `xl`, two equal-height columns at `xl+` (`gap-5`), each `<li>` carrying `min-w-0` so long Vietnamese addresses truncate cleanly with zero horizontal overflow at `390px`.
 - **My bookings:** single column up to `56rem` (`max-w-4xl`) with its desktop heading rule matched to the same width, opening with a hairline `StatStrip`, optional Search/Sort from 4+ bookings, then `Upcoming` and `Played & cancelled` lists of `BookingPlate` rows.
 - **Admin & revenue:** full container width with `StatStrip` (ADMIN only), bordered `Bookings` ledger panel (stacked hairline rows below `md`, ruled table on `md+`), and `Top customers` hairline list (ADMIN only).
-- **Login:** two-column light spread (`md:grid-cols-[1.05fr_1fr]`) divided by a vertical `1px` rule — left panel carries `Logo`, serif hero, short DB-guarantee copy, and flat `SampleBookingPlate`; right panel centres the bordered sign-in plate.
+- **Login:** two-column light spread (`md:grid-cols-[1.05fr_1fr]`) divided by a vertical `1px` rule — left panel carries `Logo`, serif hero, two or three plain sentences for players (no database terms) with the venue `MapLink`, and the framed `GroundPlan` (hidden below `md`, so the form comes first on phones); right panel centres the bordered sign-in plate.
 - **Spacing Rhythm:** `4px` base step; tight `6–8px` in chip/control groups, `14–20px` inside plates, `24–32px` between major columns and sections.
 
 ## Elevation & Depth
@@ -338,11 +338,14 @@ Decisive, flat engraving-ink controls via `buttonClass()` (`components/ui/button
 - Footer: hairline middot amenities list (`Floodlights · Parking · Café`) paired with the single `Book` primary button.
 
 ### Booking Plate (`BookingPlate` — Signature Component)
-Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), and `SampleBookingPlate` on `Login` (no decorative preview strip).
+Appears on `MyBookings` and `BookingDialog` post-create confirmation (`issued`).
 - Double-hairline `plate-frame` (`plate-frame-muted bg-plate-tint` when `struck`), `2px` radius, `p-[4px]` outer gutter so the monochrome shoulder never paints over the inset hairline.
 - Left monochrome **shoulder column** (`bg-canvas/70`, `sm:w-44`, separated by `1px line` border): weekday (`field-label`), serif date, `Time` (`field-label`), bold tabular time range, and uppercase database serial (`BK-xxxx`).
 - Right body: serif pitch name, `MapLink` (where address exists), `PlateField` (`dt` uppercase label + `dd` value) rows, and Cancel/Keep controls.
 - Cancelled and no-show plates use `plate-frame-muted bg-plate-tint` with a `bg-surface-muted/60` shoulder while keeping all text and marks at full opacity (`>=4.5:1`), pairing vermilion-tinted strikethroughs (`line-through decoration-danger/70`) on pitch name and time range with no rotated stamp overlays.
+
+### Ground Plan (`GroundPlan`)
+- Login only: a `plate-frame` colour plate with the eight courts drawn at relative size by format. `brand-strong` turf, `surface` lines, serif court number in the centre circle; natural grass gets `brand` mown stripes, artificial turf stays plain. Format names sit below the frame, under their column.
 
 ### Day Strip (`DayStrip`)
 - One `14px`-tall bar per 30-minute slot (`gap-px`, `1px` radius): **Standard free** `brand`, **Prime free (`17:00+`)** `prime-strong`, **Booked** `ink`, **Maintenance** `danger`, **Past** `surface-muted`, underlined by a `2px` `prime-strong` bar across prime columns.
