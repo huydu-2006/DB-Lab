@@ -11,7 +11,7 @@ import type { Booking, Pitch } from './types'
 const SAMPLE_TEAMS = ['FC Bình Thạnh', 'Sài Gòn Old Boys', 'Kỹ sư Bách Khoa', 'Hội đá thứ Năm']
 const DEMO_USER_ID = 1
 const DEMO_USER_NAME = 'You (demo account)'
-const MAX_GAME_SLOTS = 4
+const MAX_GAME_SLOTS = 120 / SLOT_MINUTES
 
 /** Groups sorted "HH:MM" slot starts into contiguous [start, end) runs. */
 export function slotRuns(starts: string[]): { start: string; end: string; slots: string[] }[] {

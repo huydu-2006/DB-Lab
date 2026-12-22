@@ -4,7 +4,6 @@ import { pitches } from './data'
 import {
   applyOfflineCreateWalkIn,
   getWalkInSlotStates,
-  isRunningSlot,
   isWalkInBooking,
   matchesAdminBookingQuery,
   validateWalkInDraft,
@@ -68,15 +67,13 @@ describe('matchesAdminBookingQuery', () => {
   })
 })
 
-describe('getWalkInSlotStates & isRunningSlot', () => {
-  it('keeps the currently running 30-minute slot free for walk-ins while hiding finished ones', () => {
-    // At 17:15 (17.25), 16:30–17:00 is past, 17:00–17:30 is running & free!
-    const slots = getWalkInSlotStates(court1, TODAY, [], [], 17.25, TODAY, [])
+describe('getWalkInSlotStates', () => {
+  it('keeps the currently running quarter hour free for walk-ins while hiding finished ones', () => {
+    // At 17:10, 16:45–17:00 is past and 17:00–17:15 is running.
+    const slots = getWalkInSlotStates(court1, TODAY, [], [], 17 + 10 / 60, TODAY, [])
     const byStart = new Map(slots.map((slot) => [slot.start, slot]))
-    expect(byStart.get('16:30')?.state).toBe('past')
+    expect(byStart.get('16:45')?.state).toBe('past')
     expect(byStart.get('17:00')?.state).toBe('free')
-    expect(isRunningSlot(byStart.get('17:00')!, TODAY, TODAY, 17.25)).toBe(true)
-    expect(isRunningSlot(byStart.get('17:30')!, TODAY, TODAY, 17.25)).toBe(false)
   })
 
   it('marks active walk-ins as taken and ignores cancelled/no-show walk-ins', () => {
@@ -133,6 +130,21 @@ describe('validateWalkInDraft', () => {
       duration_minutes: 90,
       walk_in: { name: 'Anh Nam', phone: null },
     })
+  })
+
+  it('accepts quarter-hour lengths from 1h to 3h only', () => {
+    const draft = (durationHours: number) =>
+      validateWalkInDraft({
+        fieldId: 1,
+        bookingDate: TODAY,
+        startTime: '17:15',
+        durationHours,
+        guestName: 'Anh Nam',
+        guestPhone: '',
+        today: TODAY,
+      })
+    expect(draft(1.25)).toMatchObject({ start_time: '17:15', duration_minutes: 75 })
+    for (const hours of [0.75, 1.1, 3.25]) expect('error' in draft(hours)).toBe(true)
   })
 
   it('rejects blank guest names, past dates, dates past 14 days, and missing start times', () => {
@@ -203,13 +215,13 @@ describe('applyOfflineCreateWalkIn', () => {
     })
     if ('error' in validated) throw new Error(validated.error)
 
-    // At 17:15, 17:00 is the running slot — allowed for walk-in!
+    // At 17:10, 17:00 is the running slot — allowed for walk-in!
     const created = applyOfflineCreateWalkIn({
       pitch: court1,
       payload: validated,
       bookings: [],
       existingWalkIns: [],
-      nowHour: 17.25,
+      nowHour: 17 + 10 / 60,
       today: TODAY,
       maintenanceWindows: [],
     })
@@ -233,7 +245,7 @@ describe('applyOfflineCreateWalkIn', () => {
         payload: validated,
         bookings: [],
         existingWalkIns: [created],
-        nowHour: 17.25,
+        nowHour: 17 + 10 / 60,
         today: TODAY,
         maintenanceWindows: [],
       }),

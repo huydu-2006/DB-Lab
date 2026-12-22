@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
-  DURATION_OPTIONS,
   PRIME_SURCHARGE,
+  SLOT_MINUTES,
   availableStarts,
+  bookableRuns,
+  bookableStarts,
   bookingDates,
   buildSlots,
   canCancelBooking,
@@ -15,6 +17,7 @@ import {
   longestFit,
   quickStartOptions,
   sampleTakenSlots,
+  startProblem,
   summarizeDay,
   summarizeDayRates,
   isPrimeTime,
@@ -22,9 +25,11 @@ import {
   priceRanges,
   priceWindow,
   slotPrice,
+  tidierStart,
 } from './booking'
-import type { SlotState } from './booking'
+import type { Slot, SlotState } from './booking'
 import { pitches } from './data'
+import { endTimeOf } from './format'
 import type { Booking, Pitch } from './types'
 
 const TODAY = '2026-11-07'
@@ -58,23 +63,23 @@ function booking(overrides: Partial<Booking> & Pick<Booking, 'pitchId' | 'startT
 }
 
 describe('buildSlots', () => {
-  it('covers every 30-minute start between opening and closing', () => {
+  it('covers every quarter hour between opening and closing', () => {
     const slots = buildSlots(court1)
     expect(slots[0]).toBe('06:00')
-    expect(slots.at(-1)).toBe('22:30')
-    expect(slots).toHaveLength(34)
+    expect(slots.at(-1)).toBe('22:45')
+    expect(slots).toHaveLength(68)
   })
 
   it('omits a final slot that would run past closing', () => {
-    expect(buildSlots({ ...court1, openAt: '21:00', closeAt: '21:45' })).toEqual(['21:00'])
+    expect(buildSlots({ ...court1, openAt: '21:00', closeAt: '21:40' })).toEqual(['21:00', '21:15'])
   })
 
   it('respects non-round opening hours', () => {
     const pitch: Pitch = { ...court1, openAt: '06:30', closeAt: '21:00' }
     const slots = buildSlots(pitch)
     expect(slots[0]).toBe('06:30')
-    expect(slots.at(-1)).toBe('20:30')
-    expect(slots).toHaveLength(29)
+    expect(slots.at(-1)).toBe('20:45')
+    expect(slots).toHaveLength(58)
   })
 })
 
@@ -124,16 +129,16 @@ describe('getSlotStates', () => {
 
   it('ignores bookings on other pitches and dates', () => {
     const booked = booking({ pitchId: 2, startTime: '20:00', endTime: '21:00' })
-    expect(freeSlotCount(court1, TOMORROW, [booked], 10)).toBe(34)
+    expect(freeSlotCount(court1, TOMORROW, [booked], 10)).toBe(68)
     expect(
       freeSlotCount(court1, TOMORROW, [{ ...booked, pitchId: 1, date: '2026-11-09' }], 10),
-    ).toBe(34)
+    ).toBe(68)
   })
 
   it('ignores cancelled and no-show bookings', () => {
     const cancelled = booking({ pitchId: 1, date: TOMORROW, startTime: '10:00', endTime: '11:00', status: 'CANCELLED' })
     const noShow = booking({ pitchId: 1, date: TOMORROW, startTime: '12:00', endTime: '13:00', status: 'NO_SHOW' })
-    expect(freeSlotCount(court1, TOMORROW, [cancelled, noShow], 10)).toBe(34)
+    expect(freeSlotCount(court1, TOMORROW, [cancelled, noShow], 10)).toBe(68)
   })
 })
 
@@ -246,8 +251,8 @@ describe('priceBooking', () => {
     const slots = getSlotStates(court1, TOMORROW, [], 10)
     const index = slots.findIndex((slot) => slot.start === start)
     const expected = slots
-      .slice(index, index + duration * 2)
-      .reduce((sum, slot) => sum + slot.price / 2, 0)
+      .slice(index, index + duration * 4)
+      .reduce((sum, slot) => sum + slot.price / 4, 0)
     expect(priceBooking(court1, start, duration).total).toBe(expected)
   })
 
@@ -259,24 +264,29 @@ describe('priceBooking', () => {
 })
 
 describe('priceWindow', () => {
-  const grid = () => getSlotStates(court1, TOMORROW, [], 10)
+  const day = () => getSlotStates(court1, TOMORROW, [], 10)
 
-  it('charges each 30-minute slot half its hourly rate', () => {
-    const quote = priceWindow(grid(), '09:00', 2)
+  it('charges each quarter hour a quarter of its hourly rate', () => {
+    const quote = priceWindow(day(), '09:00', 2)
     expect(quote?.total).toBe(560_000)
-    expect(quote?.slots).toHaveLength(4)
+    expect(quote?.slots).toHaveLength(8)
+  })
+
+  it('rounds once per booking, like the server', () => {
+    const odd = grid().map((slot) => ({ ...slot, price: 100_001 }))
+    expect(priceWindow(odd, '09:00', 1)?.total).toBe(100_001)
   })
 
   it('agrees with priceBooking, so the quote and the saved total match', () => {
-    for (const [start, duration] of [['09:00', 2], ['16:30', 2], ['18:00', 1.5]] as const) {
-      expect(priceWindow(grid(), start, duration)?.total).toBe(
+    for (const [start, duration] of [['09:00', 2], ['16:45', 1.25], ['18:00', 1.5]] as const) {
+      expect(priceWindow(day(), start, duration)?.total).toBe(
         priceBooking(court1, start, duration).total,
       )
     }
   })
 
   it('splits standard and prime hours across 17:00', () => {
-    const quote = priceWindow(grid(), '16:30', 2)
+    const quote = priceWindow(day(), '16:30', 2)
     expect(quote?.standardHours).toBe(0.5)
     expect(quote?.primeHours).toBe(1.5)
     expect(quote?.standardSubtotal).toBe(140_000)
@@ -288,8 +298,8 @@ describe('priceWindow', () => {
       booking({ pitchId: 1, date: TOMORROW, startTime: '10:00', endTime: '11:00' }),
     ], 10)
     expect(priceWindow(taken, '09:30', 1)).toBeNull()
-    expect(priceWindow(grid(), court1.closeAt === '23:00' ? '22:00' : '22:30', 2)).toBeNull()
-    expect(priceWindow(grid(), '05:00', 1)).toBeNull()
+    expect(priceWindow(day(), court1.closeAt === '23:00' ? '22:00' : '22:30', 2)).toBeNull()
+    expect(priceWindow(day(), '05:00', 1)).toBeNull()
   })
 })
 
@@ -319,22 +329,14 @@ describe('bookingDates', () => {
   })
 })
 
-describe('duration options', () => {
-  it('are all multiples of the 30-minute slot', () => {
-    for (const option of DURATION_OPTIONS) {
-      expect((option * 60) % 30).toBe(0)
-    }
-  })
-})
-
 describe('summarizeDay', () => {
   it('counts free and evening hours from per-slot states', () => {
-    // Court 1 runs 06:00-23:00: 34 slots, 12 of them from 17:00. 18:00 is taken.
-    const states = buildSlots(court1).map((start): SlotState => (start === '18:00' ? 'taken' : 'free'))
+    // Court 1 runs 06:00-23:00: 68 slots, 24 of them from 17:00. 18:00 to 19:00 is taken.
+    const states = buildSlots(court1).map((start): SlotState => (start.startsWith('18:') ? 'taken' : 'free'))
     const day = summarizeDay(court1, states)
-    expect(states).toHaveLength(34)
-    expect(day.freeHours).toBe(16.5)
-    expect(day.eveningFreeHours).toBe(5.5)
+    expect(states).toHaveLength(68)
+    expect(day.freeHours).toBe(16)
+    expect(day.eveningFreeHours).toBe(5)
     expect(day.closed).toBe(false)
   })
 
@@ -412,63 +414,91 @@ describe('summarizeDayRates', () => {
   })
 })
 
+/** Court 1's day (06:00-23:00) with the given [from, to) windows in another state. */
+function grid(blocked: [from: string, to: string, state: SlotState][] = []): Slot[] {
+  return buildSlots(court1).map((start) => ({
+    start,
+    end: endTimeOf(start, SLOT_MINUTES / 60),
+    state: blocked.find(([from, to]) => start >= from && start < to)?.[2] ?? 'free',
+    price: 280_000,
+  }))
+}
+const statesOf = (slots: Slot[]) => slots.map((slot) => slot.state)
+
 describe('quickStartOptions', () => {
-  it('picks 1h when consecutive slots are free and 0.5h for isolated or closing slots', () => {
-    const starts = buildSlots(court1)
-    const states = starts.map((start): SlotState => {
-      if (start === '17:00' || start === '17:30') return 'free'
-      if (start === '19:00') return 'free'
-      if (start === '22:30') return 'free'
-      return 'taken'
-    })
-    expect(quickStartOptions(court1, states)).toEqual([
-      { start: '17:00', durationHours: 1 },
-      { start: '17:30', durationHours: 0.5 },
-      { start: '19:00', durationHours: 0.5 },
-      { start: '22:30', durationHours: 0.5 },
+  it('offers evening starts an hour apart, also right after an odd finish', () => {
+    expect(quickStartOptions(court1, statesOf(grid([['18:00', '19:15', 'taken']])))).toEqual([
+      '17:00',
+      '19:15',
+      '20:15',
+      '21:15',
     ])
   })
 
-  it('falls back to daytime free slots when no prime slots are open', () => {
-    const starts = buildSlots(court1)
-    const states = starts.map((start): SlotState =>
-      start === '09:00' || start === '09:30' ? 'free' : 'taken',
-    )
-    expect(quickStartOptions(court1, states)).toEqual([
-      { start: '09:00', durationHours: 1 },
-      { start: '09:30', durationHours: 0.5 },
+  it('skips gaps under an hour and falls back to daytime', () => {
+    const states = statesOf(grid([['06:00', '09:15', 'past'], ['10:15', '22:15', 'taken']]))
+    expect(quickStartOptions(court1, states)).toEqual(['09:15'])
+  })
+})
+
+describe('bookable time', () => {
+  it('leaves out free gaps too short to book', () => {
+    const slots = grid([['06:00', '18:00', 'taken'], ['18:45', '20:00', 'taken']])
+    expect(bookableRuns(statesOf(slots)).map(({ from, to }) => [slots[from].start, slots[to - 1].end]))
+      .toEqual([['20:00', '23:00']])
+    expect(summarizeDay(court1, statesOf(slots)).freeHours).toBe(3)
+    expect(bookableStarts(statesOf(slots)).map((index) => slots[index].start)).toEqual([
+      '20:00', '20:15', '20:30', '20:45', '21:00', '21:15', '21:30', '21:45', '22:00',
     ])
   })
 })
 
-describe('longestFit and durationLimit', () => {
-  const grid = (blocked: Record<string, SlotState>) =>
-    buildSlots(court1).map((start, index, starts) => ({
-      start,
-      end: starts[index + 1] ?? court1.closeAt,
-      state: blocked[start] ?? ('free' as SlotState),
-      price: 280_000,
-    }))
-
-  it('shortens to the time left before the next booking', () => {
-    const slots = grid({ '18:00': 'taken' })
-    expect(longestFit(slots, '17:00', 2)).toBe(1)
-    expect(longestFit(slots, '17:30', 1)).toBe(0.5)
-    expect(durationLimit(slots, '17:30')).toBe('Booked from 18:00')
+describe('longestFit, durationLimit and startProblem', () => {
+  it('shortens to the time left before the next booking, to the quarter hour', () => {
+    const slots = grid([['18:00', '19:00', 'taken']])
+    expect(longestFit(slots, '16:45', 2)).toBe(1.25)
+    expect(longestFit(slots, '17:15')).toBeNull()
+    expect(durationLimit(slots, '16:45')).toBe('Booked from 18:00')
   })
 
-  it('keeps the wanted length when it fits', () => {
-    const slots = grid({})
-    expect(longestFit(slots, '10:00', 1)).toBe(1)
-    expect(longestFit(slots, '10:00')).toBe(3)
-    expect(durationLimit(slots, '10:00')).toBeNull()
+  it('keeps the wanted length when it fits, up to three hours', () => {
+    expect(longestFit(grid(), '10:15', 1.5)).toBe(1.5)
+    expect(longestFit(grid(), '10:15')).toBe(3)
+    expect(durationLimit(grid(), '10:15')).toBeNull()
   })
 
-  it('stops at maintenance and closing time, and rejects a start that is taken', () => {
-    const slots = grid({ '12:00': 'maintenance', '18:00': 'taken' })
-    expect(durationLimit(slots, '11:00')).toBe('Maintenance from 12:00')
-    expect(longestFit(slots, '22:30')).toBe(0.5)
-    expect(durationLimit(slots, '22:30')).toBe('Court closes at 23:00')
-    expect(longestFit(slots, '18:00')).toBeNull()
+  it('stops at maintenance and closing time', () => {
+    expect(durationLimit(grid([['12:00', '13:00', 'maintenance']]), '11:00')).toBe('Maintenance from 12:00')
+    expect(longestFit(grid(), '21:45')).toBe(1.25)
+    expect(durationLimit(grid(), '21:45')).toBe('Court closes at 23:00')
+  })
+
+  it('says why a start cannot be booked', () => {
+    const slots = grid([['06:00', '09:00', 'past'], ['12:00', '13:00', 'maintenance'], ['18:00', '19:00', 'taken']])
+    expect(startProblem(slots, '10:00')).toBeNull()
+    expect(startProblem(slots, '08:00')).toContain('already passed')
+    expect(startProblem(slots, '12:15')).toContain('maintenance')
+    expect(startProblem(slots, '18:00')).toContain('already booked')
+    expect(startProblem(slots, '17:30')).toContain('Less than 1h')
+    expect(startProblem(slots, '23:00')).toContain('closed')
+  })
+})
+
+describe('tidierStart', () => {
+  const slots = grid([['06:00', '09:15', 'past'], ['18:00', '19:00', 'taken']])
+
+  it('suggests the nearest start that leaves no unsellable gap', () => {
+    // 16:15-17:15 leaves 45 min before 18:00; 17:00-18:00 leaves none.
+    expect(tidierStart(slots, '16:15', 1)).toBe('17:00')
+    expect(tidierStart(slots, '19:30', 1.5)).toBe('19:00')
+  })
+
+  it('stays quiet when nothing is wasted or nothing is better', () => {
+    expect(tidierStart(slots, '17:00', 1)).toBeNull()
+    expect(tidierStart(slots, '19:00', 2)).toBeNull()
+    // The first slot still open today: the time before it is gone anyway.
+    expect(tidierStart(slots, '09:45', 1)).toBeNull()
+    // A 1h30 opening wastes 30 min wherever a 1h game sits.
+    expect(tidierStart(grid([['06:00', '21:30', 'taken']]), '21:45', 1)).toBeNull()
   })
 })

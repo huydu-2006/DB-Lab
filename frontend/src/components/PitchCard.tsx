@@ -25,7 +25,7 @@ type PitchCardProps = {
   showAddress?: boolean
   /** Live mode: the server's availability for this pitch has not arrived yet. */
   loading?: boolean
-  onBook: (pitch: Pitch, initialStart?: string, initialDuration?: number) => void
+  onBook: (pitch: Pitch, initialStart?: string) => void
 }
 
 export function PitchCard({
@@ -140,14 +140,14 @@ export function PitchCard({
               aria-label={`Quick start times for ${pitch.name}`}
             >
               <span className="text-xs text-ink-muted">Jump to</span>
-              {quickSlots.map(({ start: slotStart, durationHours }) => {
+              {quickSlots.map((slotStart) => {
                 const prime = isPrimeTime(slotStart)
                 return (
                   <button
                     key={slotStart}
                     type="button"
-                    onClick={() => onBook(pitch, slotStart, durationHours)}
-                    aria-label={`Book ${pitch.name} at ${slotStart} for ${formatDuration(durationHours)}${prime ? ', prime time' : ''}`}
+                    onClick={() => onBook(pitch, slotStart)}
+                    aria-label={`Book ${pitch.name} at ${slotStart}${prime ? ', prime time' : ''}`}
                     className={`inline-flex min-h-11 items-center rounded-[2px] px-1.5 text-xs font-semibold tabular-nums underline underline-offset-4 transition sm:min-h-7 ${
                       prime
                         ? 'text-prime-ink decoration-prime-line hover:bg-prime-soft/70'
@@ -162,12 +162,12 @@ export function PitchCard({
           ) : !loading ? (
             <p className="mt-2.5 border-t border-line/70 pt-2.5 font-serif text-sm italic text-ink-muted">
               {day.closed
-                ? 'All slots today have passed. Pick tomorrow in Play on to book.'
+                ? 'No playing time is left today. Pick tomorrow in Play on to book.'
                 : allMaintenance
                   ? 'Scheduled for maintenance today. Try another date in Play on.'
                   : day.maintenanceHours > 0
-                    ? 'Every 30-minute slot is booked or under maintenance. Try another date in Play on.'
-                    : 'Every 30-minute slot is booked. Try another date in Play on.'}
+                    ? 'No free hour is left between bookings and maintenance. Try another date in Play on.'
+                    : 'No free hour is left on this date. Try another date in Play on.'}
             </p>
           ) : null}
         </div>

@@ -9,9 +9,12 @@ import {
 } from './format'
 import type { Booking, Pitch, PriceRange } from './types'
 
-export const SLOT_MINUTES = 30
-
-export const DURATION_OPTIONS = [0.5, 1, 1.5, 2, 2.5, 3] as const
+/** A booking starts on any quarter hour and lasts 1h to 3h in quarter-hour steps. */
+export const SLOT_MINUTES = 15
+export const SLOT_HOURS = SLOT_MINUTES / 60
+export const MIN_BOOKING_HOURS = 1
+export const MAX_BOOKING_HOURS = 3
+const MIN_BOOKING_SLOTS = MIN_BOOKING_HOURS / SLOT_HOURS
 
 /** Prime-time surcharge applied to slots that start at or after this hour. */
 export const PRIME_START_HOUR = 17
@@ -56,7 +59,7 @@ function minutesOf(time: string): number {
   return Math.round(toDecimalHours(time) * 60)
 }
 
-/** Start times for complete 30-minute slots within opening hours. */
+/** Start times for complete quarter-hour slots within opening hours. */
 export function buildSlots(pitch: Pitch): string[] {
   const slots: string[] = []
   const open = minutesOf(pitch.openAt)
@@ -75,10 +78,8 @@ export function canCancelBooking(booking: Booking, today: string, nowHour: numbe
       (booking.date === today && toDecimalHours(booking.startTime) > nowHour))
 }
 
-/** One pitch's availability for a date: counts plus per-slot states (and optional server prices) in grid order. */
+/** One pitch's availability for a date: per-slot states (and optional server prices) in grid order. */
 export type DayAvailability = {
-  free: number
-  total: number
   states: SlotState[]
   prices?: number[]
 }
@@ -118,31 +119,47 @@ export function summarizeDayRates(pitch: Pitch, prices?: number[]): DayRates {
   }
 }
 
-export type QuickStartOption = {
-  start: string
-  durationHours: number
+/**
+ * Up to 4 start times for a card's "Jump to" row, at least an hour apart and
+ * preferring the evening.
+ */
+export function quickStartOptions(pitch: Pitch, states: SlotState[]): string[] {
+  const starts = buildSlots(pitch)
+  const bookable = bookableStarts(states)
+  const prime = bookable.filter((index) => isPrimeTime(starts[index]))
+  const chosen: number[] = []
+  for (const index of prime.length > 0 ? prime : bookable) {
+    const last = chosen[chosen.length - 1]
+    if (last === undefined || index - last >= MIN_BOOKING_SLOTS) chosen.push(index)
+  }
+  return chosen.slice(0, 4).map((index) => starts[index])
 }
 
-/**
- * Pick up to 4 free start times for a card's "Jump to" row, preferring evening
- * prime slots when open. Uses 1h when the following 30-minute slot is also free,
- * falling back to 0.5h for an isolated half-hour gap so the dialog opens valid.
- */
-export function quickStartOptions(
-  pitch: Pitch,
-  states: SlotState[],
-): QuickStartOption[] {
-  const starts = buildSlots(pitch)
-  const freeIndices: number[] = []
-  for (let index = 0; index < starts.length; index += 1) {
-    if (states[index] === 'free') freeIndices.push(index)
-  }
-  const primeIndices = freeIndices.filter((index) => isPrimeTime(starts[index]))
-  const chosen = (primeIndices.length > 0 ? primeIndices : freeIndices).slice(0, 4)
-  return chosen.map((index) => ({
-    start: starts[index],
-    durationHours: states[index + 1] === 'free' ? 1 : 0.5,
-  }))
+/** Neighbouring slots in the same state, as [from, to) indexes in grid order. */
+export type DayRun = { state: SlotState; from: number; to: number }
+
+export function dayRuns(states: readonly SlotState[]): DayRun[] {
+  const runs: DayRun[] = []
+  states.forEach((state, index) => {
+    const last = runs[runs.length - 1]
+    if (last?.state === state) last.to = index + 1
+    else runs.push({ state, from: index, to: index + 1 })
+  })
+  return runs
+}
+
+/** Free runs long enough for the shortest booking; anything shorter cannot be sold, so it is not shown as free. */
+export function bookableRuns(states: readonly SlotState[]): DayRun[] {
+  return dayRuns(states).filter(
+    (run) => run.state === 'free' && run.to - run.from >= MIN_BOOKING_SLOTS,
+  )
+}
+
+/** Indexes of every slot a booking can start from. */
+export function bookableStarts(states: readonly SlotState[]): number[] {
+  return bookableRuns(states).flatMap(({ from, to }) =>
+    Array.from({ length: to - from - MIN_BOOKING_SLOTS + 1 }, (_, offset) => from + offset),
+  )
 }
 
 /** A pitch's day at a glance, for the card's day strip and the evening filter. */
@@ -159,23 +176,11 @@ export type DaySummary = {
 /** Summarise per-slot states (in buildSlots order) into hours. */
 export function summarizeDay(pitch: Pitch, states: SlotState[]): DaySummary {
   const starts = buildSlots(pitch)
-  let free = 0
-  let evening = 0
-  let maintenance = 0
-  states.forEach((state, index) => {
-    if (state === 'maintenance') {
-      maintenance += 1
-      return
-    }
-    if (state !== 'free') return
-    free += 1
-    if (starts[index] !== undefined && isPrimeTime(starts[index])) evening += 1
-  })
-  const hours = SLOT_MINUTES / 60
+  const free = bookableRuns(states).flatMap(({ from, to }) => starts.slice(from, to))
   return {
-    freeHours: free * hours,
-    eveningFreeHours: evening * hours,
-    maintenanceHours: maintenance * hours,
+    freeHours: free.length * SLOT_HOURS,
+    eveningFreeHours: free.filter(isPrimeTime).length * SLOT_HOURS,
+    maintenanceHours: states.filter((state) => state === 'maintenance').length * SLOT_HOURS,
     closed: states.length > 0 && states.every((state) => state === 'past'),
   }
 }
@@ -356,7 +361,7 @@ export function priceBooking(
 }
 
 export type WindowQuote = {
-  /** The 30-minute slots the booking covers, in order. */
+  /** The quarter-hour slots the booking covers, in order. */
   slots: Slot[]
   standardHours: number
   primeHours: number
@@ -384,27 +389,20 @@ export function priceWindow(
     return null
   }
 
-  const slotHours = SLOT_MINUTES / 60
-  const quote: WindowQuote = {
+  // Rounded once per booking, like the server, not once per quarter hour.
+  const cost = (part: Slot[]) =>
+    Math.round(part.reduce((sum, slot) => sum + slot.price, 0) * SLOT_HOURS)
+  const prime = window.filter((slot) => isPrimeTime(slot.start))
+  const total = cost(window)
+  const primeSubtotal = cost(prime)
+  return {
     slots: window,
-    standardHours: 0,
-    primeHours: 0,
-    standardSubtotal: 0,
-    primeSubtotal: 0,
-    total: 0,
+    standardHours: (window.length - prime.length) * SLOT_HOURS,
+    primeHours: prime.length * SLOT_HOURS,
+    standardSubtotal: total - primeSubtotal,
+    primeSubtotal,
+    total,
   }
-  for (const slot of window) {
-    const amount = Math.round(slot.price * slotHours)
-    if (isPrimeTime(slot.start)) {
-      quote.primeHours += slotHours
-      quote.primeSubtotal += amount
-    } else {
-      quote.standardHours += slotHours
-      quote.standardSubtotal += amount
-    }
-    quote.total += amount
-  }
-  return quote
 }
 
 /** Valid booking start times for the given duration, in chronological order. */
@@ -430,26 +428,67 @@ export function bookingDates(today = todayISOIn(APP_TIME_ZONE)): string[] {
   )
 }
 
-/** The longest offered duration (up to `wanted`) that is free from `start`, or null when `start` itself is not free. */
+/** The longest booking (up to `wanted` hours) that is free from `start`, or null when not even the shortest fits. */
 export function longestFit(
   slots: Slot[],
   start: string,
-  wanted: number = DURATION_OPTIONS[DURATION_OPTIONS.length - 1],
+  wanted: number = MAX_BOOKING_HOURS,
 ): number | null {
-  const fitting = DURATION_OPTIONS.filter(
-    (hours) => hours <= wanted && priceWindow(slots, start, hours) !== null,
-  )
-  return fitting.length > 0 ? fitting[fitting.length - 1] : null
+  const from = slots.findIndex((slot) => slot.start === start)
+  if (from < 0) return null
+  const blocked = slots.findIndex((slot, index) => index >= from && slot.state !== 'free')
+  const free = ((blocked < 0 ? slots.length : blocked) - from) * SLOT_HOURS
+  return free < MIN_BOOKING_HOURS ? null : Math.min(free, wanted)
 }
 
-/** What stops play from `start` before the longest offered duration, or null when nothing does. */
+/** What stops play from `start` before the longest booking, or null when nothing does. */
 export function durationLimit(slots: Slot[], start: string): string | null {
-  const startIndex = slots.findIndex((slot) => slot.start === start)
-  const needed = (DURATION_OPTIONS[DURATION_OPTIONS.length - 1] * 60) / SLOT_MINUTES
-  const window = slots.slice(startIndex, startIndex + needed)
+  const from = slots.findIndex((slot) => slot.start === start)
+  const needed = MAX_BOOKING_HOURS / SLOT_HOURS
+  const window = slots.slice(from, from + needed)
   const blocked = window.find((slot) => slot.state !== 'free')
   if (blocked) {
     return `${blocked.state === 'maintenance' ? 'Maintenance' : 'Booked'} from ${blocked.start}`
   }
   return window.length < needed ? `Court closes at ${slots[slots.length - 1].end}` : null
+}
+
+/** Why no booking can start at `start`, or null when one can. */
+export function startProblem(slots: Slot[], start: string): string | null {
+  if (longestFit(slots, start) !== null) return null
+  const slot = slots.find((candidate) => candidate.start === start)
+  const reason = !slot
+    ? `The court is closed at ${start}`
+    : slot.state === 'past'
+      ? `${start} has already passed`
+      : slot.state === 'maintenance'
+        ? `The court is closed for maintenance at ${start}${slot.reason ? ` (${slot.reason})` : ''}`
+        : slot.state === 'taken'
+          ? `${start} is already booked`
+          : `Less than ${MIN_BOOKING_HOURS}h is free from ${start}`
+  return `${reason}. Pick another start time.`
+}
+
+/**
+ * The nearest start of the same length that sits against a neighbouring booking
+ * (or opening and closing time) without leaving a gap too short to book.
+ * Null when the chosen time already leaves no such gap, or nothing better exists.
+ */
+export function tidierStart(slots: Slot[], start: string, durationHours: number): string | null {
+  const from = slots.findIndex((slot) => slot.start === start)
+  const run = bookableRuns(slots.map((slot) => slot.state)).find(
+    (candidate) => candidate.from <= from && from < candidate.to,
+  )
+  if (!run) return null
+  const length = Math.round(durationHours / SLOT_HOURS)
+  const wasted = (gap: number) => gap > 0 && gap < MIN_BOOKING_SLOTS
+  // Time before the first slot still open today is already gone, so a gap there costs nothing.
+  const opensNow = slots[run.from - 1]?.state === 'past'
+  const leavesGap = (at: number) =>
+    (!opensNow && wasted(at - run.from)) || wasted(run.to - at - length)
+  if (!leavesGap(from)) return null
+  const better = [run.from, run.to - length]
+    .filter((at) => at >= run.from && !leavesGap(at))
+    .sort((a, b) => Math.abs(a - from) - Math.abs(b - from))
+  return better.length > 0 ? slots[better[0]].start : null
 }

@@ -92,8 +92,8 @@ describe('timezone helpers', () => {
 describe('formatDuration', () => {
   it('drops the decimal for whole hours', () => {
     expect(formatDuration(2)).toBe('2h')
-    expect(formatDuration(1.5)).toBe('1.5h')
-    expect(formatDuration(0.5)).toBe('0.5h')
+    expect(formatDuration(1.5)).toBe('1h30')
+    expect(formatDuration(0.5)).toBe('30m')
   })
 })
 

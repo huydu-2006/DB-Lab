@@ -1,4 +1,6 @@
 import type { ApiServiceItem } from './api'
+import { SLOT_HOURS } from './booking'
+import { fromDecimalHours, toDecimalHours } from './format'
 import type { Pitch } from './types'
 
 /** Offline add-on services mirroring the 4 seeded rows in backend/sql/02_seed.sql. */
@@ -9,8 +11,16 @@ export const sampleServices: ApiServiceItem[] = [
   { id: 4, name: 'Referee', unit: 'MATCH', unitPrice: 300_000, stock: 10 },
 ]
 
+/** Every slot start in [from, to). */
+function taken(from: string, to: string): string[] {
+  const first = toDecimalHours(from)
+  return Array.from({ length: (toDecimalHours(to) - first) / SLOT_HOURS }, (_, index) =>
+    fromDecimalHours(first + index * SLOT_HOURS),
+  )
+}
+
 // Mock data until the API exists. Slots are 24h "HH:MM" start times on a
-// 30-minute grid, and `takenSlots` describes today only.
+// quarter-hour grid, and `takenSlots` describes today only.
 export const pitches: Pitch[] = [
   {
     id: 1,
@@ -27,7 +37,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Changing rooms', 'Parking', 'Café'],
     openAt: '06:00',
     closeAt: '23:00',
-    takenSlots: ['18:00', '18:30', '19:00', '19:30'],
+    takenSlots: taken('18:00', '20:00'),
   },
   {
     id: 2,
@@ -44,7 +54,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Changing rooms', 'Parking', 'Showers'],
     openAt: '06:00',
     closeAt: '22:30',
-    takenSlots: ['17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00'],
+    takenSlots: taken('17:30', '21:30'),
   },
   {
     id: 3,
@@ -61,7 +71,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Showers', 'Parking', 'First aid', 'Equipment hire'],
     openAt: '06:00',
     closeAt: '21:00',
-    takenSlots: ['07:00', '07:30', '08:00'],
+    takenSlots: taken('07:00', '08:30'),
   },
   {
     id: 4,
@@ -78,7 +88,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Parking', 'Café'],
     openAt: '06:30',
     closeAt: '22:00',
-    takenSlots: ['19:00', '19:30', '20:00', '20:30'],
+    takenSlots: taken('19:00', '21:00'),
   },
   {
     id: 5,
@@ -95,12 +105,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Changing rooms'],
     openAt: '06:00',
     closeAt: '22:00',
-    takenSlots: [
-      '06:00', '06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00',
-      '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30',
-      '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00',
-      '19:30', '20:00', '20:30', '21:00', '21:30',
-    ],
+    takenSlots: taken('06:00', '22:00'),
   },
   {
     id: 6,
@@ -117,7 +122,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Showers', 'Changing rooms', 'Parking', 'First aid'],
     openAt: '06:00',
     closeAt: '21:30',
-    takenSlots: ['16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30'],
+    takenSlots: taken('16:00', '20:00'),
   },
   {
     id: 7,
@@ -134,7 +139,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Café', 'Free Wi-Fi'],
     openAt: '06:00',
     closeAt: '23:00',
-    takenSlots: ['20:00', '20:30', '21:00', '21:30'],
+    takenSlots: taken('20:00', '22:00'),
   },
   {
     id: 8,
@@ -151,6 +156,6 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Changing rooms', 'Showers', 'Parking'],
     openAt: '06:00',
     closeAt: '22:00',
-    takenSlots: ['18:00', '18:30', '19:00'],
+    takenSlots: taken('18:00', '19:30'),
   },
 ]

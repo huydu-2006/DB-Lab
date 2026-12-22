@@ -104,9 +104,12 @@ export function formatRelativeDate(
   return formatDate(isoDate)
 }
 
-/** 1.5 -> "1.5h", 2 -> "2h" */
+/** 1.5 -> "1h30", 2 -> "2h", 0.75 -> "45m" */
 export function formatDuration(hours: number): string {
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)}h`
+  const total = Math.round(hours * 60)
+  const minutes = total % 60
+  if (minutes === 0) return `${total / 60}h`
+  return total < 60 ? `${minutes}m` : `${Math.floor(total / 60)}h${String(minutes).padStart(2, '0')}`
 }
 
 /** "14:30" + 1.5 -> "14:30 – 16:00" */

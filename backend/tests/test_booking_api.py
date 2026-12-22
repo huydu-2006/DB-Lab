@@ -131,13 +131,13 @@ def test_field_availability_counts(client, seeded):
     response = client.get(f"/api/fields/availability?date={TOMORROW.isoformat()}")
     assert response.status_code == 200
     summary = {entry["field_id"]: entry for entry in response.json()}
-    # maintenance blocks 08:00-12:00 = 8 slots
+    # maintenance blocks 08:00-12:00 = 16 slots
     entry = summary[seeded["maint_field_id"]]
-    assert entry["total"] == 34          # 06:00 -> 23:00 = 17h = 34 slots
-    assert entry["free"] == 34 - 8
-    assert len(entry["states"]) == 34
-    assert entry["states"][4:12] == ["maintenance"] * 8  # 08:00-12:00 maintenance
-    assert len(entry["prices"]) == 34
+    assert entry["total"] == 68          # 06:00 -> 23:00 = 17h = 68 slots
+    assert entry["free"] == 68 - 16
+    assert len(entry["states"]) == 68
+    assert entry["states"][8:24] == ["maintenance"] * 16  # 08:00-12:00 maintenance
+    assert len(entry["prices"]) == 68
     assert entry["prices"][0] == 200000.0
     assert entry["prices"][-1] == 230000.0
 
@@ -150,7 +150,7 @@ def test_field_slot_grid_and_prices(client, seeded):
     body = response.json()
     assert body["openAt"] == "06:00" and body["closeAt"] == "23:00"
     slots = body["slots"]
-    assert len(slots) == 34
+    assert len(slots) == 68
     by_start = {slot["start"]: slot for slot in slots}
     assert by_start["12:00"]["state"] == "free"
     assert by_start["12:00"]["price_per_hour"] == 200000.0
@@ -162,6 +162,25 @@ def test_unknown_field_is_404(client, seeded):  # noqa: ARG001
 
 
 # ---- booking creation ----
+
+
+def test_quarter_hour_booking_is_priced_by_the_minute(client, seeded):
+    user = make_user(client, "booker@bk88.vn")
+
+    def book(start, minutes):
+        return client.post(
+            "/api/bookings",
+            json={"field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
+                  "start_time": start, "duration_minutes": minutes},
+            headers=auth(user["token"]),
+        )
+
+    created = book("16:45", 75)
+    assert created.status_code == 201, created.text
+    assert created.json()["end_time"] == "18:00"
+    assert created.json()["total_amount"] == 200000 * 0.25 + 230000  # 15 min standard, 1h prime
+    assert book("17:45", 60).status_code == 409
+    assert book("18:00", 60).status_code == 201
 
 
 def test_create_booking_prices_rule_rates(client, seeded):
@@ -237,7 +256,10 @@ def test_off_grid_and_past_closing_rejected(client, seeded):
     user = make_user(client, "booker@bk88.vn")
     for payload in (
         {"start_time": "18:05", "duration_minutes": 60},   # off the grid
-        {"start_time": "22:30", "duration_minutes": 60},   # runs past closing
+        {"start_time": "22:15", "duration_minutes": 60},   # runs past closing
+        {"start_time": "18:00", "duration_minutes": 45},   # shorter than an hour
+        {"start_time": "18:00", "duration_minutes": 70},   # not a quarter-hour length
+        {"start_time": "18:00", "duration_minutes": 195},  # longer than three hours
     ):
         response = client.post(
             "/api/bookings",

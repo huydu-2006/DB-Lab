@@ -1,6 +1,8 @@
 import type { ApiBooking, ApiMaintenance, ApiWalkInInput } from './api'
 import {
   BOOKING_WINDOW_DAYS,
+  MAX_BOOKING_HOURS,
+  MIN_BOOKING_HOURS,
   SLOT_MINUTES,
   buildSlots,
   priceWindow,
@@ -87,7 +89,7 @@ export function walkInRowsToBlockingBookings(
 
 /**
  * Offline mirror of GET /api/fields/{id}/availability?date=...&include_running=true.
- * Unlike customer bookings, desk walk-ins may claim the 30-minute slot currently
+ * Unlike customer bookings, desk walk-ins may claim the quarter hour currently
  * in progress (start <= nowHour < end) if it is not taken or under maintenance.
  */
 export function getWalkInSlotStates(
@@ -144,17 +146,6 @@ export function getWalkInSlotStates(
   })
 }
 
-/** True when a slot on `today` has already started but has not yet finished. */
-export function isRunningSlot(
-  slot: Pick<Slot, 'start' | 'end' | 'state'>,
-  date: string,
-  today: string,
-  nowHour: number,
-): boolean {
-  if (date !== today || slot.state === 'past') return false
-  return toDecimalHours(slot.start) < nowHour && toDecimalHours(slot.end) > nowHour
-}
-
 export type WalkInDraft = {
   fieldId: number
   bookingDate: string
@@ -203,11 +194,11 @@ export function validateWalkInDraft(
 
   const durationMinutes = Math.round(draft.durationHours * 60)
   if (
-    durationMinutes < SLOT_MINUTES ||
-    durationMinutes > 180 ||
+    durationMinutes < MIN_BOOKING_HOURS * 60 ||
+    durationMinutes > MAX_BOOKING_HOURS * 60 ||
     durationMinutes % SLOT_MINUTES !== 0
   ) {
-    return { error: `Duration must be a multiple of ${SLOT_MINUTES} minutes (up to 3h).` }
+    return { error: `Choose ${MIN_BOOKING_HOURS}h to ${MAX_BOOKING_HOURS}h in ${SLOT_MINUTES}-minute steps.` }
   }
 
   return {

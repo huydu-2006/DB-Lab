@@ -151,7 +151,7 @@ async def fields_availability(day: date = Query(alias="date")) -> list[dict]:
                     "field_id": field_id,
                     "free": sum(1 for slot in slots if slot["state"] == "free"),
                     "total": len(slots),
-                    # One entry per 30-minute slot, in grid order, for the pitch card's day strip and live rates.
+                    # One entry per slot, in grid order, for the pitch card's day strip and live rates.
                     "states": [slot["state"] for slot in slots],
                     "prices": [slot["price_per_hour"] for slot in slots],
                 }
@@ -165,7 +165,7 @@ async def field_availability(
     day: date = Query(alias="date"),
     include_running: bool = Query(default=False),
 ) -> dict:
-    """30-minute slot grid with states and prices for one pitch/date (public)."""
+    """Quarter-hour slot grid with states and prices for one pitch/date (public)."""
     with engine.connect() as conn:
         field = fetch_field(conn, field_id)
         if field is None:
