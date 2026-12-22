@@ -33,6 +33,13 @@ const TOOLS_FROM = 4
 const isVoid = (booking: Booking) =>
   booking.status === 'CANCELLED' || booking.status === 'NO_SHOW'
 
+function paymentSummary(booking: Booking): string | null {
+  if (booking.paidAmount === undefined) return null
+  if (booking.paidAmount <= 0) return 'Unpaid'
+  if (booking.paidAmount >= booking.total) return 'Paid in full'
+  return `Deposit ${formatCurrency(booking.paidAmount)}`
+}
+
 export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('soonest')
@@ -41,6 +48,8 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
   const [returnFocusId, setReturnFocusId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const browseRef = useRef<HTMLButtonElement>(null)
+  const upcomingHeadingRef = useRef<HTMLHeadingElement>(null)
+  const cancelledIdRef = useRef<string | null>(null)
   const [cancelledOne, setCancelledOne] = useState(false)
 
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000))
@@ -80,6 +89,15 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
   const upcomingHours = active.reduce((sum, booking) => sum + booking.durationHours, 0)
   const totalSpend = kept.reduce((sum, booking) => sum + booking.total, 0)
 
+  // Move focus only after the cancelled booking leaves the Upcoming list (including async live cancels).
+  useEffect(() => {
+    const cancelledId = cancelledIdRef.current
+    if (!cancelledId) return
+    if (upcoming.some((item) => item.id === cancelledId)) return
+    cancelledIdRef.current = null
+    ;(searchRef.current ?? browseRef.current ?? upcomingHeadingRef.current)?.focus()
+  }, [upcoming, bookings.length])
+
   if (bookings.length === 0) {
     return (
       <EmptyState
@@ -104,6 +122,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
     const confirming = pendingCancel === booking.id
     const voided = isVoid(booking)
     const over = isOver(booking)
+    const payment = paymentSummary(booking)
     const [weekday, ...dayMonth] = formatDate(booking.date).split(' ')
     return (
       <li key={booking.id}>
@@ -136,7 +155,12 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
               </p>
               {booking.address && (
                 <MapLink
-                  location={{ name: booking.pitchName, address: booking.address }}
+                  location={{
+                    name: booking.pitchName,
+                    address: booking.address,
+                    lat: booking.lat,
+                    lng: booking.lng,
+                  }}
                   className="-my-2 mt-0.5 flex min-h-11 items-center truncate text-sm text-ink-muted transition hover:text-brand-strong hover:underline sm:my-0 sm:min-h-0"
                 >
                   <span className="truncate">{booking.address}</span>
@@ -150,6 +174,12 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                   />
                 </PlateField>
                 <PlateField label="Total">{formatCurrency(booking.total)}</PlateField>
+                {payment && <PlateField label="Payment">{payment}</PlateField>}
+                {booking.services && booking.services.length > 0 && (
+                  <PlateField label="Extras">
+                    {booking.services.map((item) => `${item.quantity}× ${item.name}`).join(' · ')}
+                  </PlateField>
+                )}
               </dl>
             </div>
 
@@ -161,11 +191,10 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                       type="button"
                       autoFocus
                       onClick={() => {
+                        cancelledIdRef.current = booking.id
                         onCancel(booking)
                         setPendingCancel(null)
                         setCancelledOne(true)
-                        // The list may empty out; land on whatever control is left.
-                        ;(searchRef.current ?? browseRef.current)?.focus()
                       }}
                       className={buttonClass('danger', 'sm')}
                     >
@@ -216,12 +245,14 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
 
       {bookings.length >= TOOLS_FROM && (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="flex flex-1 flex-col gap-1.5">
+          <label htmlFor="bookings-search" className="flex flex-1 flex-col gap-1.5">
             <span className="field-label">Search</span>
             <div className="relative">
               <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
               <input
                 ref={searchRef}
+                id="bookings-search"
+                name="bookingsSearch"
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -230,9 +261,11 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
               />
             </div>
           </label>
-          <label className="flex flex-col gap-1.5">
+          <label htmlFor="bookings-sort" className="flex flex-col gap-1.5">
             <span className="field-label">Sort</span>
             <Select
+              id="bookings-sort"
+              name="bookingsSort"
               value={sort}
               onChange={(event) => setSort(event.target.value as Sort)}
               className="sm:w-44"
@@ -254,7 +287,12 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
       ) : (
         <>
           <section aria-labelledby="upcoming-heading">
-            <h2 id="upcoming-heading" className="font-display text-2xl text-ink">
+            <h2
+              id="upcoming-heading"
+              ref={upcomingHeadingRef}
+              tabIndex={-1}
+              className="font-display text-2xl text-ink"
+            >
               Upcoming
             </h2>
             {upcoming.length > 0 ? (

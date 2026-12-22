@@ -11,11 +11,11 @@ function App({ signOut }: { signOut?: () => void }) {
     setSession(next)
   }, [])
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     clearSession()
     setSession(null)
     signOut?.()
-  }
+  }, [signOut])
 
   return session ? (
     <Dashboard onLogout={handleLogout} session={session} />

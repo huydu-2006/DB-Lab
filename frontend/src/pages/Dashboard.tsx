@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Logo from '../Logo'
 import { AdminDashboard } from '../components/AdminDashboard'
 import { BookingDialog } from '../components/BookingDialog'
 import type { BookingExtra, BookingPayment, IssuedTicket } from '../components/BookingDialog'
+import { MapLink } from '../components/MapLink'
 import { MyBookings } from '../components/MyBookings'
 import { PitchCard } from '../components/PitchCard'
 import { EmptyState } from '../components/ui/Badge'
@@ -20,7 +21,7 @@ import {
   type ApiServiceItem,
   type AuthSession,
 } from '../lib/api'
-import { CalendarIcon, SearchIcon } from '../components/ui/Icons'
+import { CalendarIcon, PinIcon, SearchIcon } from '../components/ui/Icons'
 import { ToastStack } from '../components/ui/Toast'
 import type { ToastMessage, ToastTone } from '../components/ui/Toast'
 import {
@@ -33,6 +34,7 @@ import {
   priceWindow,
   sampleTakenSlots,
   summarizeDay,
+  summarizeDayRates,
   type DayAvailability,
 } from '../lib/booking'
 import { pitches } from '../lib/data'
@@ -116,11 +118,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [bookings, setBookings] = useState<Booking[]>([])
   const [dialogPitch, setDialogPitch] = useState<Pitch | null>(null)
   const [dialogInitialStart, setDialogInitialStart] = useState<string | null>(null)
+  const [dialogInitialDuration, setDialogInitialDuration] = useState<number>(1)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
 
-  const openBooking = (pitch: Pitch, initialStart?: string) => {
+  const openBooking = (pitch: Pitch, initialStart?: string, initialDuration?: number) => {
     setDialogPitch(pitch)
     setDialogInitialStart(initialStart ?? null)
+    setDialogInitialDuration(initialDuration ?? 1)
   }
 
   const pushToast = (tone: ToastTone, title: string, description?: string) => {
@@ -133,9 +137,15 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     setToasts((current) => current.filter((toast) => toast.id !== id))
   }, [])
 
+  const token = session?.token
+  const isLiveSession = Boolean(token && token !== 'demo')
+  const isAdminLike = session?.user.role === 'STAFF' || session?.user.role === 'ADMIN'
+  const loadedAvailabilityDateRef = useRef<string | null>(null)
+
   // Live API state (falls back to the mock data.ts catalogue when offline)
   const [livePitches, setLivePitches] = useState<Pitch[]>([])
   const [apiUp, setApiUp] = useState(false)
+  const [apiConnecting, setApiConnecting] = useState(isLiveSession)
   const [apiFree, setApiFree] = useState<Map<number, DayAvailability>>(new Map())
   const [dialogSlots, setDialogSlots] = useState<
     { start: string; end: string; state: 'free' | 'taken' | 'past'; price: number }[] | null | undefined
@@ -149,16 +159,17 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   // Offline demo: keep staff desk status changes across tab/date switches.
   const [sampleOverrides, setSampleOverrides] = useState<Record<number, string>>({})
 
-  const token = session?.token
-  const isAdminLike = session?.user.role === 'STAFF' || session?.user.role === 'ADMIN'
-
   const refreshBookings = async (knownPitches = livePitches) => {
     if (!token || token === 'demo') return
     const list = await bookingsApi.mine(token)
-    const addressByField = new Map(knownPitches.map((pitch) => [pitch.id, pitch.address]))
-    const mapped = list.map((item) =>
-      apiBookingToBooking(item, addressByField.get(item.field_id) ?? ''),
-    )
+    const pitchByField = new Map(knownPitches.map((pitch) => [pitch.id, pitch]))
+    const mapped = list.map((item) => {
+      const pitch = pitchByField.get(item.field_id)
+      return apiBookingToBooking(
+        item,
+        pitch ? { address: pitch.address, lat: pitch.lat, lng: pitch.lng } : '',
+      )
+    })
     setBookings((current) => {
       const local = current.filter((booking) => booking.dbId === undefined)
       return [...mapped, ...local]
@@ -168,33 +179,79 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const refreshAvailability = async (day: string) => {
     if (!token || token === 'demo') return
     const summary = await fieldsApi.availability(day)
+    loadedAvailabilityDateRef.current = day
     setApiFree(
       new Map(
         summary.map((entry) => [
           entry.field_id,
-          { free: entry.free, total: entry.total, states: entry.states ?? [] },
+          {
+            free: entry.free,
+            total: entry.total,
+            states: entry.states ?? [],
+            prices: entry.prices,
+          },
         ]),
       ),
     )
   }
 
-  useEffect(() => {
+  const refreshServices = async () => {
     if (!token || token === 'demo') return
+    setApiServices(await servicesApi.list())
+  }
+
+  useEffect(() => {
+    if (!isLiveSession || !token) return
     let cancelled = false
     void (async () => {
       try {
-        const [fields, services] = await Promise.all([fieldsApi.list(), servicesApi.list()])
+        const [fields, services, mine, summary] = await Promise.all([
+          fieldsApi.list(),
+          servicesApi.list(),
+          bookingsApi.mine(token),
+          fieldsApi.availability(date),
+        ])
         if (cancelled) return
         const mappedPitches = fields.filter((f) => f.status === 'ACTIVE').map(apiFieldToPitch)
+        const pitchByField = new Map(mappedPitches.map((pitch) => [pitch.id, pitch]))
+        const mappedBookings = mine.map((item) => {
+          const pitch = pitchByField.get(item.field_id)
+          return apiBookingToBooking(
+            item,
+            pitch ? { address: pitch.address, lat: pitch.lat, lng: pitch.lng } : '',
+          )
+        })
+        loadedAvailabilityDateRef.current = date
         setLivePitches(mappedPitches)
         setApiServices(services)
+        setBookings((current) => {
+          const local = current.filter((booking) => booking.dbId === undefined)
+          return [...mappedBookings, ...local]
+        })
+        setApiFree(
+          new Map(
+            summary.map((entry) => [
+              entry.field_id,
+              {
+                free: entry.free,
+                total: entry.total,
+                states: entry.states ?? [],
+                prices: entry.prices,
+              },
+            ]),
+          ),
+        )
         setApiUp(true)
-        await Promise.all([refreshBookings(mappedPitches), refreshAvailability(date)])
+        setApiConnecting(false)
       } catch (error) {
-        if (!cancelled && error instanceof ApiUnavailableError) {
-          // backend offline — remain in mock mode (already the default state)
-          setApiUp(false)
-        } else if (!cancelled) {
+        if (cancelled) return
+        if (error instanceof ApiError && error.status === 401) {
+          onLogout()
+          return
+        }
+        setApiUp(false)
+        setApiConnecting(false)
+        if (!(error instanceof ApiUnavailableError)) {
           pushToast('error', 'Live data unavailable', 'Using the sample pitch catalogue instead.')
         }
       }
@@ -202,22 +259,26 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per authenticated user session
+  }, [isLiveSession, session?.user.user_id])
 
   useEffect(() => {
-    if (!apiUp) return
+    if (!apiUp || loadedAvailabilityDateRef.current === date) return
     let cancelled = false
     void (async () => {
       try {
         // Drop the previous day's counts so plates show loading, not stale numbers.
         setApiFree(new Map())
         await refreshAvailability(date)
-      } catch {
-        if (!cancelled) {
-          setApiUp(false)
-          pushToast('error', 'Live availability unavailable', 'Showing sample data for this date.')
+      } catch (error) {
+        if (cancelled) return
+        if (error instanceof ApiError && error.status === 401) {
+          onLogout()
+          return
         }
+        loadedAvailabilityDateRef.current = null
+        setApiUp(false)
+        pushToast('error', 'Live availability unavailable', 'Showing sample data for this date.')
       }
     })()
     return () => {
@@ -259,11 +320,18 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const dates = useMemo(() => bookingDates(today), [today])
   const activePitches = livePitches.length > 0 ? livePitches : pitches
 
+  // When every court shares the same venue address (BK-88 Arena), show it once in the page header.
+  const sharedVenue = useMemo(() => {
+    if (activePitches.length === 0) return null
+    const first = activePitches[0]
+    return activePitches.every((pitch) => pitch.address === first.address) ? first : null
+  }, [activePitches])
+
   // In live mode only server counts are shown; until they arrive a pitch has
   // no entry and its plate shows a loading state instead of mock numbers.
-  const availability = useMemo(() => {
-    if (apiUp) return apiFree
-    return new Map(
+  const availability = useMemo<Map<number, DayAvailability>>(() => {
+    if (apiUp || apiConnecting) return apiFree
+    return new Map<number, DayAvailability>(
       activePitches.map((pitch) => {
         const slots = getSlotStates(pitch, date, bookings, nowHour, sampleTakenSlots(pitch, date, today))
         return [
@@ -273,10 +341,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             total: slots.length,
             states: slots.map((slot) => slot.state),
           },
-        ] as const
+        ]
       }),
     )
-  }, [apiUp, apiFree, activePitches, date, bookings, nowHour, today])
+  }, [apiUp, apiConnecting, apiFree, activePitches, date, bookings, nowHour, today])
 
   const formatCounts = useMemo(() => {
     const counts: Record<PitchType | 'all', number> = {
@@ -309,17 +377,20 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
   const search = location.trim().toLowerCase()
   const visiblePitches = useMemo(() => {
+    const rateFor = (pitch: Pitch) =>
+      summarizeDayRates(pitch, availability.get(pitch.id)?.prices).standardRate
+
     const filtered = activePitches.filter((pitch) => {
       const entry = availability.get(pitch.id)
       const free = entry?.free ?? 0
       const evening = entry ? summarizeDay(pitch, entry.states).eveningFreeHours : 0
       return (
         (search === '' ||
-          `${pitch.name} ${pitch.address} ${pitch.district}`
+          `${pitch.name} ${pitch.type} ${pitch.surface} ${pitch.amenities.join(' ')} ${pitch.address} ${pitch.district}`
             .toLowerCase()
             .includes(search)) &&
         (type === 'all' || pitch.type === type) &&
-        priceRanges[priceRange](pitch.pricePerHour) &&
+        priceRanges[priceRange](rateFor(pitch)) &&
         (status === 'all' ||
           (status === 'available' && free > 0) ||
           (status === 'evening' && evening > 0) ||
@@ -328,11 +399,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     })
 
     return [...filtered].sort((a, b) => {
-      if (sort === 'price-asc') return a.pricePerHour - b.pricePerHour
-      if (sort === 'price-desc') return b.pricePerHour - a.pricePerHour
+      const aRate = rateFor(a)
+      const bRate = rateFor(b)
+      if (sort === 'price-asc') return aRate - bRate
+      if (sort === 'price-desc') return bRate - aRate
       const aOpen = (availability.get(a.id)?.free ?? 0) > 0 ? 0 : 1
       const bOpen = (availability.get(b.id)?.free ?? 0) > 0 ? 0 : 1
-      return aOpen - bOpen || a.pricePerHour - b.pricePerHour
+      return aOpen - bOpen || aRate - bRate
     })
   }, [search, type, priceRange, status, sort, availability, activePitches])
 
@@ -373,6 +446,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             duration_minutes: Math.round(durationHours * 60),
           })
         } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            setDialogBusy(false)
+            onLogout()
+            return
+          }
           setDialogError(bookingErrorMessage(error))
           // The grid the user chose from is stale: reload it and the plate counts.
           setSlotsReload((count) => count + 1)
@@ -395,10 +473,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             })
           }
         } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            setDialogBusy(false)
+            onLogout()
+            return
+          }
           postCreateWarning = error instanceof Error ? error.message : 'Extras or deposit failed.'
         }
 
-        await Promise.all([refreshBookings(), refreshAvailability(date)]).catch(() => undefined)
+        await Promise.all([
+          refreshBookings(),
+          refreshAvailability(date),
+          ...(extras.length > 0 ? [refreshServices()] : []),
+        ]).catch(() => undefined)
         setIssued({
           serial: `BK-${latest.booking_id}`,
           start: start.slice(0, 5),
@@ -441,6 +528,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       pitchId: pitch.id,
       pitchName: pitch.name,
       address: pitch.address,
+      lat: pitch.lat,
+      lng: pitch.lng,
       date,
       startTime: start,
       endTime,
@@ -462,13 +551,17 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       void (async () => {
         try {
           await bookingsApi.updateStatus(token, bookingDbId, 'CANCELLED')
-          await Promise.all([refreshBookings(), refreshAvailability(date)])
+          await Promise.all([refreshBookings(), refreshAvailability(date), refreshServices()])
           pushToast(
             'info',
             'Booking cancelled',
             `${booking.pitchName} · ${formatRelativeDate(booking.date)} at ${booking.startTime}`,
           )
         } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            onLogout()
+            return
+          }
           pushToast(
             'error',
             'Could not cancel',
@@ -590,7 +683,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               </span>
             )}
             <span className={apiUp ? 'text-ink' : 'text-ink-muted'}>
-              {apiUp ? 'Live DB lock' : 'Offline demo · sample data'}
+              {apiUp
+                ? 'Live DB lock'
+                : apiConnecting
+                  ? 'Connecting…'
+                  : 'Offline demo · sample data'}
             </span>
           </div>
         </div>
@@ -641,15 +738,17 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 </Select>
               </div>
 
-              <label className="flex flex-col gap-1.5">
+              <label htmlFor="pitches-search" className="flex flex-col gap-1.5">
                 <span className="field-label">Search</span>
                 <div className="relative">
                   <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
                   <input
+                    id="pitches-search"
+                    name="search"
                     type="search"
                     value={location}
                     onChange={(event) => setLocation(event.target.value)}
-                    placeholder="Name or district"
+                    placeholder="Court, surface or amenity"
                     className={`${fieldClass} pl-9`}
                   />
                 </div>
@@ -771,9 +870,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   </div>
                 </div>
 
-                <label className="flex flex-col gap-1.5">
+                <label htmlFor="pitches-sort" className="flex flex-col gap-1.5">
                   <span className="field-label">Sort</span>
-                  <Select value={sort} onChange={(event) => setSort(event.target.value as SortOption)}>
+                  <Select
+                    id="pitches-sort"
+                    name="sort"
+                    value={sort}
+                    onChange={(event) => setSort(event.target.value as SortOption)}
+                  >
                     {(Object.keys(sortLabels) as SortOption[]).map((option) => (
                       <option key={option} value={option}>
                         {sortLabels[option]}
@@ -802,7 +906,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   </li>
                   <li className="flex items-center gap-2">
                     <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-prime-strong" />
-                    Prime {PRIME_START_HOUR}:00+ (+{surchargePct}%)
+                    {apiUp ? `Prime ${PRIME_START_HOUR}:00+` : `Prime ${PRIME_START_HOUR}:00+ (+${surchargePct}%)`}
                   </li>
                   <li className="flex items-center gap-2">
                     <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-ink" />
@@ -813,10 +917,26 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             </aside>
 
             <section aria-labelledby="pitches-heading" className="min-w-0">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-3.5">
-                <h1 id="pitches-heading" className="font-display text-3xl text-ink sm:text-4xl">
-                  Find a pitch
-                </h1>
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-line pb-3.5">
+                <div className="min-w-0">
+                  <h1 id="pitches-heading" className="font-display text-3xl text-ink sm:text-4xl">
+                    Find a pitch
+                  </h1>
+                  {sharedVenue && (
+                    <MapLink
+                      location={{
+                        name: 'BK-88 Arena',
+                        address: sharedVenue.address,
+                        lat: sharedVenue.lat,
+                        lng: sharedVenue.lng,
+                      }}
+                      className="-mb-1.5 mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm text-ink-muted transition hover:text-brand-strong hover:underline sm:mb-0 sm:min-h-0"
+                    >
+                      <PinIcon className="size-3.5 shrink-0" />
+                      <span>{sharedVenue.address}</span>
+                    </MapLink>
+                  )}
+                </div>
                 <p aria-live="polite" className="text-sm text-ink-muted">
                   Showing <span className="font-semibold text-ink">{visiblePitches.length}</span> of{' '}
                   {total} pitches · {formatRelativeDate(date).toLowerCase()}
@@ -861,7 +981,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                         <PitchCard
                           pitch={pitch}
                           states={entry?.states ?? []}
-                          loading={apiUp && !entry}
+                          prices={entry?.prices}
+                          showAddress={!sharedVenue}
+                          loading={(apiUp || apiConnecting) && !entry}
                           onBook={openBooking}
                         />
                       </li>
@@ -871,8 +993,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               )}
 
               <p className="mt-6 text-xs text-ink-muted">
-                Showing availability for {formatRelativeDate(date)}. Prime time from {PRIME_START_HOUR}:00 carries a{' '}
-                {surchargePct}% surcharge. Slots are 30 minutes long; {formatDuration(0.5)} minimum booking.
+                Showing availability for {formatRelativeDate(date)}.{' '}
+                {apiUp
+                  ? `Prime time from ${PRIME_START_HOUR}:00 and weekends carry venue rates shown on each court.`
+                  : `Prime time from ${PRIME_START_HOUR}:00 carries a ${surchargePct}% surcharge.`}{' '}
+                Slots are 30 minutes long; {formatDuration(0.5)} minimum booking.
               </p>
             </section>
           </div>
@@ -889,11 +1014,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               {tab === 'admin' && (
                 <div className="flex items-center gap-2">
                   <CalendarIcon className="size-4 text-ink-muted" />
-                  <label htmlFor="play-date" className="field-label">
+                  <label htmlFor="admin-play-date" className="field-label">
                     Day
                   </label>
                   <Select
-                    id="play-date"
+                    id="admin-play-date"
+                    name="adminDate"
                     value={adminDate}
                     onChange={(event) => setAdminDate(event.target.value)}
                     className="w-40"
@@ -914,7 +1040,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   Staff & revenue
                 </h2>
                 {apiUp && token && token !== 'demo' ? (
-                  <AdminDashboard token={token} role={session?.user.role ?? 'CUSTOMER'} date={adminDate} />
+                  <AdminDashboard
+                    token={token}
+                    role={session?.user.role ?? 'CUSTOMER'}
+                    date={adminDate}
+                    onStatusChanged={() => {
+                      void Promise.all([
+                        refreshBookings(),
+                        refreshAvailability(date),
+                        refreshServices(),
+                      ]).catch(() => undefined)
+                    }}
+                    onUnauthorized={onLogout}
+                  />
                 ) : (
                   <AdminDashboard
                     // A new day gets a fresh sample schedule.
@@ -964,12 +1102,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       </main>
 
       <BookingDialog
-        key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}`}
+        key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}-${dialogInitialDuration}`}
         pitch={dialogPitch}
         date={date}
         bookings={bookings}
         nowHour={nowHour}
         initialStart={dialogInitialStart}
+        initialDuration={dialogInitialDuration}
         live={apiUp}
         liveSlots={dialogSlots}
         onRetrySlots={() => {
@@ -983,12 +1122,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         onViewBookings={() => {
           setDialogPitch(null)
           setDialogInitialStart(null)
+          setDialogInitialDuration(1)
           setIssued(null)
           setTab('bookings')
         }}
         onClose={() => {
           setDialogPitch(null)
           setDialogInitialStart(null)
+          setDialogInitialDuration(1)
           setDialogError(null)
           setIssued(null)
         }}

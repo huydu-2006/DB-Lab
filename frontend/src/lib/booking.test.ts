@@ -11,8 +11,10 @@ import {
   getSlotStates,
   hasAvailability,
   isPast,
+  quickStartOptions,
   sampleTakenSlots,
   summarizeDay,
+  summarizeDayRates,
   isPrimeTime,
   priceBooking,
   priceRanges,
@@ -363,7 +365,6 @@ describe('sampleTakenSlots', () => {
   })
 })
 
-
 describe('canCancelBooking', () => {
   const reservation = booking({ pitchId: 1, startTime: '10:00', endTime: '11:00', status: 'CONFIRMED' })
 
@@ -376,5 +377,59 @@ describe('canCancelBooking', () => {
 
   it.each(['COMPLETED', 'CANCELLED', 'NO_SHOW'] as const)('blocks %s bookings', (status) => {
     expect(canCancelBooking({ ...reservation, status }, TODAY, 9)).toBe(false)
+  })
+})
+
+describe('summarizeDayRates', () => {
+  it('uses server slot prices when provided (including weekend surcharges)', () => {
+    const starts = buildSlots(court1)
+    const weekendPrices = starts.map((start) => (isPrimeTime(start) ? 350_000 : 308_000))
+    expect(summarizeDayRates(court1, weekendPrices)).toEqual({
+      standardRate: 308_000,
+      primeRate: 350_000,
+      fromServer: true,
+    })
+  })
+
+  it('falls back to offline base and prime constants when prices are absent', () => {
+    expect(summarizeDayRates(court1)).toEqual({
+      standardRate: 280_000,
+      primeRate: slotPrice(court1, '17:00'),
+      fromServer: false,
+    })
+    expect(summarizeDayRates(court1, [])).toEqual({
+      standardRate: 280_000,
+      primeRate: slotPrice(court1, '17:00'),
+      fromServer: false,
+    })
+  })
+})
+
+describe('quickStartOptions', () => {
+  it('picks 1h when consecutive slots are free and 0.5h for isolated or closing slots', () => {
+    const starts = buildSlots(court1)
+    const states = starts.map((start): SlotState => {
+      if (start === '17:00' || start === '17:30') return 'free'
+      if (start === '19:00') return 'free'
+      if (start === '22:30') return 'free'
+      return 'taken'
+    })
+    expect(quickStartOptions(court1, states)).toEqual([
+      { start: '17:00', durationHours: 1 },
+      { start: '17:30', durationHours: 0.5 },
+      { start: '19:00', durationHours: 0.5 },
+      { start: '22:30', durationHours: 0.5 },
+    ])
+  })
+
+  it('falls back to daytime free slots when no prime slots are open', () => {
+    const starts = buildSlots(court1)
+    const states = starts.map((start): SlotState =>
+      start === '09:00' || start === '09:30' ? 'free' : 'taken',
+    )
+    expect(quickStartOptions(court1, states)).toEqual([
+      { start: '09:00', durationHours: 1 },
+      { start: '09:30', durationHours: 0.5 },
+    ])
   })
 })

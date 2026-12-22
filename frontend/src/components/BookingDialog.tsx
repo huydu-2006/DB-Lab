@@ -46,6 +46,8 @@ type BookingDialogProps = {
   nowHour: number
   /** Optional start time pre-selected from a quick-pick chip on a pitch plate. */
   initialStart?: string | null
+  /** Optional duration pre-selected for a quick-pick chip (defaults to 1h). */
+  initialDuration?: number
   /** True when the dialog reads the live API grid instead of the offline one. */
   live?: boolean
   /** Live API slot grid: undefined while loading, null when the fetch failed. */
@@ -122,6 +124,7 @@ export function BookingDialog({
   bookings,
   nowHour,
   initialStart = null,
+  initialDuration = 1,
   live = false,
   liveSlots,
   onRetrySlots,
@@ -134,7 +137,7 @@ export function BookingDialog({
   onConfirm,
 }: BookingDialogProps) {
   const [start, setStart] = useState<string | null>(initialStart ?? null)
-  const [durationHours, setDurationHours] = useState<number>(1)
+  const [durationHours, setDurationHours] = useState<number>(initialDuration)
   const [showErrors, setShowErrors] = useState(false)
   const [quantities, setQuantities] = useState<Record<number, number>>({})
   const [payDeposit, setPayDeposit] = useState(true)
@@ -230,22 +233,25 @@ export function BookingDialog({
   }
 
   const quote = start === null ? null : priceWindow(slots, start, durationHours)
+  const primeSlotRate = quote?.slots.find((slot) => isPrimeTime(slot.start))?.price
 
   // --- why the current selection cannot be booked --------------------------
   let conflictMessage: string | null = null
-  if (start === null) {
-    conflictMessage = 'Pick a start time to continue.'
-  } else if (!quote) {
-    const startIndex = slots.findIndex((slot) => slot.start === start)
-    const needed = Math.round((durationHours * 60) / SLOT_MINUTES)
-    const windowSlots = startIndex >= 0 ? slots.slice(startIndex, startIndex + needed) : []
-    const blocked = windowSlots.find((slot) => slot.state !== 'free')
-    if (blocked?.state === 'past') {
-      conflictMessage = 'That slot has already started today.'
-    } else if (blocked?.state === 'taken') {
-      conflictMessage = `Slot ${blocked.start} is already booked. Pick another start time.`
-    } else {
-      conflictMessage = `${formatDuration(durationHours)} from ${start} does not fit before the next booking or closing time (${pitch.closeAt}).`
+  if (!slotsLoading && !slotsFailed) {
+    if (start === null) {
+      conflictMessage = 'Pick a start time to continue.'
+    } else if (!quote) {
+      const startIndex = slots.findIndex((slot) => slot.start === start)
+      const needed = Math.round((durationHours * 60) / SLOT_MINUTES)
+      const windowSlots = startIndex >= 0 ? slots.slice(startIndex, startIndex + needed) : []
+      const blocked = windowSlots.find((slot) => slot.state !== 'free')
+      if (blocked?.state === 'past') {
+        conflictMessage = 'That slot has already started today.'
+      } else if (blocked?.state === 'taken') {
+        conflictMessage = `Slot ${blocked.start} is already booked. Pick another start time.`
+      } else {
+        conflictMessage = `${formatDuration(durationHours)} from ${start} does not fit before the next booking or closing time (${pitch.closeAt}).`
+      }
     }
   }
 
@@ -328,7 +334,11 @@ export function BookingDialog({
       footer={
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0" aria-live="polite">
-            {quote && start !== null ? (
+            {slotsLoading ? (
+              <p className="text-sm text-ink-muted">Loading live availability…</p>
+            ) : slotsFailed ? (
+              <p className="text-sm text-ink-muted">Live availability unavailable.</p>
+            ) : quote && start !== null ? (
               <>
                 <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium text-ink">
                   <span>
@@ -342,7 +352,9 @@ export function BookingDialog({
                   {quote.primeHours > 0 && quote.standardHours > 0
                     ? `Includes ${formatDuration(quote.standardHours)} standard + ${formatDuration(quote.primeHours)} prime`
                     : quote.primeHours > 0
-                      ? `Prime rate from ${PRIME_START_HOUR}:00 (+${Math.round(PRIME_SURCHARGE * 100)}%)`
+                      ? live && primeSlotRate !== undefined
+                        ? `Prime rate from ${PRIME_START_HOUR}:00 · ${formatCurrency(primeSlotRate)}/h`
+                        : `Prime rate from ${PRIME_START_HOUR}:00 (+${Math.round(PRIME_SURCHARGE * 100)}%)`
                       : 'Standard rate'}
                   {depositAmount > 0 ? ` · Deposit ${formatCurrency(depositAmount)}` : ''}
                 </p>
@@ -500,7 +512,9 @@ export function BookingDialog({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="size-2.5 rounded-[2px] border border-prime-line bg-prime-soft" />{' '}
-                  Prime {PRIME_START_HOUR}:00+ (+{Math.round(PRIME_SURCHARGE * 100)}%)
+                  {live
+                    ? `Prime ${PRIME_START_HOUR}:00+`
+                    : `Prime ${PRIME_START_HOUR}:00+ (+${Math.round(PRIME_SURCHARGE * 100)}%)`}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="size-2.5 rounded-[2px] border border-brand bg-brand-soft" />{' '}
@@ -575,6 +589,8 @@ export function BookingDialog({
             <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[2px] border border-line bg-canvas/60 px-3 py-2.5">
               <label className="flex items-center gap-2 text-sm text-ink">
                 <input
+                  id="booking-pay-deposit"
+                  name="payDeposit"
                   type="checkbox"
                   checked={payDeposit}
                   onChange={(event) => setPayDeposit(event.target.checked)}
@@ -582,9 +598,11 @@ export function BookingDialog({
                 />
                 Request a {Math.round(DEPOSIT_SHARE * 100)}% deposit for desk confirmation
               </label>
-              <label className="flex items-center gap-2 text-sm text-ink-muted">
+              <label htmlFor="booking-payment-method" className="flex items-center gap-2 text-sm text-ink-muted">
                 Method
                 <Select
+                  id="booking-payment-method"
+                  name="paymentMethod"
                   value={method}
                   compact
                   disabled={!payDeposit}
@@ -639,7 +657,9 @@ export function BookingDialog({
             </dl>
           ) : (
             <p className="border-y border-line py-2.5 font-serif text-sm italic text-ink-muted">
-              Pick a start time to calculate the server rate.
+              {slotsLoading
+                ? 'Loading live server rates…'
+                : 'Pick a start time to calculate the server rate.'}
             </p>
           )}
         </section>

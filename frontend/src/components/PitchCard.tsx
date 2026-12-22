@@ -1,9 +1,10 @@
 import {
   PRIME_START_HOUR,
   PRIME_SURCHARGE,
-  buildSlots,
   isPrimeTime,
+  quickStartOptions,
   summarizeDay,
+  summarizeDayRates,
   type SlotState,
 } from '../lib/booking'
 import { formatCurrency, formatDuration } from '../lib/format'
@@ -18,21 +19,25 @@ type PitchCardProps = {
   pitch: Pitch
   /** Per-slot states for the selected date, in grid order. */
   states: SlotState[]
+  /** Live mode: per-slot hourly rates for the selected date, in grid order. */
+  prices?: number[]
+  /** Render the street address on this plate. Omit when the page header shows one shared venue address. */
+  showAddress?: boolean
   /** Live mode: the server's availability for this pitch has not arrived yet. */
   loading?: boolean
-  onBook: (pitch: Pitch, initialStart?: string) => void
+  onBook: (pitch: Pitch, initialStart?: string, initialDuration?: number) => void
 }
 
-/** Pick up to 4 free start times, preferring evening prime slots when open. */
-function quickFreeSlots(pitch: Pitch, states: SlotState[]): string[] {
-  const starts = buildSlots(pitch)
-  const free = starts.filter((_, index) => states[index] === 'free')
-  const prime = free.filter(isPrimeTime)
-  return (prime.length > 0 ? prime : free).slice(0, 4)
-}
-
-export function PitchCard({ pitch, states, loading = false, onBook }: PitchCardProps) {
+export function PitchCard({
+  pitch,
+  states,
+  prices,
+  showAddress = true,
+  loading = false,
+  onBook,
+}: PitchCardProps) {
   const day = summarizeDay(pitch, states)
+  const rates = summarizeDayRates(pitch, prices)
   const available = !loading && day.freeHours > 0
   const pill = loading
     ? 'Checking…'
@@ -44,9 +49,11 @@ export function PitchCard({ pitch, states, loading = false, onBook }: PitchCardP
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
   const evening =
     day.eveningFreeHours > 0
-      ? `${formatDuration(day.eveningFreeHours)} from ${PRIME_START_HOUR}:00 (+${surchargePct}%)`
+      ? rates.fromServer
+        ? `${formatDuration(day.eveningFreeHours)} from ${PRIME_START_HOUR}:00 · ${formatCurrency(rates.primeRate)}/h`
+        : `${formatDuration(day.eveningFreeHours)} from ${PRIME_START_HOUR}:00 (+${surchargePct}%)`
       : `Nothing from ${PRIME_START_HOUR}:00`
-  const quickSlots = !loading && available ? quickFreeSlots(pitch, states) : []
+  const quickSlots = !loading && available ? quickStartOptions(pitch, states) : []
 
   return (
     <article
@@ -65,19 +72,21 @@ export function PitchCard({ pitch, states, loading = false, onBook }: PitchCardP
             </div>
             <p className="shrink-0 pl-2 text-right">
               <span className="block font-display text-2xl leading-none text-ink">
-                {formatCurrency(pitch.pricePerHour)}
+                {formatCurrency(rates.standardRate)}
               </span>
               <span className="mt-1 block text-xs text-ink-muted">per hour</span>
             </p>
           </div>
 
-          <MapLink
-            location={pitch}
-            className="-mb-2 mt-1.5 flex min-h-11 items-center gap-1.5 text-sm text-ink-muted transition hover:text-brand-strong hover:underline sm:mb-0 sm:min-h-0"
-          >
-            <PinIcon className="size-3.5 shrink-0" />
-            <span className="leading-snug sm:truncate">{pitch.address}</span>
-          </MapLink>
+          {showAddress && (
+            <MapLink
+              location={pitch}
+              className="-mb-2 mt-1.5 flex min-h-11 items-center gap-1.5 text-sm text-ink-muted transition hover:text-brand-strong hover:underline sm:mb-0 sm:min-h-0"
+            >
+              <PinIcon className="size-3.5 shrink-0" />
+              <span className="leading-snug sm:truncate">{pitch.address}</span>
+            </MapLink>
+          )}
         </div>
 
         {/* Full-bleed inlaid availability band inside the plate's inner hairline — no nested box. */}
@@ -118,14 +127,14 @@ export function PitchCard({ pitch, states, loading = false, onBook }: PitchCardP
               aria-label={`Quick start times for ${pitch.name}`}
             >
               <span className="text-xs text-ink-muted">Jump to</span>
-              {quickSlots.map((slotStart) => {
+              {quickSlots.map(({ start: slotStart, durationHours }) => {
                 const prime = isPrimeTime(slotStart)
                 return (
                   <button
                     key={slotStart}
                     type="button"
-                    onClick={() => onBook(pitch, slotStart)}
-                    aria-label={`Book ${pitch.name} at ${slotStart}${prime ? ', prime time' : ''}`}
+                    onClick={() => onBook(pitch, slotStart, durationHours)}
+                    aria-label={`Book ${pitch.name} at ${slotStart} for ${formatDuration(durationHours)}${prime ? ', prime time' : ''}`}
                     className={`inline-flex min-h-11 items-center rounded-[2px] px-1.5 text-xs font-semibold tabular-nums underline underline-offset-4 transition sm:min-h-7 ${
                       prime
                         ? 'text-prime-ink decoration-prime-line hover:bg-prime-soft/70'

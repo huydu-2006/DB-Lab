@@ -12,5 +12,5 @@ export function ClerkApp() {
   }, [getToken])
 
   if (!isLoaded) return null
-  return <App key={String(isSignedIn)} signOut={() => void signOut()} />
+  return <App key={String(isSignedIn)} signOut={signOut} />
 }

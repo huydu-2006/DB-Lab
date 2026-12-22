@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  ApiError,
   apiBookingToBooking,
   bookingsApi,
   paymentsApi,
@@ -30,6 +31,10 @@ type AdminDashboardProps = {
   role: string
   /** The "Day" date; the bookings table defaults to this day. */
   date: string
+  /** Live mode: called after a booking status update so parent views stay in sync. */
+  onStatusChanged?: () => void
+  /** Live mode: called when the API rejects the token with 401. */
+  onUnauthorized?: () => void
   sample?: {
     rows: ApiBooking[]
     buildReport: (rows: ApiBooking[]) => ApiReport
@@ -71,7 +76,14 @@ function paymentNote(row: ApiBooking): string {
 }
 
 /** Staff/Admin command centre: booking lifecycle + revenue analytics. */
-export function AdminDashboard({ token, role, date, sample }: AdminDashboardProps) {
+export function AdminDashboard({
+  token,
+  role,
+  date,
+  onStatusChanged,
+  onUnauthorized,
+  sample,
+}: AdminDashboardProps) {
   const [rows, setRows] = useState<ApiBooking[]>(sample?.rows ?? [])
   const [liveReport, setLiveReport] = useState<ApiReport | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -106,9 +118,13 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
       if (isAdmin) setLiveReport(await reportsApi.revenue(token, 30))
       setError(null)
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
       setError(cause instanceof Error ? cause.message : 'Could not load admin data')
     }
-  }, [token, isAdmin])
+  }, [token, isAdmin, onUnauthorized])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount effect
@@ -127,7 +143,12 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
     try {
       await paymentsApi.record(token, { booking_id: bookingId, payment_type: 'DEPOSIT' })
       await load()
+      onStatusChanged?.()
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
       setError(cause instanceof Error ? cause.message : 'Could not confirm deposit')
     } finally {
       setBusyId(null)
@@ -168,7 +189,12 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
     try {
       await bookingsApi.updateStatus(token, bookingId, status)
       await load()
+      onStatusChanged?.()
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
       setError(cause instanceof Error ? cause.message : 'Status update failed')
     } finally {
       setBusyId(null)
@@ -403,6 +429,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                           </button>
                         )}
                         <Select
+                          name={`status-mobile-${raw.booking_id}`}
                           value=""
                           compact
                           disabled={busyId === raw.booking_id || statusOptions(raw).length === 0}
@@ -509,6 +536,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
                                 </button>
                               )}
                               <Select
+                                name={`status-${raw.booking_id}`}
                                 value=""
                                 compact
                                 disabled={busyId === raw.booking_id || statusOptions(raw).length === 0}
@@ -547,7 +575,7 @@ export function AdminDashboard({ token, role, date, sample }: AdminDashboardProp
         <section className="plate-frame rounded-[2px] bg-surface p-[4px]">
           <div className="p-5">
             <h3 className="font-display text-xl text-ink">
-              Top customers ({period})
+              Top customers ({isSample ? period : 'all time'})
             </h3>
             <ul className="mt-2 divide-y divide-line text-sm">
               {report.top_customers.slice(0, 5).map((customer) => (

@@ -90,8 +90,9 @@ async def fields_availability(day: date = Query(alias="date")) -> list[dict]:
                     "field_id": field_id,
                     "free": sum(1 for slot in slots if slot["state"] == "free"),
                     "total": len(slots),
-                    # One entry per 30-minute slot, in grid order, for the pitch card's day strip.
+                    # One entry per 30-minute slot, in grid order, for the pitch card's day strip and live rates.
                     "states": [slot["state"] for slot in slots],
+                    "prices": [slot["price_per_hour"] for slot in slots],
                 }
             )
     return summary

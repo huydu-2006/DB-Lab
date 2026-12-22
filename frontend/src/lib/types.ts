@@ -33,6 +33,12 @@ export type Pitch = {
   takenSlots: string[]
 }
 
+export type BookingLineService = {
+  name: string
+  quantity: number
+  subtotal: number
+}
+
 export type Booking = {
   id: string
   /** Present when the booking lives in the SQL Server database. */
@@ -42,12 +48,16 @@ export type Booking = {
   pitchId: number
   pitchName: string
   address: string
+  lat?: number
+  lng?: number
   date: string
   startTime: string
   endTime: string
   durationHours: number
   pricePerHour: number
   total: number
+  paidAmount?: number
+  services?: BookingLineService[]
   createdAt: string
 }
 

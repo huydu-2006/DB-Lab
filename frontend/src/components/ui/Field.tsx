@@ -69,6 +69,7 @@ export function SelectChevron({ compact = false }: { compact?: boolean }) {
 /** Wraps a native select so the chevron sits inside the field. */
 export function Select({
   id,
+  name,
   value,
   onChange,
   children,
@@ -79,6 +80,7 @@ export function Select({
   'aria-invalid': ariaInvalid,
 }: {
   id?: string
+  name?: string
   value: string
   onChange: (event: ChangeEvent<HTMLSelectElement>) => void
   children: ReactNode
@@ -92,6 +94,7 @@ export function Select({
     <div className={`relative ${className}`}>
       <select
         id={id}
+        name={name ?? id}
         value={value}
         onChange={onChange}
         disabled={disabled}
