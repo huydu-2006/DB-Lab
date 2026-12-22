@@ -1342,32 +1342,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   Reset filters
                 </button>
               )}
-
-              <div className="hidden border-t border-line pt-4 lg:block">
-                <p className="field-label">Plate legend</p>
-                <ul className="mt-2.5 flex flex-col gap-2 text-xs text-ink-muted">
-                  <li className="flex items-center gap-2">
-                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-brand" />
-                    Standard open time
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-prime-strong" />
-                    {apiUp ? `Prime ${PRIME_START_HOUR}:00+` : `Prime ${PRIME_START_HOUR}:00+ (+${surchargePct}%)`}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-prime-line" />
-                    Pale: under 1h, too short to book
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-ink" />
-                    Booked / locked
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-danger" />
-                    Maintenance
-                  </li>
-                </ul>
-              </div>
             </aside>
 
             <section aria-labelledby="pitches-heading" className="min-w-0">
@@ -1397,20 +1371,26 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 </p>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted lg:hidden">
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-brand" /> Free
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-prime-strong" /> Prime {PRIME_START_HOUR}:00+
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-ink" /> Booked
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-danger" /> Maintenance
-                </span>
-              </div>
+              <ul
+                aria-label="Colours on the day bars"
+                className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink sm:text-sm"
+              >
+                {[
+                  ['bg-brand', 'Free'],
+                  [
+                    'bg-prime-strong',
+                    `Free, prime ${PRIME_START_HOUR}:00+${apiUp ? '' : ` (+${surchargePct}%)`}`,
+                  ],
+                  ['bg-prime-line', 'Under 1h, too short'],
+                  ['bg-ink', 'Booked'],
+                  ['bg-danger', 'Maintenance'],
+                ].map(([tone, label]) => (
+                  <li key={label} className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className={`h-3 w-4 shrink-0 rounded-[1px] ${tone}`} />
+                    {label}
+                  </li>
+                ))}
+              </ul>
 
               {visiblePitches.length === 0 ? (
                 <div className="mt-5">
