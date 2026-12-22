@@ -59,18 +59,18 @@ cd DB-Lab
 
 ### 2. Start SQL Server
 
-Pick your own password: at least 8 characters, with upper case, lower case and digits. Use letters and digits only, so it needs no escaping later. Replace `<password>` and run the command for your machine.
+Run the command for your machine. Everyone uses the same local database password, `Bk88Stadium2026`, which `backend/.env.example` already contains. It is public, so use it only for this local container: the command accepts connections from your own machine only.
 
 Windows, Linux and Intel Macs:
 
 ```bash
-docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=<password>" -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 -v bk88-sql-data:/var/opt/mssql mcr.microsoft.com/mssql/server:2022-latest
+docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=Bk88Stadium2026" -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 -v bk88-sql-data:/var/opt/mssql mcr.microsoft.com/mssql/server:2022-latest
 ```
 
 Macs with Apple Silicon (M1 or later):
 
 ```bash
-docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=<password>" -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 -v bk88-sql-data:/var/opt/mssql mcr.microsoft.com/azure-sql-edge:latest
+docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=Bk88Stadium2026" -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 -v bk88-sql-data:/var/opt/mssql mcr.microsoft.com/azure-sql-edge:latest
 ```
 
 You run this once. Afterwards use `docker start bk88-sql` and `docker stop bk88-sql`. The `bk88-sql-data` volume keeps the databases even if you remove the container. `TZ` keeps the seed dates and the `GETDATE()` column defaults on Vietnam time.
@@ -106,9 +106,8 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 Edit `backend/.env`:
 
-1. In `DATABASE_URL`, replace `<password>` with the password from step 2.
-2. Set `DEV_AUTH_ENABLED=true`.
-3. Set `DEV_AUTH_SECRET=` to the secret you just generated.
+1. Set `DEV_AUTH_ENABLED=true`.
+2. Set `DEV_AUTH_SECRET=` to the secret you just generated.
 
 > **Auth modes:** with `DEV_AUTH_ENABLED=true` the API signs users in **without checking a password**, so use it only on your own machine. With no auth configuration, sign-up and sign-in do not work. For a shared deployment, configure `CLERK_JWKS_URL`, `CLERK_ISSUER`, and the frontend's `VITE_CLERK_PUBLISHABLE_KEY`. Configure the Clerk session token to include the user's primary email, then use `POST /api/auth/sync` to sync verified accounts. Provision staff and manager roles through the database after their Clerk identities are synced.
 
@@ -159,7 +158,7 @@ New accounts are stored in the `USERS` table. To check, from `backend/` with the
 python -c "from sqlalchemy import text; from app.db.session import engine; print(engine.connect().execute(text('SELECT user_id, full_name, email, role FROM USERS')).all())"
 ```
 
-To browse the database in SSMS or another client, connect to `localhost,1433` with SQL Server Authentication, login `sa`, the password from step 2, and "Trust server certificate" on.
+To browse the database in SSMS or another client, connect to `localhost,1433` with SQL Server Authentication, login `sa`, password `Bk88Stadium2026`, and "Trust server certificate" on.
 
 > If the backend isn't running, the login page automatically falls back to an offline demo account: `manager@bk88.vn` / `matchday`.
 
@@ -171,18 +170,18 @@ For API use, authorize a Staff or Admin session in `/docs`. Look up the pending 
 
 ### 8. Run the tests
 
-The backend tests **drop and recreate** the scratch database `BK88_STADIUM_TEST`; they do not touch the app database. Point them at the Docker server first, with your password in place of `<password>`.
+The backend tests **drop and recreate** the scratch database `BK88_STADIUM_TEST`; they do not touch the app database. Point them at the Docker server first.
 
 Windows (PowerShell):
 
 ```powershell
-$env:BK88_TEST_DATABASE_URL = 'mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Server%7D%3BSERVER%3Dlocalhost%2C1433%3BDATABASE%3DBK88_STADIUM_TEST%3BUID%3Dsa%3BPWD%3D<password>%3BTrustServerCertificate%3Dyes'
+$env:BK88_TEST_DATABASE_URL = 'mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Server%7D%3BSERVER%3Dlocalhost%2C1433%3BDATABASE%3DBK88_STADIUM_TEST%3BUID%3Dsa%3BPWD%3DBk88Stadium2026%3BTrustServerCertificate%3Dyes'
 ```
 
 macOS / Linux:
 
 ```bash
-export BK88_TEST_DATABASE_URL='mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Server%7D%3BSERVER%3Dlocalhost%2C1433%3BDATABASE%3DBK88_STADIUM_TEST%3BUID%3Dsa%3BPWD%3D<password>%3BTrustServerCertificate%3Dyes'
+export BK88_TEST_DATABASE_URL='mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Server%7D%3BSERVER%3Dlocalhost%2C1433%3BDATABASE%3DBK88_STADIUM_TEST%3BUID%3Dsa%3BPWD%3DBk88Stadium2026%3BTrustServerCertificate%3Dyes'
 ```
 
 Then, in the same terminal, from `backend/` with the virtual environment active:
@@ -219,8 +218,8 @@ Use this only if you already have a local SQL Server and prefer Windows Authenti
 | Symptom | Fix |
 | :--- | :--- |
 | `Data source name not found and no default driver specified` or `Can't open lib 'ODBC Driver 18 for SQL Server'` | Install the ODBC Driver 18 (step 0). |
-| `Login timeout expired` or connection refused | SQL Server is not running or still starting. Run `docker start bk88-sql`, wait about 30 seconds and try again. If the container stops by itself, read `docker logs bk88-sql`; a password that is too weak is a common cause. |
-| `Login failed for user 'sa'` | The password in `DATABASE_URL` is not the one from step 2. A volume keeps the password it was first created with. |
+| `Login timeout expired` or connection refused | SQL Server is not running or still starting. Run `docker start bk88-sql`, wait about 30 seconds and try again. If the container stops by itself, read `docker logs bk88-sql`. |
+| `Login failed for user 'sa'` | The password in `DATABASE_URL` is not the one the container was created with. A volume keeps its first password, so if you created `bk88-sql` earlier with your own password, keep that one in `backend/.env` and `BK88_TEST_DATABASE_URL`. |
 | `port is already allocated` on 1433 | Another SQL Server uses the port. Remove the new container with `docker rm bk88-sql`, repeat step 2 with `-p 127.0.0.1:14330:1433`, and use `localhost%2C14330` in `DATABASE_URL`. |
 | `Cannot open database "bk88_stadium"` | Step 4 was skipped. |
 | Sign-up or sign-in returns `Not Found` | Set `DEV_AUTH_ENABLED=true` and `DEV_AUTH_SECRET` in `backend/.env` (step 3) and restart the backend. |
