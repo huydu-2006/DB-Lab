@@ -57,6 +57,43 @@ export function DayBar({ starts, states }: { starts: string[]; states: readonly 
   )
 }
 
+const LEGEND: [tones: string[], label: string][] = [
+  [['bg-brand'], 'Free'],
+  [['bg-prime-strong'], `Free, prime ${PRIME_START_HOUR}:00+`],
+  [['bg-brand-line', 'bg-prime-line'], 'Free but under 1h, too short to book'],
+  [['bg-ink'], 'Booked'],
+  [['bg-danger'], 'Maintenance'],
+  [['bg-surface-muted'], 'Past'],
+]
+
+/** Explains exactly the colours the given day bars show, so it cannot disagree with them. */
+export function DayLegend({ days }: { days: { starts: string[]; states: readonly SlotState[] }[] }) {
+  const shown = new Set(days.flatMap(({ starts, states }) => tones(starts, states)))
+  return (
+    <ul
+      aria-label="Colours on the day bars"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink"
+    >
+      {LEGEND.map(([all, label]) => {
+        const used = all.filter((tone) => shown.has(tone))
+        return used.length === 0 ? null : (
+          <li key={label} className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="flex shrink-0 gap-0.5">
+              {used.map((tone) => (
+                <span
+                  key={tone}
+                  className={`h-3 w-4 rounded-[1px] ${tone} ${tone === 'bg-surface-muted' ? 'border border-line-strong' : ''}`}
+                />
+              ))}
+            </span>
+            {label}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /** A pitch's day printed inside a bordered plate. States come in buildSlots order. */
 export function DayStrip({ pitch, states, label }: { pitch: Pitch; states: SlotState[]; label: string }) {
   const starts = buildSlots(pitch)

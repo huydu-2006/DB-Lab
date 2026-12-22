@@ -15,7 +15,7 @@ import {
 } from '../lib/booking'
 import { endTimeOf, formatCurrency, formatDuration } from '../lib/format'
 import { summarizeMaintenanceSlots } from '../lib/maintenance'
-import { DayBar } from './DayStrip'
+import { DayBar, DayLegend } from './DayStrip'
 import { Select } from './ui/Field'
 import { AlertIcon } from './ui/Icons'
 
@@ -124,17 +124,6 @@ export function TimePicker({
   const standard = slots.filter((slot) => slot.start < `${PRIME_START_HOUR}:00`)
   const prime = slots.filter((slot) => slot.start >= `${PRIME_START_HOUR}:00`)
 
-  const freeSlots = states.filter((state) => state === 'free').length
-  const legend = [
-    ['bg-brand', 'Free'],
-    ['bg-prime-strong', 'Free, prime'],
-    ...(freeSlots > runs.reduce((sum, run) => sum + run.to - run.from, 0)
-      ? [['bg-prime-line', `Under ${formatDuration(MIN_BOOKING_HOURS)}, too short`]]
-      : []),
-    ...(states.includes('taken') ? [['bg-ink', 'Booked']] : []),
-    ...(maintenance.length > 0 ? [['bg-danger', 'Maintenance']] : []),
-  ]
-
   const startIndex = start === null ? -1 : starts.indexOf(start)
   const longest = start === null ? null : longestFit(slots, start)
   const limit = start === null || longest === null ? null : durationLimit(slots, start)
@@ -240,14 +229,9 @@ export function TimePicker({
           )}
         </div>
 
-        <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
-          {legend.map(([tone, label]) => (
-            <li key={label} className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className={`size-2.5 rounded-[1px] ${tone}`} />
-              {label}
-            </li>
-          ))}
-        </ul>
+        <div className="mt-2">
+          <DayLegend days={[{ starts, states }]} />
+        </div>
 
         <p id={`${id}-free`} className="mt-3 text-xs text-ink-muted">
           Free times. Tap one, then set the exact start below.

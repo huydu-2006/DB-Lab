@@ -5,6 +5,7 @@ import { BookingDialog } from '../components/BookingDialog'
 import type { BookingExtra, BookingPayment, IssuedTicket } from '../components/BookingDialog'
 import { MapLink } from '../components/MapLink'
 import { MyBookings } from '../components/MyBookings'
+import { DayLegend } from '../components/DayStrip'
 import { PitchCard } from '../components/PitchCard'
 import { EmptyState } from '../components/ui/Badge'
 import { Select } from '../components/ui/Field'
@@ -62,6 +63,7 @@ import {
   PRIME_START_HOUR,
   PRIME_SURCHARGE,
   bookingDates,
+  buildSlots,
   getSlotStates,
   priceRanges,
   priceWindow,
@@ -124,7 +126,7 @@ const freeTimeLabels: Record<StatusFilter, string> = {
   all: 'Any open time',
   available: 'Has free time',
   evening: `Free from ${PRIME_START_HOUR}:00`,
-  booked: 'Fully booked',
+  booked: 'No full hour free',
 }
 
 let toastId = 0
@@ -1371,26 +1373,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 </p>
               </div>
 
-              <ul
-                aria-label="Colours on the day bars"
-                className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink sm:text-sm"
-              >
-                {[
-                  ['bg-brand', 'Free'],
-                  [
-                    'bg-prime-strong',
-                    `Free, prime ${PRIME_START_HOUR}:00+${apiUp ? '' : ` (+${surchargePct}%)`}`,
-                  ],
-                  ['bg-prime-line', 'Under 1h, too short'],
-                  ['bg-ink', 'Booked'],
-                  ['bg-danger', 'Maintenance'],
-                ].map(([tone, label]) => (
-                  <li key={label} className="inline-flex items-center gap-1.5">
-                    <span aria-hidden="true" className={`h-3 w-4 shrink-0 rounded-[1px] ${tone}`} />
-                    {label}
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-3">
+                <DayLegend
+                  days={visiblePitches.flatMap((pitch) => {
+                    const states = availability.get(pitch.id)?.states
+                    return states ? [{ starts: buildSlots(pitch), states }] : []
+                  })}
+                />
+              </div>
 
               {visiblePitches.length === 0 ? (
                 <div className="mt-5">
