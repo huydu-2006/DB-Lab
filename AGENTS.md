@@ -21,7 +21,7 @@ Setup is in `README.md` (SQL Server runs in Docker on every OS; SQL Server Expre
 Activate `backend/.venv` first. Before finishing, run the tests for the side you changed, plus lint and build for the frontend.
 
 - DB-backed tests **skip** when SQL Server is unreachable. Skipped is not passed: report it. If Docker is available, start SQL Server as in `README.md` instead of settling for skipped tests.
-- pytest **drops and recreates** the database named in `BK88_TEST_DATABASE_URL` (default `BK88_STADIUM_TEST`). Never point it at the app database.
+- pytest **drops and recreates** the database named in `BK88_TEST_DATABASE_URL` (default `BK88_STADIUM_TEST`). Never point it at the app database, and keep every DB test inside `backend/tests/` so `conftest.py` loads before `app`.
 
 ## Where things live
 

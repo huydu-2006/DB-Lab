@@ -154,6 +154,11 @@ def clean_users(db_schema):  # noqa: ARG001 - ensures schema exists first
     from app.db.session import engine as app_engine
 
     with app_engine.begin() as conn:
+        # `app` imported before this file would use the real DATABASE_URL: never delete from it.
+        actual = conn.execute(text("SELECT DB_NAME()")).scalar()
+        assert actual.lower() == test_database_name(TEST_DB_URL).lower(), (
+            f"Refusing to clear {actual}: it is not the test database"
+        )
         conn.execute(text("DELETE FROM BOOKING_SERVICES"))
         conn.execute(text("DELETE FROM PAYMENTS"))
         conn.execute(text("DELETE FROM BOOKINGS"))
