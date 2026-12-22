@@ -53,7 +53,9 @@ export function PitchCard({
         ? `${formatDuration(day.freeHours)} free`
         : allMaintenance
           ? 'Under maintenance'
-          : 'Fully booked'
+          : states.includes('free')
+            ? 'No full hour free'
+            : 'Fully booked'
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
   const evening =
     day.eveningFreeHours > 0
