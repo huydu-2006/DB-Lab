@@ -6,7 +6,7 @@ The stack is final. Do not propose replacing it.
 
 ## Commands
 
-Setup is in `README.md` (Windows: SQL Server Express; macOS/Linux: the Docker section). Run these from the directory shown.
+Setup is in `README.md` (SQL Server runs in Docker on every OS; SQL Server Express on Windows is an alternative). Run these from the directory shown.
 
 | Directory | Command | Purpose |
 | :--- | :--- | :--- |
