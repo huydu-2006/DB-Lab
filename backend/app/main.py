@@ -28,6 +28,7 @@ app.include_router(bookings_router)
 app.include_router(maintenance_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
+app.include_router(maintenance_router)
 if settings.dev_enabled:
     # Dev fallback: DB-backed sign-in/sign-up without a Clerk instance.
     app.include_router(dev_router)

@@ -6,18 +6,18 @@ Last checked: 2026-12-22 (after PR #21 `921a5ca`). Read this before starting wor
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 7 triggers, 3 views. Schema and seed are safe to re-run.
-- **Backend:** auth, fields (read-only), bookings, maintenance (Admin CRUD), payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
+- **Backend:** auth, fields and pricing (Admin writes), maintenance, bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Staff & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 58 passed (0 skipped, SQL Server); frontend 109 passed, lint and build clean.
+Last full check (2026-12-22): backend 75 passed (0 skipped, SQL Server); frontend 109 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
 1. **Reduce payment methods from 4 to 2 (`CASH` & `BANK_TRANSFER` only):** Remove `E_WALLET` and `CARD` across `01_schema.sql` (`CHK_PAYMENTS_method` + idempotent migration), `payments.py:20`, frontend (`lib/payments.ts`, `lib/types.ts`, `lib/api.ts`, `BookingDialog.tsx`, `PaymentLedgerModal.tsx`), tests, and docs. Keep only **Pay by Cash (`CASH`)** and **Transfer Money (`BANK_TRANSFER`)**.
 2. **Remove `STAFF` role (keep only `ADMIN` and `CUSTOMER`):** Remove `STAFF` across `01_schema.sql` (`CHK_USERS_role` + idempotent migration), `02_seed.sql` (`staff@bk88.vn`), `security.py`, `bookings.py`, `payments.py`, frontend (`lib/api.ts`, `lib/payments.ts`, `Dashboard.tsx`, `AdminDashboard.tsx`, `PaymentLedgerModal.tsx`, `BookingDialog.tsx` — rename `Staff & revenue` / `Staff` to `Admin & revenue` / `Admin`), tests, and docs.
-3. **Pitch management CRUD (`FIELDS`):** No Admin UI or write routes (`POST /api/fields` returns `405`) to add, edit, or deactivate courts.
-4. **Remaining roadmap & spec items (`SPEC.md` §2):** Walk-in desk booking (PR 5), dynamic pricing rules CRUD, weekly recurring bookings, invoices/receipts.
+3. **Pitch & pricing management UI:** the API exists (`POST`/`PATCH /api/fields`, `PUT /api/fields/{id}/pricing`; see `SPEC.md` §5). No Admin screen uses it yet.
+4. **Remaining roadmap & spec items (`SPEC.md` §2):** Walk-in desk booking (PR 5), pricing rules UI, weekly recurring bookings, invoices/receipts.
 
 ## Known issues & bugs
 
@@ -45,11 +45,19 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 Newest first.
 
-### 2026-12-22 · Maintenance schedule & slot reasons (branch `feat/maintenance-schedule`)
+### 2026-12-22 · Maintenance schedule UI & slot reasons (branch `feat/maintenance-schedule`)
 
-- Backend: added Admin-only `/api/maintenance` (`GET`, `POST`, `DELETE`) in `backend/app/routers/maintenance.py` with `UPDLOCK, HOLDLOCK` overlap checks and `trg_maintenance_no_booking_overlap` (`50001`) mapped to `409`. Separated slot state `"maintenance"` (with optional `reason`) from `"taken"` in `scheduling.py`, and included the maintenance reason in `409` booking refusals.
+- Backend: separated slot state `"maintenance"` (with optional `reason`) from `"taken"` in `scheduling.py`, included the maintenance reason in `409` booking refusals (`bookings.py`), and wired against the Admin `/api/maintenance` endpoints merged in PR #25.
 - Frontend: added `MaintenancePanel` in `AdminDashboard` (Admin only, create/filter/remove with confirmation), separated `maintenance` bars in `DayStrip` / `PitchCard`, and added a clear maintenance reason notice box + slot cells in `BookingDialog` (live + offline via `lib/maintenance.ts`).
-- Checked: backend pytest 28 passed / 38 skipped (no local SQL Server; new DB test added in `test_booking_api.py`), frontend vitest 115/115, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server run and Chrome walkthrough (`1440×900` / `390×844`).
+- Checked: backend pytest 27 passed / 55 skipped (no local SQL Server; DB tests updated in `test_booking_api.py` and `test_management_api.py`), frontend vitest 115/115, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server run and Chrome walkthrough (`1440×900` / `390×844`).
+
+### 2026-12-22 · Management API and late-booking fixes (branch `feat/pitch-management-api`, PR #25)
+
+- API for Admin: add/edit/deactivate pitches, replace a pitch's price table, list/add/remove maintenance windows. Closing a pitch or shortening its hours is refused while upcoming bookings conflict.
+- Fixed: customers could add services after their match had ended (Staff/Admin still can); a customer could not request a deposit again after a full refund.
+- Re-running the seed no longer adds rules to pitches that already have some, so edited prices survive.
+- Tests refuse to clear any database other than the test one. Keep DB test files in `backend/tests/`: a file run from elsewhere can import `app` first and use the real `DATABASE_URL`.
+- Not done: UI for pitch/pricing management. The offline demo (`lib/payments.ts`) still blocks a second deposit after a full refund.
 
 ### 2026-12-22 · Admin revenue & utilization charts (branch `feat/admin-analytics-charts`, PR #24)
 
@@ -71,11 +79,3 @@ Newest first.
 - Customer deposit retry: added an inline **Request deposit** flow on unpaid `PENDING`/`CONFIRMED` plates in `MyBookings` (30% of `pitchAmount`, matching the server), and surfaced partial post-create extras/deposit warnings on the `BookingDialog` confirmation plate.
 - Offline demo: seeded the 4 matchday services (`sampleServices`) with stock deduction on add and restoration on cancel across `BookingDialog`, `MyBookings`, and `AdminDashboard`.
 - Checked: frontend vitest 100/100, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server API flow and Chrome walkthrough (`1440×900` / `390×844`).
-
-### 2026-12-22 · Payment management UI (branch `feat/payment-management`, PR #21)
-
-- Staff & Admin: added a per-booking **Payments** modal (`PaymentLedgerModal`) showing total, net paid, remaining balance, pending deposit confirmation, payment history, and a **Record payment** form (`FULL` or `REMAINDER`).
-- Admin: added a two-step **Refund** flow with explicit confirmation inside the Payments modal (allowed up to net paid amount, including on cancelled/no-show bookings).
-- Customers: mapped `pending_deposit_amount` / `pending_deposit_method` so `My bookings` displays **Deposit pending** instead of **Unpaid**, and added an expandable **Payment history** ledger on every booking plate.
-- Offline demo: deposit requests, confirmation, settlement, refunds, and customer payment history run on a shared offline ledger (`lib/payments.ts`) synced with the sample revenue report.
-- Checked: frontend vitest 92/92, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server API flow and browser check at `1440×900` / `390×844`.

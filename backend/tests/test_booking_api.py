@@ -733,8 +733,7 @@ def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
 
     # 3. Deleting the maintenance window frees the slots and allows booking
     deleted = client.delete(f"/api/maintenance/{mid}", headers=admin_headers)
-    assert deleted.status_code == 200
-    assert deleted.json() == {"deleted": mid}
+    assert deleted.status_code == 204
     assert client.delete(f"/api/maintenance/{mid}", headers=admin_headers).status_code == 404
 
     reopened = client.post(

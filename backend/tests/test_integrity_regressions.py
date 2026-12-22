@@ -144,15 +144,21 @@ def test_maintenance_input_validation():
             end_datetime="2030-01-02T10:00:00",
             cost=Decimal("-1"),
         )
+    with pytest.raises(ValidationError):
+        MaintenanceCreateIn(
+            field_id=1,
+            start_datetime="2030-01-02T08:00:00+07:00",
+            end_datetime="2030-01-02T10:00:00+07:00",
+        )
     valid = MaintenanceCreateIn(
         field_id=1,
-        start_datetime="2030-01-02T08:00:00+07:00",
-        end_datetime="2030-01-02T10:00:00+07:00",
-        description="   ",
+        start_datetime="2030-01-02T08:00:00",
+        end_datetime="2030-01-02T10:00:00",
+        description="Turf brushing",
     )
     assert valid.start_datetime == datetime(2030, 1, 2, 8, 0)
     assert valid.end_datetime == datetime(2030, 1, 2, 10, 0)
-    assert valid.description is None
+    assert valid.description == "Turf brushing"
 
 
 @pytest.mark.parametrize("role", ["CUSTOMER", "STAFF"])
@@ -170,44 +176,6 @@ def test_maintenance_endpoints_require_admin(role):
     assert api.delete("/api/maintenance/1").status_code == 403
 
 
-def test_maintenance_post_maps_booking_overlap_to_409(monkeypatch):
-    app = FastAPI()
-    app.include_router(maintenance.router)
-    app.dependency_overrides[get_current_user] = lambda: {"user_id": 1, "role": "ADMIN"}
-    api = TestClient(app)
-
-    conn = MagicMock()
-    conflict_res = MagicMock()
-    conflict_res.mappings.return_value.first.return_value = {
-        "booking_id": 42,
-        "booking_date": date(2030, 1, 2),
-        "start_time": "18:00",
-        "end_time": "19:30",
-    }
-    conn.execute.return_value = conflict_res
-
-    class _FakeBegin:
-        def __enter__(self):
-            return conn
-
-        def __exit__(self, *_):
-            return False
-
-    fake_engine = MagicMock()
-    fake_engine.begin.return_value = _FakeBegin()
-    monkeypatch.setattr(maintenance, "engine", fake_engine)
-    monkeypatch.setattr(maintenance, "fetch_field", lambda *_a, **_kw: {"field_id": 1})
-
-    resp = api.post("/api/maintenance", json={
-        "field_id": 1,
-        "start_datetime": "2030-01-02T18:30:00",
-        "end_datetime": "2030-01-02T20:00:00",
-        "description": "Net repair",
-    })
-    assert resp.status_code == 409
-    assert "BK-42" in resp.json()["detail"]
-
-
 def test_maintenance_post_maps_trigger_50001_to_409(monkeypatch):
     from sqlalchemy.exc import ProgrammingError
 
@@ -217,12 +185,9 @@ def test_maintenance_post_maps_trigger_50001_to_409(monkeypatch):
     api = TestClient(app)
 
     conn = MagicMock()
-    no_conflict = MagicMock()
-    no_conflict.mappings.return_value.first.return_value = None
-    conn.execute.side_effect = [
-        no_conflict,
-        ProgrammingError("INSERT", {}, Exception("50001 Slot conflict: an active booking overlaps")),
-    ]
+    conn.execute.side_effect = ProgrammingError(
+        "INSERT", {}, Exception("50001 Slot conflict: an active booking overlaps")
+    )
 
     class _FakeBegin:
         def __enter__(self):
@@ -298,9 +263,12 @@ def test_maintenance_list_create_and_delete_unit(monkeypatch):
     })
     assert missing.status_code == 404
 
-    # DELETE /api/maintenance -> 200 when deleted, 404 when missing
-    del_ok = MagicMock(rowcount=1)
-    del_miss = MagicMock(rowcount=0)
-    conn.execute.side_effect = [del_ok, del_miss]
-    assert api.delete("/api/maintenance/7").json() == {"deleted": 7}
+    # DELETE /api/maintenance -> 204 when deleted, 404 when missing
+    found_res = MagicMock()
+    found_res.scalar.return_value = 1
+    del_res = MagicMock()
+    miss_res = MagicMock()
+    miss_res.scalar.return_value = None
+    conn.execute.side_effect = [found_res, del_res, miss_res]
+    assert api.delete("/api/maintenance/7").status_code == 204
     assert api.delete("/api/maintenance/999").status_code == 404

@@ -389,7 +389,7 @@ export const maintenanceApi = {
   ) => apiFetch<ApiMaintenance>('/api/maintenance', { method: 'POST', body: input, token }),
 
   remove: (token: string, maintenanceId: number) =>
-    apiFetch<{ deleted: number }>(`/api/maintenance/${maintenanceId}`, {
+    apiFetch<void>(`/api/maintenance/${maintenanceId}`, {
       method: 'DELETE',
       token,
     }),

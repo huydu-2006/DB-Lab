@@ -107,31 +107,17 @@ GO
 -- PRICING_RULES — per field: weekday (Mon–Fri) and weekend (Sat–Sun) windows.
 -- Prime time (start >= 17:00): +15% weekday, +25% weekend; weekend off-peak +10%.
 -- ----------------------------------------------------------------------------
+-- Only pitches without any rule are filled, so prices edited in the app survive a re-run.
 INSERT INTO dbo.PRICING_RULES (field_id, day_of_week, start_time, end_time, price_per_hour, label)
-SELECT f.field_id, d.day_of_week, '06:00', '17:00',
-       CASE WHEN d.day_of_week IN (0, 6) THEN ROUND(f.base_price_per_hour * 1.10, -3) ELSE f.base_price_per_hour END,
-       CASE WHEN d.day_of_week IN (0, 6) THEN N'WEEKEND' ELSE N'OFF_PEAK' END
+SELECT f.field_id, d.day_of_week, w.start_time, w.end_time,
+       ROUND(f.base_price_per_hour * CASE WHEN d.day_of_week IN (0, 6) THEN w.weekend ELSE w.weekday END, -3),
+       CASE WHEN w.weekday > 1 THEN N'PEAK' WHEN d.day_of_week IN (0, 6) THEN N'WEEKEND' ELSE N'OFF_PEAK' END
 FROM dbo.FIELDS f
 CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6)) AS d(day_of_week)
-WHERE NOT EXISTS (
-    SELECT 1 FROM dbo.PRICING_RULES r
-    WHERE r.field_id = f.field_id AND r.day_of_week = d.day_of_week
-      AND r.start_time < '17:00' AND r.end_time > '06:00'
-);
-GO
-INSERT INTO dbo.PRICING_RULES (field_id, day_of_week, start_time, end_time, price_per_hour, label)
-SELECT f.field_id, d.day_of_week, '17:00',
-       f.close_time,
-       CASE WHEN d.day_of_week IN (0, 6) THEN ROUND(f.base_price_per_hour * 1.25, -3)
-            ELSE ROUND(f.base_price_per_hour * 1.15, -3) END,
-       N'PEAK'
-FROM dbo.FIELDS f
-CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6)) AS d(day_of_week)
-WHERE NOT EXISTS (
-    SELECT 1 FROM dbo.PRICING_RULES r
-    WHERE r.field_id = f.field_id AND r.day_of_week = d.day_of_week
-      AND r.start_time < f.close_time AND r.end_time > '17:00'
-);
+CROSS APPLY (VALUES (CAST('06:00' AS TIME), CAST('17:00' AS TIME), 1.00, 1.10),
+                    (CAST('17:00' AS TIME), f.close_time, 1.15, 1.25)) AS w(start_time, end_time, weekday, weekend)
+WHERE w.start_time < w.end_time
+  AND NOT EXISTS (SELECT 1 FROM dbo.PRICING_RULES r WHERE r.field_id = f.field_id);
 GO
 
 -- ----------------------------------------------------------------------------
