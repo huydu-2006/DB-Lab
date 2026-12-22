@@ -39,13 +39,21 @@ export function PitchCard({
   const day = summarizeDay(pitch, states)
   const rates = summarizeDayRates(pitch, prices)
   const available = !loading && day.freeHours > 0
+  const allMaintenance =
+    !loading &&
+    !day.closed &&
+    day.maintenanceHours > 0 &&
+    states.length > 0 &&
+    states.every((state) => state === 'past' || state === 'maintenance')
   const pill = loading
     ? 'Checking…'
     : day.closed
       ? 'Closed for today'
       : available
         ? `${formatDuration(day.freeHours)} free`
-        : 'Fully booked'
+        : allMaintenance
+          ? 'Under maintenance'
+          : 'Fully booked'
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
   const evening =
     day.eveningFreeHours > 0
@@ -94,10 +102,15 @@ export function PitchCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <StatusPill available={available} label={pill} />
             {!loading && !day.closed && (
-              <span
-                className={`text-xs font-semibold ${day.eveningFreeHours > 0 ? 'text-prime-ink' : 'text-ink-muted'}`}
-              >
-                {evening}
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-semibold">
+                {day.maintenanceHours > 0 && (
+                  <span className="text-danger">
+                    {formatDuration(day.maintenanceHours)} maintenance
+                  </span>
+                )}
+                <span className={day.eveningFreeHours > 0 ? 'text-prime-ink' : 'text-ink-muted'}>
+                  {evening}
+                </span>
               </span>
             )}
           </div>
@@ -115,7 +128,7 @@ export function PitchCard({
               <DayStrip
                 pitch={pitch}
                 states={states}
-                label={`${pitch.openAt} to ${pitch.closeAt}: ${pill.toLowerCase()}${day.closed ? '' : `, ${evening.toLowerCase()}`}`}
+                label={`${pitch.openAt} to ${pitch.closeAt}: ${pill.toLowerCase()}${day.maintenanceHours > 0 ? `, ${formatDuration(day.maintenanceHours)} maintenance` : ''}${day.closed ? '' : `, ${evening.toLowerCase()}`}`}
               />
             )}
           </div>
@@ -150,7 +163,11 @@ export function PitchCard({
             <p className="mt-2.5 border-t border-line/70 pt-2.5 font-serif text-sm italic text-ink-muted">
               {day.closed
                 ? 'All slots today have passed. Pick tomorrow in Play on to book.'
-                : 'Every 30-minute slot is booked. Try another date in Play on.'}
+                : allMaintenance
+                  ? 'Scheduled for maintenance today. Try another date in Play on.'
+                  : day.maintenanceHours > 0
+                    ? 'Every 30-minute slot is booked or under maintenance. Try another date in Play on.'
+                    : 'Every 30-minute slot is booked. Try another date in Play on.'}
             </p>
           ) : null}
         </div>

@@ -167,6 +167,8 @@ CREATE TABLE dbo.BOOKINGS (
   service_amount DECIMAL(12, 2)   NOT NULL DEFAULT 0,
   total_amount   AS (pitch_amount + service_amount) PERSISTED,
   notes          NVARCHAR(500)    NULL,
+  walk_in_name   NVARCHAR(150)    NULL,          -- desk booking for a guest without an account;
+  walk_in_phone  NVARCHAR(20)     NULL,          -- user_id is then the person at the desk
   created_at     DATETIME2       NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_BOOKINGS PRIMARY KEY (booking_id),
   CONSTRAINT FK_BOOKINGS_user FOREIGN KEY (user_id) REFERENCES dbo.USERS (user_id),
@@ -176,6 +178,9 @@ CREATE TABLE dbo.BOOKINGS (
   CONSTRAINT CHK_BOOKINGS_time CHECK (end_time > start_time),
   CONSTRAINT CHK_BOOKINGS_amounts CHECK (pitch_amount >= 0 AND service_amount >= 0)
 );
+GO
+IF COL_LENGTH(N'dbo.BOOKINGS', N'walk_in_name') IS NULL
+    ALTER TABLE dbo.BOOKINGS ADD walk_in_name NVARCHAR(150) NULL, walk_in_phone NVARCHAR(20) NULL;
 GO
 -- serves both the availability lookup and the triggers' overlap probes
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_BOOKINGS_slot' AND object_id = OBJECT_ID(N'dbo.BOOKINGS'))
@@ -537,6 +542,6 @@ SELECT u.user_id,
        SUM(CASE WHEN b.status = N'CANCELLED' THEN 1 ELSE 0 END) AS cancellations,
        SUM(CASE WHEN b.status = N'NO_SHOW' THEN 1 ELSE 0 END)    AS no_shows
 FROM dbo.USERS u
-LEFT JOIN dbo.BOOKINGS b ON b.user_id = u.user_id
+LEFT JOIN dbo.BOOKINGS b ON b.user_id = u.user_id AND b.walk_in_name IS NULL
 GROUP BY u.user_id, u.full_name;
 GO

@@ -14,7 +14,7 @@ computed `total_amount` in sync automatically.
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, ProgrammingError, SQLAlchemyError
 
@@ -24,8 +24,8 @@ from app.db.scheduling import (
     SLOT_MINUTES,
     build_slot_starts,
     fetch_field,
+    matching_maintenance,
     minutes_of,
-    overlaps_maintenance,
     price_window,
 )
 from app.db.session import engine
@@ -39,11 +39,18 @@ STATUS_TRANSITIONS = {
 BOOKING_WINDOW_DAYS = 14
 
 
+class WalkInIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    name: str = Field(min_length=1, max_length=150)
+    phone: str | None = Field(default=None, max_length=20)
+
+
 class BookingCreateIn(BaseModel):
     field_id: int
     booking_date: date
     start_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     duration_minutes: int = Field(ge=30, le=180)
+    walk_in: WalkInIn | None = None
 
     # must be a multiple of the 30-minute grid
     def validate_grid(self) -> None:
@@ -52,6 +59,10 @@ class BookingCreateIn(BaseModel):
                 422,
                 detail=f"duration_minutes must be a multiple of {SLOT_MINUTES}",
             )
+
+
+class RecurringCreateIn(BookingCreateIn):
+    weeks: int = Field(ge=2, le=12)
 
 
 class StatusUpdateIn(BaseModel):
@@ -84,7 +95,8 @@ def _booking_payload(row: dict) -> dict:
 def _booking_select(*, lock: bool = False) -> str:
     lock_hint = " WITH (UPDLOCK, HOLDLOCK)" if lock else ""
     return (
-        "SELECT b.booking_id, b.user_id, u.full_name AS user_name, b.field_id, "
+        "SELECT b.booking_id, b.user_id, COALESCE(b.walk_in_name, u.full_name) AS user_name, "
+        "       b.walk_in_name, b.walk_in_phone, b.field_id, "
         "       f.name AS field_name, b.booking_date, b.start_time, b.end_time, "
         "       b.status, b.pitch_amount, b.service_amount, b.total_amount, b.notes, "
         "       COALESCE((SELECT SUM(CASE WHEN p.payment_type = 'REFUND' THEN -p.amount ELSE p.amount END) "
@@ -132,123 +144,161 @@ def _load_services(conn, booking_id: int) -> list[dict]:
     ]
 
 
+def _check_start(day: date, start_time: str, *, walk_in: bool = False, any_date: bool = False) -> None:
+    """Reject past slots, and dates past the booking window unless any_date is set."""
+    now = now_vn()
+    start_at = datetime.combine(day, datetime.strptime(start_time, "%H:%M").time(), tzinfo=now.tzinfo)
+    # Guests at the desk may take the slot that is running right now.
+    earliest = now - timedelta(minutes=SLOT_MINUTES) if walk_in else now
+    too_late = not any_date and day >= now.date() + timedelta(days=BOOKING_WINDOW_DAYS)
+    if start_at < earliest or too_late:
+        raise HTTPException(422,
+                            detail="Choose a future slot within the next 14 calendar days")
+
+
+def _insert_booking(conn, payload: BookingCreateIn, day: date, user: dict) -> dict:
+    """Check, price and insert one booking inside the caller's transaction."""
+    start = minutes_of(payload.start_time)
+    end = start + payload.duration_minutes
+    end_hhmm = f"{end // 60:02d}:{end % 60:02d}"
+
+    field = fetch_field(conn, payload.field_id, lock=True)
+    if field is None or field["status"] != "ACTIVE":
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            detail="Pitch not found or not active",
+        )
+    grid = build_slot_starts(field["open_time"], field["close_time"])
+    if start not in grid:
+        raise HTTPException(
+            422,
+            detail=f"start_time must be within the opening window "
+                   f"{field['open_time']}–{field['close_time']} on the {SLOT_MINUTES}-minute grid",
+        )
+    if end > grid[-1] + SLOT_MINUTES:
+        raise HTTPException(
+            422,
+            detail=f"The booking would run past closing time ({field['close_time']}).",
+        )
+    maint = matching_maintenance(conn, payload.field_id, day, payload.start_time, end_hhmm)
+    if maint is not None:
+        reason = (maint["description"] or "").strip()
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail="Slot conflict: the pitch is under maintenance in this window"
+                   + (f" ({reason})" if reason else ""),
+        )
+
+    # serialize the range check against concurrent bookings
+    conflict = conn.execute(
+        text(
+            "SELECT COUNT(1) FROM BOOKINGS WITH (UPDLOCK, HOLDLOCK) "
+            "WHERE field_id = :fid AND booking_date = :d "
+            "  AND status IN ('PENDING', 'CONFIRMED') "
+            "  AND CONVERT(time, :st) < end_time AND CONVERT(time, :et) > start_time"
+        ),
+        {"fid": payload.field_id, "d": day, "st": payload.start_time, "et": end_hhmm},
+    ).scalar()
+    if conflict:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail="Slot conflict: this pitch is already booked in the requested time window",
+        )
+
+    amount = price_window(conn, payload.field_id, day, payload.start_time, payload.duration_minutes)
+    guest = payload.walk_in
+    try:
+        # NOTE: OUTPUT INSERTED cannot be used here — BOOKINGS has enabled
+        # triggers (SQL Server error 334) — so the new row is identified
+        # from the unique slot instead.
+        conn.execute(
+            text(
+                "INSERT INTO BOOKINGS (user_id, field_id, booking_date, start_time, end_time, "
+                "                      status, pitch_amount, walk_in_name, walk_in_phone) "
+                "VALUES (:uid, :fid, :d, :st, :et, :status, :amt, :guest, :phone)"
+            ),
+            {
+                "uid": user["user_id"],
+                "fid": payload.field_id,
+                "d": day,
+                "st": payload.start_time,
+                "et": end_hhmm,
+                "status": "CONFIRMED" if guest else "PENDING",
+                "amt": amount,
+                "guest": guest.name if guest else None,
+                "phone": guest.phone if guest else None,
+            },
+        )
+        booking_id = conn.execute(
+            text(
+                "SELECT TOP 1 booking_id FROM BOOKINGS "
+                "WHERE user_id = :uid AND field_id = :fid AND booking_date = :d "
+                "  AND start_time = :st AND status IN ('PENDING', 'CONFIRMED') "
+                "ORDER BY booking_id DESC"
+            ),
+            {
+                "uid": user["user_id"],
+                "fid": payload.field_id,
+                "d": day,
+                "st": payload.start_time,
+            },
+        ).scalar()
+    except (ProgrammingError, IntegrityError, SQLAlchemyError) as exc:
+        if "Slot conflict" in str(exc):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                detail="Slot conflict: this pitch is already booked in the requested time window",
+            ) from exc
+        raise
+
+    result = _load_booking(conn, booking_id)
+    result["services"] = []
+    return result
+
+
+def _check_walk_in(payload: BookingCreateIn, user: dict) -> None:
+    if payload.walk_in and user["role"] != "ADMIN":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only the desk can record walk-in bookings")
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_booking(
     payload: BookingCreateIn,
     user: dict = Depends(get_current_user),
 ) -> dict:
+    """Book one slot. With walk_in (desk only) it is for a guest and confirmed at once."""
     payload.validate_grid()
-
-    now = now_vn()
-    start_at = datetime.combine(
-        payload.booking_date, datetime.strptime(payload.start_time, "%H:%M").time(),
-        tzinfo=now.tzinfo,
-    )
-    if start_at < now or payload.booking_date >= now.date() + timedelta(days=BOOKING_WINDOW_DAYS):
-        raise HTTPException(422,
-                            detail="Choose a future slot within the next 14 calendar days")
-
-    start = minutes_of(payload.start_time)
-    end = start + payload.duration_minutes
-    end_hhmm = f"{end // 60:02d}:{end % 60:02d}"
-
+    _check_walk_in(payload, user)
+    _check_start(payload.booking_date, payload.start_time, walk_in=payload.walk_in is not None)
     with engine.begin() as conn:
-        field = fetch_field(conn, payload.field_id, lock=True)
-        if field is None or field["status"] != "ACTIVE":
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND,
-                detail="Pitch not found or not active",
-            )
-        grid = build_slot_starts(field["open_time"], field["close_time"])
-        if start not in grid:
-            raise HTTPException(
-                422,
-                detail=f"start_time must be within the opening window "
-                       f"{field['open_time']}–{field['close_time']} on the {SLOT_MINUTES}-minute grid",
-            )
-        if end > grid[-1] + SLOT_MINUTES:
-            raise HTTPException(
-                422,
-                detail=f"The booking would run past closing time ({field['close_time']}).",
-            )
-        if overlaps_maintenance(
-            conn, payload.field_id, payload.booking_date, payload.start_time, end_hhmm
-        ):
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                detail="Slot conflict: the pitch is under maintenance in this window",
-            )
+        return _insert_booking(conn, payload, payload.booking_date, user)
 
-        # serialize the range check against concurrent bookings
-        conflict = conn.execute(
-            text(
-                "SELECT COUNT(1) FROM BOOKINGS WITH (UPDLOCK, HOLDLOCK) "
-                "WHERE field_id = :fid AND booking_date = :d "
-                "  AND status IN ('PENDING', 'CONFIRMED') "
-                "  AND CONVERT(time, :st) < end_time AND CONVERT(time, :et) > start_time"
-            ),
-            {
-                "fid": payload.field_id,
-                "d": payload.booking_date,
-                "st": payload.start_time,
-                "et": end_hhmm,
-            },
-        ).scalar()
-        if conflict:
-            raise HTTPException(
-                status.HTTP_409_CONFLICT,
-                detail="Slot conflict: this pitch is already booked in the requested time window",
-            )
 
-        amount = price_window(
-            conn, payload.field_id, payload.booking_date,
-            payload.start_time, payload.duration_minutes,
-        )
-        try:
-            # NOTE: OUTPUT INSERTED cannot be used here — BOOKINGS has enabled
-            # triggers (SQL Server error 334) — so the new row is identified
-            # from the unique slot instead.
-            conn.execute(
-                text(
-                    "INSERT INTO BOOKINGS (user_id, field_id, booking_date, start_time, "
-                    "                       end_time, status, pitch_amount) "
-                    "VALUES (:uid, :fid, :d, :st, :et, 'PENDING', :amt)"
-                ),
-                {
-                    "uid": user["user_id"],
-                    "fid": payload.field_id,
-                    "d": payload.booking_date,
-                    "st": payload.start_time,
-                    "et": end_hhmm,
-                    "amt": amount,
-                },
-            )
-            booking_id = conn.execute(
-                text(
-                    "SELECT TOP 1 booking_id FROM BOOKINGS "
-                    "WHERE user_id = :uid AND field_id = :fid AND booking_date = :d "
-                    "  AND start_time = :st AND status = 'PENDING' "
-                    "ORDER BY booking_id DESC"
-                ),
-                {
-                    "uid": user["user_id"],
-                    "fid": payload.field_id,
-                    "d": payload.booking_date,
-                    "st": payload.start_time,
-                },
-            ).scalar()
-        except (ProgrammingError, IntegrityError, SQLAlchemyError) as exc:
-            if "Slot conflict" in str(exc):
-                raise HTTPException(
-                    status.HTTP_409_CONFLICT,
-                    detail="Slot conflict: this pitch is already booked in the requested time window",
-                ) from exc
-            raise
+@router.post("/recurring", status_code=status.HTTP_201_CREATED)
+async def create_recurring_booking(
+    payload: RecurringCreateIn,
+    user: dict = Depends(get_current_user),
+) -> list[dict]:
+    """Book the same slot every week, all weeks or none.
 
-        result = _load_booking(conn, booking_id)
-        result["services"] = []
-
-    return result
+    Customers stay inside the 14-day window, so they get two weeks at most.
+    """
+    payload.validate_grid()
+    _check_walk_in(payload, user)
+    days = [payload.booking_date + timedelta(weeks=n) for n in range(payload.weeks)]
+    for n, day in enumerate(days):
+        _check_start(day, payload.start_time, walk_in=payload.walk_in is not None,
+                     any_date=n > 0 and user["role"] == "ADMIN")
+    with engine.begin() as conn:
+        bookings = []
+        for day in days:
+            try:
+                bookings.append(_insert_booking(conn, payload, day, user))
+            except HTTPException as exc:
+                if exc.status_code != status.HTTP_409_CONFLICT:
+                    raise
+                raise HTTPException(exc.status_code, detail=f"{day.isoformat()}: {exc.detail}") from exc
+        return bookings
 
 
 @router.get("")
@@ -261,7 +311,7 @@ async def list_bookings(
             status.HTTP_403_FORBIDDEN,
             detail="Only Admin can list all bookings",
         )
-    where = "" if scope == "all" else "WHERE b.user_id = :uid"
+    where = "" if scope == "all" else "WHERE b.user_id = :uid AND b.walk_in_name IS NULL"
     params = {} if scope == "all" else {"uid": user["user_id"]}
 
     with engine.connect() as conn:
@@ -275,6 +325,58 @@ async def list_bookings(
         for booking in bookings:
             booking["services"] = _load_services(conn, booking["booking_id"])
     return bookings
+
+
+@router.get("/{booking_id}/invoice")
+async def booking_invoice(booking_id: int, user: dict = Depends(get_current_user)) -> dict:
+    """Everything a printed invoice or receipt needs, computed from the live booking."""
+    with engine.connect() as conn:
+        booking = _load_booking(conn, booking_id)
+        if booking is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Booking not found")
+        if booking["user_id"] != user["user_id"] and user["role"] != "ADMIN":
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not your booking")
+        contact = conn.execute(
+            text("SELECT f.address, u.phone FROM BOOKINGS b JOIN FIELDS f ON f.field_id = b.field_id "
+                 "JOIN USERS u ON u.user_id = b.user_id WHERE b.booking_id = :bid"),
+            {"bid": booking_id},
+        ).mappings().one()
+        services = _load_services(conn, booking_id)
+        payments = conn.execute(
+            text("SELECT payment_id, amount, payment_type, payment_method, paid_at FROM PAYMENTS "
+                 "WHERE booking_id = :bid AND payment_status = 'PAID' ORDER BY paid_at, payment_id"),
+            {"bid": booking_id},
+        ).mappings().all()
+    void = booking["status"] in ("CANCELLED", "NO_SHOW")
+    return {
+        "invoice_no": f"BK-{booking_id}",
+        "issued_at": now_vn().replace(tzinfo=None).isoformat(timespec="seconds"),
+        "booking_status": booking["status"],
+        "customer_name": booking["user_name"],
+        "customer_phone": booking["walk_in_phone"] if booking["walk_in_name"] else contact["phone"],
+        "pitch": booking["field_name"],
+        "address": contact["address"],
+        "booking_date": booking["booking_date"],
+        "start_time": booking["start_time"],
+        "end_time": booking["end_time"],
+        "pitch_amount": booking["pitch_amount"],
+        "services": services,
+        "service_amount": booking["service_amount"],
+        "total_amount": booking["total_amount"],
+        "payments": [
+            {
+                "id": p["payment_id"],
+                "amount": float(p["amount"]),
+                "payment_type": p["payment_type"],
+                "payment_method": p["payment_method"],
+                "paid_at": p["paid_at"].isoformat(),
+            }
+            for p in payments
+        ],
+        "paid_amount": booking["paid_amount"],
+        # Nothing more is collected on a cancelled or no-show booking.
+        "balance_due": 0.0 if void else booking["total_amount"] - booking["paid_amount"],
+    }
 
 
 @router.patch("/{booking_id}/status")

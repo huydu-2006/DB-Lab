@@ -45,9 +45,9 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - Free times by date.
 - Booking a pitch with services and a deposit request (with follow-up recovery in "My bookings" if extras or deposit fail).
 - The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, and inspecting payment history.
-- The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, top pitches and top customers (ADMIN only).
+- The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, maintenance schedule management (blocking bookings in both directions and showing reasons to players), top pitches and top customers (ADMIN only).
 
-**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, promotions, an occupancy heatmap, invoices and receipts. The API for pitches, prices and maintenance already exists (section 5).
+**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, promotions, an occupancy heatmap, invoices and receipts. The API for weekly and walk-in bookings, invoices, pitches and prices already exists (section 5).
 
 ### 2.1 Operating Context
 - Slots are on a 30-minute grid. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
@@ -170,6 +170,8 @@ erDiagram
         decimal service_amount
         decimal total_amount "computed"
         nvarchar notes "nullable"
+        nvarchar walk_in_name "nullable, guest without an account"
+        nvarchar walk_in_phone "nullable"
         datetime2 created_at
     }
 
@@ -265,7 +267,9 @@ flowchart LR
 | `POST` | `/api/maintenance` | Close a pitch for a period (Vietnam wall-clock times). 409 if an active booking overlaps | Admin |
 | `DELETE` | `/api/maintenance/{id}` | Remove a maintenance window | Admin |
 | `GET` | `/api/services` | List active add-on services | Public |
-| `POST` | `/api/bookings` | Create a new field reservation (transactional) | Authenticated |
+| `POST` | `/api/bookings` | Create a new field reservation (transactional). `walk_in: {name, phone}` records a confirmed desk booking for a guest | Authenticated; `walk_in` Admin |
+| `POST` | `/api/bookings/recurring` | Book the same slot for `weeks` (2–12) weeks, all or none. Customers stay inside the 14-day window | Authenticated |
+| `GET` | `/api/bookings/{id}/invoice` | Invoice data: customer, pitch, services, payments, balance due | Owner / Admin |
 | `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Admin only) | Authenticated |
 | `PATCH` | `/api/bookings/{id}/status` | Confirm, complete, mark no-show, or cancel a booking | Admin; owners can only cancel their own |
 | `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner (until the match ends) / Admin |

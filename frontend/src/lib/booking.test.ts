@@ -338,7 +338,12 @@ describe('summarizeDay', () => {
 
   it('reports a pitch whose slots have all started as closed', () => {
     const states = buildSlots(court1).map((): SlotState => 'past')
-    expect(summarizeDay(court1, states)).toEqual({ freeHours: 0, eveningFreeHours: 0, closed: true })
+    expect(summarizeDay(court1, states)).toEqual({
+      freeHours: 0,
+      eveningFreeHours: 0,
+      maintenanceHours: 0,
+      closed: true,
+    })
     expect(summarizeDay(court1, []).closed).toBe(false)
   })
 })

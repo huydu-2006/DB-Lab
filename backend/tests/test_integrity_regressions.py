@@ -13,8 +13,9 @@ from app.core.clock import APP_TIME_ZONE
 from app.core.security import get_current_user
 from app.db import scheduling
 from app.db.scheduling import build_slot_starts
-from app.routers import bookings, payments
+from app.routers import bookings, maintenance, payments
 from app.routers.auth import DevRegisterIn
+from app.routers.maintenance import MaintenanceCreateIn
 from app.routers.payments import PaymentCreateIn
 
 
@@ -78,8 +79,8 @@ def test_customers_cannot_record_paid_transactions(customer_api, kind):
 
 
 @pytest.mark.parametrize("start, end, expected", [
-    ("2030-01-02 10:15", "2030-01-02 10:45", ["taken", "taken", "free"]),
-    ("2030-01-01 20:00", "2030-01-03 08:00", ["taken", "taken", "taken"]),
+    ("2030-01-02 10:15", "2030-01-02 10:45", ["maintenance", "maintenance", "free"]),
+    ("2030-01-01 20:00", "2030-01-03 08:00", ["maintenance", "maintenance", "maintenance"]),
 ])
 def test_maintenance_checks_full_datetime_overlap(monkeypatch, start, end, expected):
     monkeypatch.setattr(scheduling, "now_vn", lambda: datetime(2030, 1, 1, tzinfo=APP_TIME_ZONE))
@@ -94,6 +95,186 @@ def test_maintenance_checks_full_datetime_overlap(monkeypatch, start, end, expec
     maintenance_result.mappings.return_value.all.return_value = [{
         "start_datetime": datetime.fromisoformat(start),
         "end_datetime": datetime.fromisoformat(end),
+        "description": "Floodlight repair",
     }]
     conn.execute.side_effect = [bookings_result, maintenance_result]
-    assert [slot["state"] for slot in scheduling.slot_states(conn, 1, date(2030, 1, 2))] == expected
+    slots = scheduling.slot_states(conn, 1, date(2030, 1, 2))
+    assert [slot["state"] for slot in slots] == expected
+    assert slots[0]["reason"] == "Floodlight repair"
+    if expected[-1] == "free":
+        assert "reason" not in slots[-1]
+
+
+def test_maintenance_separates_taken_and_maintenance_slots(monkeypatch):
+    monkeypatch.setattr(scheduling, "now_vn", lambda: datetime(2030, 1, 1, tzinfo=APP_TIME_ZONE))
+    monkeypatch.setattr(scheduling, "fetch_field", lambda *_: {
+        "status": "ACTIVE", "open_time": "10:00", "close_time": "11:30",
+    })
+    monkeypatch.setattr(scheduling, "slot_price_per_hour", lambda *_: 100)
+    conn = MagicMock()
+    bookings_result = MagicMock()
+    bookings_result.mappings.return_value.all.return_value = [{
+        "start_time": datetime.strptime("10:00", "%H:%M").time(),
+        "end_time": datetime.strptime("10:30", "%H:%M").time(),
+    }]
+    maintenance_result = MagicMock()
+    maintenance_result.mappings.return_value.all.return_value = [{
+        "start_datetime": datetime(2030, 1, 2, 11, 0),
+        "end_datetime": datetime(2030, 1, 2, 11, 30),
+        "description": "Turf brushing",
+    }]
+    conn.execute.side_effect = [bookings_result, maintenance_result]
+    slots = scheduling.slot_states(conn, 1, date(2030, 1, 2))
+    assert [slot["state"] for slot in slots] == ["taken", "free", "maintenance"]
+    assert "reason" not in slots[0]
+    assert slots[2]["reason"] == "Turf brushing"
+
+
+def test_maintenance_input_validation():
+    with pytest.raises(ValidationError):
+        MaintenanceCreateIn(
+            field_id=1,
+            start_datetime="2030-01-02T12:00:00",
+            end_datetime="2030-01-02T12:00:00",
+        )
+    with pytest.raises(ValidationError):
+        MaintenanceCreateIn(
+            field_id=1,
+            start_datetime="2030-01-02T12:00:00",
+            end_datetime="2030-01-02T11:00:00",
+        )
+    with pytest.raises(ValidationError):
+        MaintenanceCreateIn(
+            field_id=1,
+            start_datetime="2030-01-02T08:00:00",
+            end_datetime="2030-01-02T10:00:00",
+            cost=Decimal("-1"),
+        )
+    with pytest.raises(ValidationError):
+        MaintenanceCreateIn(
+            field_id=1,
+            start_datetime="2030-01-02T08:00:00+07:00",
+            end_datetime="2030-01-02T10:00:00+07:00",
+        )
+    valid = MaintenanceCreateIn(
+        field_id=1,
+        start_datetime="2030-01-02T08:00:00",
+        end_datetime="2030-01-02T10:00:00",
+        description="Turf brushing",
+    )
+    assert valid.start_datetime == datetime(2030, 1, 2, 8, 0)
+    assert valid.end_datetime == datetime(2030, 1, 2, 10, 0)
+    assert valid.description == "Turf brushing"
+
+
+@pytest.mark.parametrize("role", ["CUSTOMER", "STAFF"])
+def test_maintenance_endpoints_require_admin(role):
+    app = FastAPI()
+    app.include_router(maintenance.router)
+    app.dependency_overrides[get_current_user] = lambda: {"user_id": 2, "role": role}
+    api = TestClient(app)
+    assert api.get("/api/maintenance").status_code == 403
+    assert api.post("/api/maintenance", json={
+        "field_id": 1,
+        "start_datetime": "2030-01-02T08:00:00",
+        "end_datetime": "2030-01-02T10:00:00",
+    }).status_code == 403
+    assert api.delete("/api/maintenance/1").status_code == 403
+
+
+def test_maintenance_post_maps_trigger_50001_to_409(monkeypatch):
+    from sqlalchemy.exc import ProgrammingError
+
+    app = FastAPI()
+    app.include_router(maintenance.router)
+    app.dependency_overrides[get_current_user] = lambda: {"user_id": 1, "role": "ADMIN"}
+    api = TestClient(app)
+
+    conn = MagicMock()
+    conn.execute.side_effect = ProgrammingError(
+        "INSERT", {}, Exception("50001 Slot conflict: an active booking overlaps")
+    )
+
+    class _FakeBegin:
+        def __enter__(self):
+            return conn
+
+        def __exit__(self, *_):
+            return False
+
+    fake_engine = MagicMock()
+    fake_engine.begin.return_value = _FakeBegin()
+    monkeypatch.setattr(maintenance, "engine", fake_engine)
+    monkeypatch.setattr(maintenance, "fetch_field", lambda *_a, **_kw: {"field_id": 1})
+
+    resp = api.post("/api/maintenance", json={
+        "field_id": 1,
+        "start_datetime": "2030-01-02T18:30:00",
+        "end_datetime": "2030-01-02T20:00:00",
+    })
+    assert resp.status_code == 409
+    assert "Slot conflict" in resp.json()["detail"]
+
+
+def test_maintenance_list_create_and_delete_unit(monkeypatch):
+    app = FastAPI()
+    app.include_router(maintenance.router)
+    app.dependency_overrides[get_current_user] = lambda: {"user_id": 1, "role": "ADMIN"}
+    api = TestClient(app)
+
+    conn = MagicMock()
+
+    class _FakeCtx:
+        def __enter__(self):
+            return conn
+
+        def __exit__(self, *_):
+            return False
+
+    fake_engine = MagicMock()
+    fake_engine.connect.return_value = _FakeCtx()
+    fake_engine.begin.return_value = _FakeCtx()
+    monkeypatch.setattr(maintenance, "engine", fake_engine)
+
+    # GET /api/maintenance
+    list_res = MagicMock()
+    list_res.mappings.return_value.all.return_value = [{
+        "maintenance_id": 7,
+        "field_id": 3,
+        "field_name": "BK-88 Arena – Court 3",
+        "start_datetime": datetime(2030, 1, 2, 13, 0),
+        "end_datetime": datetime(2030, 1, 2, 15, 0),
+        "description": "Turf brushing",
+        "cost": Decimal("350000.00"),
+    }]
+    conn.execute.return_value = list_res
+    listed = api.get("/api/maintenance")
+    assert listed.status_code == 200
+    assert listed.json() == [{
+        "id": 7,
+        "field_id": 3,
+        "field_name": "BK-88 Arena – Court 3",
+        "start_datetime": "2030-01-02T13:00:00",
+        "end_datetime": "2030-01-02T15:00:00",
+        "description": "Turf brushing",
+        "cost": 350000.0,
+    }]
+
+    # POST /api/maintenance with unknown pitch -> 404
+    monkeypatch.setattr(maintenance, "fetch_field", lambda *_a, **_kw: None)
+    missing = api.post("/api/maintenance", json={
+        "field_id": 999,
+        "start_datetime": "2030-01-02T13:00:00",
+        "end_datetime": "2030-01-02T15:00:00",
+    })
+    assert missing.status_code == 404
+
+    # DELETE /api/maintenance -> 204 when deleted, 404 when missing
+    found_res = MagicMock()
+    found_res.scalar.return_value = 1
+    del_res = MagicMock()
+    miss_res = MagicMock()
+    miss_res.scalar.return_value = None
+    conn.execute.side_effect = [found_res, del_res, miss_res]
+    assert api.delete("/api/maintenance/7").status_code == 204
+    assert api.delete("/api/maintenance/999").status_code == 404

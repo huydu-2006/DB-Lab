@@ -3,9 +3,11 @@ import {
   ApiError,
   apiBookingToBooking,
   bookingsApi,
+  maintenanceApi,
   paymentsApi,
   reportsApi,
   type ApiBooking,
+  type ApiMaintenance,
   type ApiPayment,
   type ApiReport,
   type ApiServiceItem,
@@ -23,9 +25,10 @@ import { APP_TIME_ZONE } from '../lib/booking'
 import type { ReportPeriod } from '../lib/analytics'
 import { canAddBookingServices } from '../lib/bookingEdits'
 import { describeBookingPayment, paymentMethodLabel } from '../lib/payments'
-import type { PaymentMethod, PaymentType } from '../lib/types'
+import type { PaymentMethod, PaymentType, Pitch } from '../lib/types'
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel'
 import { BookingExtrasModal } from './BookingExtrasModal'
+import { MaintenancePanel } from './MaintenancePanel'
 import { PaymentLedgerModal } from './PaymentLedgerModal'
 import { EmptyState } from './ui/Badge'
 import { Select } from './ui/Field'
@@ -39,18 +42,29 @@ type AdminDashboardProps = {
   role: string
   /** The "Day" date; the bookings table defaults to this day. */
   date: string
+  /** Active courts list (for Admin maintenance scheduling). */
+  pitches?: readonly Pitch[]
   /** Active add-on service catalogue (live API or offline sample stock). */
   services?: readonly ApiServiceItem[]
-  /** Live mode: called after a booking status, service, or payment update so parent views stay in sync. */
+  /** Live mode: called after a booking status, service, maintenance, or payment update so parent views stay in sync. */
   onStatusChanged?: () => void
   /** Live mode: called when the API rejects the token with 401. */
   onUnauthorized?: () => void
   sample?: {
     rows: ApiBooking[]
     paymentsByBooking: Record<number, ApiPayment[]>
+    maintenance: ApiMaintenance[]
     buildReport: (rows: ApiBooking[], days: ReportPeriod) => ApiReport
     onStatusChange?: (bookingId: number, status: string) => void
     onAddService?: (booking: ApiBooking, serviceId: number, quantity: number) => void
+    onCreateMaintenance?: (input: {
+      field_id: number
+      start_datetime: string
+      end_datetime: string
+      description: string | null
+      cost: number
+    }) => void
+    onDeleteMaintenance?: (maintenanceId: number) => void
     onRecordPayment?: (
       booking: ApiBooking,
       input: {
@@ -99,6 +113,7 @@ export function AdminDashboard({
   token,
   role,
   date,
+  pitches = [],
   services = [],
   onStatusChanged,
   onUnauthorized,
@@ -106,6 +121,10 @@ export function AdminDashboard({
 }: AdminDashboardProps) {
   const [liveRows, setLiveRows] = useState<ApiBooking[]>([])
   const [liveReport, setLiveReport] = useState<ApiReport | null>(null)
+  const [liveMaintenance, setLiveMaintenance] = useState<ApiMaintenance[]>([])
+  const [maintenanceLoading, setMaintenanceLoading] = useState(false)
+  const [maintenanceError, setMaintenanceError] = useState<string | null>(null)
+  const [maintenanceSubmitting, setMaintenanceSubmitting] = useState(false)
   const [reportDays, setReportDays] = useState<ReportPeriod>(30)
   const [reportLoading, setReportLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -177,12 +196,33 @@ export function AdminDashboard({
     [token, isAdmin, onUnauthorized],
   )
 
+  const loadMaintenance = useCallback(async () => {
+    if (!token || !isAdmin) return
+    setMaintenanceLoading(true)
+    setMaintenanceError(null)
+    try {
+      setLiveMaintenance(await maintenanceApi.list(token))
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
+      setMaintenanceError(
+        cause instanceof Error ? cause.message : 'Could not load maintenance schedule.',
+      )
+    } finally {
+      setMaintenanceLoading(false)
+    }
+  }, [token, isAdmin, onUnauthorized])
+
   const load = useCallback(async () => {
     if (!token) return
     try {
       const nextRows = await bookingsApi.all(token)
       setLiveRows(nextRows)
-      if (isAdmin) await loadReport(reportDaysRef.current)
+      if (isAdmin) {
+        await Promise.all([loadReport(reportDaysRef.current), loadMaintenance()])
+      }
       setError(null)
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
@@ -191,7 +231,7 @@ export function AdminDashboard({
       }
       setError(cause instanceof Error ? cause.message : 'Could not load admin data')
     }
-  }, [token, isAdmin, loadReport, onUnauthorized])
+  }, [token, isAdmin, loadReport, loadMaintenance, onUnauthorized])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount effect
@@ -247,6 +287,56 @@ export function AdminDashboard({
     setPaymentActionError(null)
     setPaymentHistoryError(null)
     setPaymentLoading(false)
+  }
+
+  const maintenanceWindows = sample ? sample.maintenance : liveMaintenance
+
+  const createMaintenance = async (input: {
+    field_id: number
+    start_datetime: string
+    end_datetime: string
+    description: string | null
+    cost: number
+  }) => {
+    if (!token) {
+      sample?.onCreateMaintenance?.(input)
+      return
+    }
+    setMaintenanceSubmitting(true)
+    try {
+      await maintenanceApi.create(token, input)
+      await loadMaintenance()
+      onStatusChanged?.()
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
+      throw cause
+    } finally {
+      setMaintenanceSubmitting(false)
+    }
+  }
+
+  const deleteMaintenance = async (maintenanceId: number) => {
+    if (!token) {
+      sample?.onDeleteMaintenance?.(maintenanceId)
+      return
+    }
+    setMaintenanceSubmitting(true)
+    try {
+      await maintenanceApi.remove(token, maintenanceId)
+      await loadMaintenance()
+      onStatusChanged?.()
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
+      throw cause
+    } finally {
+      setMaintenanceSubmitting(false)
+    }
   }
 
   const report = useMemo(
@@ -913,6 +1003,20 @@ export function AdminDashboard({
         )}
         </div>
       </section>
+
+      {isAdmin && (
+        <MaintenancePanel
+          pitches={pitches}
+          windows={maintenanceWindows}
+          defaultDate={date}
+          loading={!isSample && maintenanceLoading}
+          error={!isSample ? maintenanceError : null}
+          submitting={maintenanceSubmitting}
+          onRetry={() => void loadMaintenance()}
+          onCreate={createMaintenance}
+          onDelete={deleteMaintenance}
+        />
+      )}
 
       {isAdmin && report && report.top_customers.length > 0 && (
         <section className="plate-frame rounded-[2px] bg-surface p-[4px]">
