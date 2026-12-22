@@ -80,7 +80,7 @@ All frontend UI work (new screens, restyling, copy, layout, accessibility) follo
 
 ## Auth
 
-With `CLERK_JWKS_URL` empty, the backend runs in dev-fallback mode: `/api/auth/dev/*` signs anyone in **without checking a password**. Never deploy that mode. Setting `CLERK_JWKS_URL` (backend) and `VITE_CLERK_PUBLISHABLE_KEY` (frontend) switches both sides to Clerk.
+With `CLERK_JWKS_URL` empty, authentication is disabled by default. For local development, explicitly set `DEV_AUTH_ENABLED=true` and set a random `DEV_AUTH_SECRET` of at least 32 bytes in `backend/.env`. The local dev endpoints sign users in **without checking a password**. Never deploy that mode. To use Clerk, configure `CLERK_JWKS_URL` and `CLERK_ISSUER` on the backend and `VITE_CLERK_PUBLISHABLE_KEY` on the frontend.
 
 ## Working alongside other agents
 

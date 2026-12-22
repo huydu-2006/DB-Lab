@@ -1,14 +1,16 @@
 """API tests for fields/availability, transactional bookings, services,
 payments, and admin reports against the SQL Server test database."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
+from app.core.clock import now_vn
 from app.db.session import engine
 
-TOMORROW = date.today() + timedelta(days=1)
+TOMORROW = now_vn().date() + timedelta(days=1)
 
 
 @pytest.fixture()
@@ -93,10 +95,15 @@ def seeded(client):  # noqa: ARG001 - client guarantees a clean USERS table
 def make_user(client, email: str, role: str = "CUSTOMER") -> dict:
     response = client.post(
         "/api/auth/dev/register",
-        json={"email": email, "full_name": email.split("@")[0].title(), "role": role},
+        json={"email": email, "full_name": email.split("@")[0].title()},
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    result = response.json()
+    if role != "CUSTOMER":
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE USERS SET role = :role WHERE user_id = :id"),
+                         {"role": role, "id": result["user"]["user_id"]})
+    return result
 
 
 def auth(token: str) -> dict:
@@ -383,6 +390,7 @@ def test_insufficient_stock_is_409(client, seeded):
 
 
 def test_deposit_and_over_balance_rules(client, seeded):
+    staff = make_user(client, "desk@bk88.vn", role="STAFF")
     customer = make_user(client, "cust@bk88.vn")
     booking = client.post(
         "/api/bookings",
@@ -395,14 +403,42 @@ def test_deposit_and_over_balance_rules(client, seeded):
         "/api/payments",
         json={
             "booking_id": booking["booking_id"],
-            "amount": 69000,
+            "amount": 1,
             "payment_type": "DEPOSIT",
             "payment_method": "CASH",
         },
         headers=auth(customer["token"]),
     )
     assert deposit.status_code == 201
-    assert deposit.json()["payment_status"] == "PAID"
+    assert deposit.json()["payment_status"] == "PENDING"
+    assert deposit.json()["paid_at"] is None
+    assert deposit.json()["amount"] == 69000
+
+    staff_headers = auth(staff["token"])
+    customer_headers = auth(customer["token"])
+    pending_booking = client.get("/api/bookings?scope=all", headers=staff_headers).json()[0]
+    assert pending_booking["pending_deposit_amount"] == 69000
+    assert pending_booking["pending_deposit_method"] == "CASH"
+    assert pending_booking["paid_amount"] == 0
+
+    retry = client.post("/api/payments", headers=customer_headers, json={
+        "booking_id": booking["booking_id"], "payment_type": "DEPOSIT", "payment_method": "CASH",
+    })
+    assert retry.status_code == 201, retry.text
+    assert retry.json() == deposit.json()
+
+    confirm = client.post("/api/payments", headers=staff_headers, json={
+        "booking_id": booking["booking_id"], "payment_type": "DEPOSIT",
+    })
+    assert confirm.status_code == 201, confirm.text
+    assert confirm.json()["payment_status"] == "PAID"
+    assert confirm.json()["payment_method"] == "CASH"
+    assert confirm.json()["id"] == deposit.json()["id"]
+    assert confirm.json()["amount"] == 69000
+    assert confirm.json()["paid_at"] is not None
+    paid_booking = client.get("/api/bookings?scope=all", headers=staff_headers).json()[0]
+    assert paid_booking["paid_amount"] == 69000
+    assert paid_booking["pending_deposit_amount"] == 0
 
     over = client.post(
         "/api/payments",
@@ -412,7 +448,7 @@ def test_deposit_and_over_balance_rules(client, seeded):
             "payment_type": "FULL",
             "payment_method": "CARD",
         },
-        headers=auth(customer["token"]),
+        headers=auth(staff["token"]),
     )
     assert over.status_code == 422
     assert "balance" in over.json()["detail"]
@@ -421,7 +457,10 @@ def test_deposit_and_over_balance_rules(client, seeded):
         f"/api/bookings/{booking['booking_id']}/payments",
         headers=auth(customer["token"]),
     )
-    assert listing.status_code == 200 and len(listing.json()) == 1
+    assert listing.status_code == 200
+    assert len(listing.json()) == 1
+    assert listing.json()[0]["id"] == deposit.json()["id"]
+    assert listing.json()[0]["payment_status"] == "PAID"
 
 
 def test_cannot_pay_for_someone_elses_booking(client, seeded):
@@ -459,7 +498,7 @@ def test_reports_rbac_and_content(client, seeded):
               "start_time": "18:00", "duration_minutes": 60},
         headers=auth(customer["token"]),
     ).json()
-    client.post(
+    paid = client.post(
         "/api/payments",
         json={
             "booking_id": booking["booking_id"],
@@ -467,8 +506,10 @@ def test_reports_rbac_and_content(client, seeded):
             "payment_type": "FULL",
             "payment_method": "CARD",
         },
-        headers=auth(customer["token"]),
+        headers=auth(admin["token"]),
     )
+
+    assert paid.status_code == 201, paid.text
 
     forbidden = client.get("/api/reports/revenue", headers=auth(customer["token"]))
     assert forbidden.status_code == 403
@@ -479,3 +520,113 @@ def test_reports_rbac_and_content(client, seeded):
     assert body["total_revenue"] == 230000.0
     assert body["revenue_by_field"][0]["name"] == "Test Pitch"
     assert body["status_counts"]["PENDING"] == 1
+
+
+def test_cancellation_is_terminal_and_restocks_once(client, seeded):
+    customer = make_user(client, "player@bk88.vn")
+    staff = make_user(client, "desk@bk88.vn", role="STAFF")
+    draft = {"field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
+             "start_time": "18:00", "duration_minutes": 60}
+    response = client.post("/api/bookings", headers=auth(customer["token"]), json=draft)
+    assert response.status_code == 201, response.text
+    bid = response.json()["booking_id"]
+    assert client.post(f"/api/bookings/{bid}/services", headers=auth(customer["token"]),
+                       json={"service_id": seeded["service_id"], "quantity": 2}).status_code == 201
+    for _ in range(2):
+        assert client.patch(f"/api/bookings/{bid}/status", headers=auth(customer["token"]),
+                            json={"status": "CANCELLED"}).status_code == 200
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT stock_quantity FROM SERVICES")).scalar_one() == 5
+    assert client.post("/api/bookings", headers=auth(customer["token"]), json=draft).status_code == 201
+    assert client.patch(f"/api/bookings/{bid}/status", headers=auth(staff["token"]),
+                        json={"status": "CONFIRMED"}).status_code == 409
+    with pytest.raises(DBAPIError, match="Slot conflict"):
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE BOOKINGS SET status = 'CONFIRMED' WHERE booking_id = :bid"),
+                         {"bid": bid})
+
+
+def test_refund_after_cancellation_updates_balance_and_revenue(client, seeded):
+    customer = make_user(client, "player@bk88.vn")
+    admin = make_user(client, "manager@bk88.vn", role="ADMIN")
+    booking = client.post("/api/bookings", headers=auth(customer["token"]), json={
+        "field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
+        "start_time": "18:00", "duration_minutes": 60,
+    })
+    assert booking.status_code == 201, booking.text
+    bid = booking.json()["booking_id"]
+    payload = {"booking_id": bid, "payment_method": "CASH", "payment_type": "FULL", "amount": 230000}
+    assert client.post("/api/payments", headers=auth(customer["token"]), json=payload).status_code == 403
+    assert client.post("/api/payments", headers=auth(admin["token"]), json=payload).status_code == 201
+    assert client.patch(f"/api/bookings/{bid}/status", headers=auth(customer["token"]),
+                        json={"status": "CANCELLED"}).status_code == 200
+    payload.update(payment_type="REFUND", amount=230000.01)
+    assert client.post("/api/payments", headers=auth(admin["token"]), json=payload).status_code == 422
+    payload["amount"] = 30000
+    assert client.post("/api/payments", headers=auth(admin["token"]), json=payload).status_code == 201
+    mine = client.get("/api/bookings", headers=auth(customer["token"])).json()
+    assert mine[0]["paid_amount"] == 200000
+    report = client.get("/api/reports/revenue", headers=auth(admin["token"])).json()
+    assert report["total_revenue"] == 200000
+
+
+def test_database_maintenance_triggers_reject_overlap_in_both_directions(client, seeded):
+    customer = make_user(client, "maintenance@bk88.vn")
+    params = {"uid": customer["user"]["user_id"], "fid": seeded["maint_field_id"],
+              "day": TOMORROW, "start": "09:00", "end": "10:00"}
+    insert_booking = text("""
+        INSERT INTO BOOKINGS (user_id, field_id, booking_date, start_time, end_time, pitch_amount)
+        VALUES (:uid, :fid, :day, :start, :end, 200000)
+    """)
+    with pytest.raises(DBAPIError, match="50001"):
+        with engine.begin() as conn:
+            conn.execute(insert_booking, params)
+
+    # Maintenance ends at noon. The touching boundary must remain bookable.
+    with engine.begin() as conn:
+        conn.execute(insert_booking, {**params, "start": "12:00", "end": "13:00"})
+
+    with pytest.raises(DBAPIError, match="50001"):
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE BOOKINGS SET start_time = '11:30' WHERE field_id = :fid"), params)
+
+    window = {"fid": params["fid"], "start": f"{TOMORROW.isoformat()} 12:30:00",
+              "end": f"{TOMORROW.isoformat()} 13:30:00"}
+    with pytest.raises(DBAPIError, match="50001"):
+        with engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO MAINTENANCE_LOGS (field_id, start_datetime, end_datetime)
+                VALUES (:fid, :start, :end)
+            """), window)
+
+    with pytest.raises(DBAPIError, match="50001"):
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE MAINTENANCE_LOGS SET end_datetime = :end WHERE field_id = :fid"),
+                         window)
+
+
+
+def test_full_settlement_invalidates_pending_deposit(client, seeded):
+    staff = make_user(client, "settlement-desk@bk88.vn", role="STAFF")
+    customer = make_user(client, "settlement-customer@bk88.vn")
+    customer_headers = auth(customer["token"])
+    staff_headers = auth(staff["token"])
+    booking = client.post("/api/bookings", headers=customer_headers, json={
+        "field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
+        "start_time": "18:00", "duration_minutes": 60,
+    })
+    assert booking.status_code == 201, booking.text
+    bid = booking.json()["booking_id"]
+    request = {"booking_id": bid, "payment_type": "DEPOSIT", "payment_method": "CASH"}
+    assert client.post("/api/payments", headers=customer_headers, json=request).status_code == 201
+
+    full = {**request, "payment_type": "FULL", "amount": booking.json()["total_amount"]}
+    assert client.post("/api/payments", headers=staff_headers, json=full).status_code == 201
+    listing = client.get(f"/api/bookings/{bid}/payments", headers=staff_headers)
+    assert listing.status_code == 200
+    assert {line["payment_type"]: line["payment_status"] for line in listing.json()} == {
+        "DEPOSIT": "FAILED", "FULL": "PAID",
+    }
+    after = client.get("/api/bookings?scope=all", headers=staff_headers).json()[0]
+    assert after["pending_deposit_amount"] == 0
+    assert after["paid_amount"] == booking.json()["total_amount"]

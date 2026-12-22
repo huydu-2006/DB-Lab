@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { SignIn, useAuth, useUser } from '@clerk/clerk-react'
-import { apiFetch, saveSession, type AuthSession } from '../lib/api'
+import { apiFetch, type AuthSession } from '../lib/api'
 import { SpinnerIcon } from './ui/Icons'
 import { buttonClass } from './ui/button'
 
 /**
  * Clerk-hosted authentication (Google OAuth / email+password). After Clerk
- * signs the user in, the backend upserts the user profile via /api/auth/sync
- * using the Clerk session JWT.
+ * signs the user in, the backend verifies the Clerk session and syncs the
+ * application profile through /api/auth/sync.
  */
 export function ClerkAuth({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   const { isSignedIn, getToken, signOut } = useAuth()
@@ -29,7 +29,6 @@ export function ClerkAuth({ onLogin }: { onLogin: (session: AuthSession) => void
           token,
         })
         if (cancelled) return
-        saveSession({ token, user: synced })
         onLogin({ token, user: synced })
       } catch (cause) {
         if (!cancelled) {
@@ -95,53 +94,4 @@ export function ClerkAuth({ onLogin }: { onLogin: (session: AuthSession) => void
       </div>
     </main>
   )
-}
-
-/**
- * Keeps the app's session token fresh while Clerk is active and hands Clerk's
- * signOut() to App so signing out of the app also ends the Clerk session.
- */
-export function ClerkSessionBridge({
-  onRegisterSignOut,
-  onTokenRefresh,
-  onSignedOut,
-}: {
-  onRegisterSignOut: (fn: (() => Promise<void>) | null) => void
-  onTokenRefresh: (token: string) => void
-  onSignedOut: () => void
-}) {
-  const { isLoaded, isSignedIn, getToken, signOut } = useAuth()
-
-  useEffect(() => {
-    onRegisterSignOut(() => signOut())
-    return () => onRegisterSignOut(null)
-  }, [onRegisterSignOut, signOut])
-
-  useEffect(() => {
-    if (!isLoaded) return
-    if (!isSignedIn) {
-      onSignedOut()
-      return
-    }
-    let cancelled = false
-    const refresh = async () => {
-      try {
-        const next = await getToken()
-        if (!cancelled && next) onTokenRefresh(next)
-      } catch {
-        // The next API call will surface any authentication failure.
-      }
-    }
-    void refresh()
-    const timer = window.setInterval(() => void refresh(), 45_000)
-    const onFocus = () => void refresh()
-    window.addEventListener('focus', onFocus)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-      window.removeEventListener('focus', onFocus)
-    }
-  }, [isLoaded, isSignedIn, getToken, onTokenRefresh, onSignedOut])
-
-  return null
 }

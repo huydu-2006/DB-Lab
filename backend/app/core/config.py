@@ -1,5 +1,6 @@
 """Application configuration loaded from environment / .env."""
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,8 +25,9 @@ class Settings(BaseSettings):
     clerk_issuer: str = ""
     clerk_audience: str = ""
 
-    # Dev fallback mode (Clerk not configured yet): local HS256 tokens.
-    dev_auth_secret: str = "dev-secret-change-me-0123456789abcdef"
+    # Local dev sessions require explicit opt-in and a machine-specific secret.
+    dev_auth_enabled: bool = False
+    dev_auth_secret: str = ""
     token_expire_seconds: int = 12 * 60 * 60
 
     @property
@@ -35,6 +37,19 @@ class Settings(BaseSettings):
     @property
     def clerk_enabled(self) -> bool:
         return bool(self.clerk_jwks_url.strip())
+
+
+    @property
+    def dev_enabled(self) -> bool:
+        return self.dev_auth_enabled and not self.clerk_enabled
+
+    @model_validator(mode="after")
+    def validate_auth(self):
+        if self.clerk_enabled and not self.clerk_issuer.strip():
+            raise ValueError("CLERK_ISSUER is required with CLERK_JWKS_URL")
+        if self.dev_enabled and len(self.dev_auth_secret.strip().encode()) < 32:
+            raise ValueError("DEV_AUTH_SECRET must be at least 32 bytes in dev mode")
+        return self
 
 
 settings = Settings()

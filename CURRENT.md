@@ -5,36 +5,26 @@ Last checked: 2026-12-21. Read this before starting work. Older notes are in the
 ## State
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
-- **Database:** 8 tables, 5 triggers, 3 views. Schema and seed are safe to re-run.
-- **Backend:** auth, fields, bookings, payments, services and reports. Auth runs in dev-fallback mode; Clerk is wired in but not switched on.
+- **Database:** 8 tables, 6 triggers, 3 views. Schema and seed are safe to re-run.
+- **Backend:** auth, fields, bookings, payments, services and reports. Auth requires Clerk configuration or an explicit local dev opt-in.
 - **Frontend:** Find a pitch, booking dialog, My bookings, Staff & revenue. The current look is "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **Not built:** see "In this spec but not in the UI yet" in `SPEC.md` section 2.
 - **No CI.** The checks in `AGENTS.md` only run if you run them.
 
-Last full check (2026-12-21, SQL Server on Windows): backend 36 passed with 0 skipped, frontend 72 passed, lint and build clean.
+Last full check (2026-12-22, SQL Server in Docker): backend 54 passed with 0 skipped, frontend 80 passed, lint and build clean.
 
 ## Known issues
 
 Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Remove a line when you fix it.
 
-**High**
-
-1. **Double booking through a status change.** `trg_bookings_no_overlap_upd` only checks when the field, date or time changes. Cancel booking A, book the same slot as B, then have staff set A to `CONFIRMED`: both are active.
-2. **Refunds raise revenue.** `vw_revenue_daily` adds `REFUND` rows instead of subtracting them, and `paid_amount` uses the same kind of sum. `POST /api/payments` also lets a customer record a `REFUND` of any amount on their own booking, and refuses refunds on cancelled bookings.
-
-**Medium**
-
-3. Nothing stops a maintenance window from covering an existing booking.
-4. For maintenance that spans several days, the days in between show every slot as free, but booking them returns 409 (`covered_minutes` in `scheduling.py` compares times without dates).
-5. Cancelling a booking does not return its services to `SERVICES.stock_quantity`.
-6. `PRICING_RULES` accepts overlapping time windows for the same pitch and day.
+1. `PRICING_RULES` accepts overlapping time windows for the same pitch and day.
 
 **Low**
 
-7. `vw_customer_stats.lifetime_value` counts cancelled bookings.
-8. The seeded 1.5-hour booking is priced 483,000 ₫; the pricing rules give 724,500 ₫ on a weekday.
-9. `init_db` does not create the database. `ensure_database()` in `session.py` does, but nothing calls it.
-10. "Today" in the backend follows the host clock, so it is wrong on a server outside Vietnam time (from reading the code).
+2. `vw_customer_stats.lifetime_value` counts cancelled bookings.
+3. The seeded 1.5-hour booking is priced 483,000 ₫; the pricing rules give 724,500 ₫ on a weekday.
+4. `init_db` does not create the database. `ensure_database()` in `session.py` does, but nothing calls it.
+5. SQL seed dates and legacy SQL timestamp defaults still follow the database host clock.
 
 **Database design**
 
@@ -46,6 +36,21 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · Staff deposit confirmation and SQL Server verification
+
+- Staff can verify receipt and confirm pending deposits from the dashboard. Confirmation updates the existing payment and its booking balance.
+- Direct SQL tests cover booking inserts and updates against maintenance and maintenance inserts and updates against bookings.
+- Live Clerk sign-in remains unverified.
+- Merged with `fix/frontend-bugs`: Clerk tokens are fetched per request (`setSessionTokenProvider`), which replaces that branch's 45-second refresh (`ClerkSessionBridge`).
+
+### 2026-12-21 · Authentication, booking integrity, and payments
+
+- Local dev authentication is opt-in. Registration creates customer accounts and Clerk-backed requests use refreshed session tokens.
+- Booking and maintenance now check full time intervals. The API enforces the Vietnam booking window and lifecycle. Cancellation returns stock and closes pending deposits.
+- Customer deposit requests stay pending until staff verifies receipt and confirms them from the Staff dashboard or through the API. Follow the deposit confirmation steps in [README.md](README.md#confirm-a-customer-deposit). Refunds reduce balances and revenue. Manual refunds require an administrator.
+- The review follow-up adds the Windows time zone dependency, clarifies disabled local sign-in, and aligns the frontend slot grid and cancellation cutoff with the API.
+- Reapply `01_schema.sql` on existing databases. Live Clerk sign-in, SQL Server regressions, and concurrent database behavior still need verification. Review existing overlaps and historical payments before release.
 
 ### 2026-12-21 · Frontend bug fixes & live pricing (branch `fix/frontend-bugs`)
 

@@ -263,7 +263,7 @@ flowchart LR
 | `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Staff/Admin only) | Authenticated |
 | `PATCH` | `/api/bookings/{id}/status` | Confirm, complete, mark no-show, or cancel a booking | Staff / Admin; owners can only cancel their own |
 | `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner / Staff / Admin |
-| `POST` | `/api/payments` | Record a deposit, settlement or refund | Owner / Staff / Admin |
+| `POST` | `/api/payments` | Request or confirm a deposit, record settlement, or refund | Owner requests deposits. Staff/Admin confirm deposits and record settlement. Admin issues refunds. |
 | `GET` | `/api/bookings/{id}/payments` | List a booking's payments | Owner / Staff / Admin |
 | `GET` | `/api/reports/revenue` | Aggregate revenue & utilization analytics | Admin |
 | `GET` | `/api/health` | Service status and auth mode | Public |

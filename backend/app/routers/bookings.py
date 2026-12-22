@@ -11,14 +11,15 @@ transaction; the `trg_bsvc_recalc_*` triggers keep `service_amount` and the
 computed `total_amount` in sync automatically.
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, ProgrammingError, SQLAlchemyError
 
-from app.core.security import get_current_user, require_role
+from app.core.clock import now_vn
+from app.core.security import get_current_user
 from app.db.scheduling import (
     SLOT_MINUTES,
     build_slot_starts,
@@ -31,8 +32,11 @@ from app.db.session import engine
 
 router = APIRouter(prefix="/api/bookings", tags=["bookings"])
 
-ALLOWED_STATUS_TRANSITIONS_OWN = {"CANCELLED"}
-ALLOWED_STATUS_TRANSITIONS_STAFF = {"CONFIRMED", "COMPLETED", "NO_SHOW", "CANCELLED"}
+STATUS_TRANSITIONS = {
+    "PENDING": {"CONFIRMED", "CANCELLED"},
+    "CONFIRMED": {"COMPLETED", "NO_SHOW", "CANCELLED"},
+}
+BOOKING_WINDOW_DAYS = 14
 
 
 class BookingCreateIn(BaseModel):
@@ -45,7 +49,7 @@ class BookingCreateIn(BaseModel):
     def validate_grid(self) -> None:
         if self.duration_minutes % SLOT_MINUTES != 0:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 detail=f"duration_minutes must be a multiple of {SLOT_MINUTES}",
             )
 
@@ -73,25 +77,32 @@ def _booking_payload(row: dict) -> dict:
     data["service_amount"] = float(data.get("service_amount") or 0)
     data["total_amount"] = float(data.get("total_amount") or 0)
     data["paid_amount"] = float(data.get("paid_amount") or 0)
+    data["pending_deposit_amount"] = float(data.get("pending_deposit_amount") or 0)
     return data
 
 
-BOOKING_SELECT = (
-    "SELECT b.booking_id, b.user_id, u.full_name AS user_name, b.field_id, "
-    "       f.name AS field_name, b.booking_date, b.start_time, b.end_time, "
-    "       b.status, b.pitch_amount, b.service_amount, b.total_amount, b.notes, "
-    "       COALESCE((SELECT SUM(p.amount) FROM PAYMENTS p "
-    "                WHERE p.booking_id = b.booking_id AND p.payment_status = 'PAID'), 0) "
-    "         AS paid_amount "
-    "FROM BOOKINGS b "
-    "JOIN USERS u ON u.user_id = b.user_id "
-    "JOIN FIELDS f ON f.field_id = b.field_id "
-)
+def _booking_select(*, lock: bool = False) -> str:
+    lock_hint = " WITH (UPDLOCK, HOLDLOCK)" if lock else ""
+    return (
+        "SELECT b.booking_id, b.user_id, u.full_name AS user_name, b.field_id, "
+        "       f.name AS field_name, b.booking_date, b.start_time, b.end_time, "
+        "       b.status, b.pitch_amount, b.service_amount, b.total_amount, b.notes, "
+        "       COALESCE((SELECT SUM(CASE WHEN p.payment_type = 'REFUND' THEN -p.amount ELSE p.amount END) "
+        "                 FROM PAYMENTS p WHERE p.booking_id = b.booking_id "
+        "                 AND p.payment_status = 'PAID'), 0) AS paid_amount, "
+        "       pending.amount AS pending_deposit_amount, pending.payment_method AS pending_deposit_method "
+        f"FROM BOOKINGS b{lock_hint} "
+        "JOIN USERS u ON u.user_id = b.user_id "
+        "JOIN FIELDS f ON f.field_id = b.field_id "
+        "OUTER APPLY (SELECT TOP 1 p.amount, p.payment_method FROM PAYMENTS p "
+        "             WHERE p.booking_id = b.booking_id AND p.payment_type = 'DEPOSIT' "
+        "             AND p.payment_status = 'PENDING' ORDER BY p.payment_id) pending "
+    )
 
 
-def _load_booking(conn, booking_id: int) -> dict | None:
+def _load_booking(conn, booking_id: int, *, lock: bool = False) -> dict | None:
     row = conn.execute(
-        text(BOOKING_SELECT + "WHERE b.booking_id = :bid"),
+        text(_booking_select(lock=lock) + "WHERE b.booking_id = :bid"),
         {"bid": booking_id},
     ).mappings().first()
     return _booking_payload(dict(row)) if row else None
@@ -128,12 +139,21 @@ async def create_booking(
 ) -> dict:
     payload.validate_grid()
 
+    now = now_vn()
+    start_at = datetime.combine(
+        payload.booking_date, datetime.strptime(payload.start_time, "%H:%M").time(),
+        tzinfo=now.tzinfo,
+    )
+    if start_at < now or payload.booking_date >= now.date() + timedelta(days=BOOKING_WINDOW_DAYS):
+        raise HTTPException(422,
+                            detail="Choose a future slot within the next 14 calendar days")
+
     start = minutes_of(payload.start_time)
     end = start + payload.duration_minutes
     end_hhmm = f"{end // 60:02d}:{end % 60:02d}"
 
     with engine.begin() as conn:
-        field = fetch_field(conn, payload.field_id)
+        field = fetch_field(conn, payload.field_id, lock=True)
         if field is None or field["status"] != "ACTIVE":
             raise HTTPException(
                 status.HTTP_404_NOT_FOUND,
@@ -142,13 +162,13 @@ async def create_booking(
         grid = build_slot_starts(field["open_time"], field["close_time"])
         if start not in grid:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 detail=f"start_time must be within the opening window "
                        f"{field['open_time']}–{field['close_time']} on the {SLOT_MINUTES}-minute grid",
             )
         if end > grid[-1] + SLOT_MINUTES:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                422,
                 detail=f"The booking would run past closing time ({field['close_time']}).",
             )
         if overlaps_maintenance(
@@ -248,7 +268,7 @@ async def list_bookings(
         bookings = [
             _booking_payload(dict(r))
             for r in conn.execute(
-                text(BOOKING_SELECT + where + " ORDER BY b.booking_date DESC, b.start_time"),
+                text(_booking_select() + where + " ORDER BY b.booking_date DESC, b.start_time"),
                 params,
             ).mappings()
         ]
@@ -264,23 +284,49 @@ async def update_status(
     user: dict = Depends(get_current_user),
 ) -> dict:
     with engine.begin() as conn:
-        booking = _load_booking(conn, booking_id)
+        booking = _load_booking(conn, booking_id, lock=True)
         if booking is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Booking not found")
 
-        allowed = (
-            ALLOWED_STATUS_TRANSITIONS_STAFF
-            if user["role"] in ("STAFF", "ADMIN")
-            else ALLOWED_STATUS_TRANSITIONS_OWN
-        )
-        if payload.status not in allowed:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                detail=f"Your role ({user['role']}) may not set status {payload.status}",
+        is_staff = user["role"] in ("STAFF", "ADMIN")
+        if not is_staff and (booking["user_id"] != user["user_id"] or payload.status != "CANCELLED"):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="You can only cancel your own bookings")
+
+        current = booking["status"]
+        target = payload.status
+        if target == current:
+            booking["services"] = _load_services(conn, booking_id)
+            return booking
+        if target not in STATUS_TRANSITIONS.get(current, ()):
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                detail=f"Cannot transition from {current} to {target}")
+
+        day = date.fromisoformat(booking["booking_date"])
+        now = now_vn()
+        start_at = datetime.combine(day, datetime.strptime(booking["start_time"], "%H:%M").time(),
+                                    tzinfo=now.tzinfo)
+        end_at = datetime.combine(day, datetime.strptime(booking["end_time"], "%H:%M").time(),
+                                  tzinfo=now.tzinfo)
+        if ((not is_staff and now >= start_at)
+            or (target == "NO_SHOW" and now < start_at)
+            or (target == "COMPLETED" and now < end_at)):
+            raise HTTPException(status.HTTP_409_CONFLICT,
+                                detail="This status change is unavailable at this time")
+
+        if target == "CANCELLED":
+            conn.execute(
+                text("UPDATE PAYMENTS SET payment_status = 'FAILED' "
+                     "WHERE booking_id = :bid AND payment_status = 'PENDING'"),
+                {"bid": booking_id},
             )
-        if user["role"] not in ("STAFF", "ADMIN") and booking["user_id"] != user["user_id"]:
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN, detail="You can only change your own bookings"
+            conn.execute(
+                text(
+                    "UPDATE s SET stock_quantity = s.stock_quantity + bs.quantity "
+                    "FROM SERVICES s WITH (UPDLOCK, HOLDLOCK) "
+                    "JOIN BOOKING_SERVICES bs ON bs.service_id = s.service_id "
+                    "WHERE bs.booking_id = :bid"
+                ),
+                {"bid": booking_id},
             )
         try:
             conn.execute(
@@ -305,7 +351,7 @@ async def add_booking_service(
     user: dict = Depends(get_current_user),
 ) -> dict:
     with engine.begin() as conn:
-        booking = _load_booking(conn, booking_id)
+        booking = _load_booking(conn, booking_id, lock=True)
         if booking is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Booking not found")
         if booking["user_id"] != user["user_id"] and user["role"] not in ("STAFF", "ADMIN"):
@@ -320,7 +366,7 @@ async def add_booking_service(
 
         service = conn.execute(
             text("SELECT service_id, unit_price, stock_quantity FROM SERVICES "
-                 "WITH (UPDLOCK, HOLDLOCK) WHERE service_id = :sid"),
+                 "WITH (UPDLOCK, HOLDLOCK) WHERE service_id = :sid AND is_active = 1"),
             {"sid": payload.service_id},
         ).mappings().first()
         if service is None:

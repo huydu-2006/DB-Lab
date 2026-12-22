@@ -40,17 +40,26 @@ export class ApiError extends Error {
   }
 }
 
+let sessionTokenProvider: (() => Promise<string | null>) | undefined
+
+export function setSessionTokenProvider(provider: typeof sessionTokenProvider) {
+  sessionTokenProvider = provider
+}
+
 export async function apiFetch<T>(
   path: string,
   init: { method?: string; body?: unknown; token?: string } = {},
 ): Promise<T> {
+  const token = init.token && sessionTokenProvider ? await sessionTokenProvider() : init.token
+  if (init.token && !token) throw new ApiError(401, 'Your session has ended. Sign in again.')
+
   let response: Response
   try {
     response = await fetch(`${API_BASE}${path}`, {
       method: init.method ?? 'GET',
       headers: {
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       ...(init.body !== undefined
         ? { body: JSON.stringify(init.body) }
@@ -74,9 +83,19 @@ export async function apiFetch<T>(
   return (await response.json()) as T
 }
 
+const authHealth = () => apiFetch<{ status: string; auth_mode: string }>('/api/health')
+
 export const authApi = {
-  /** Check the backend is up and which auth mode it runs (clerk | dev-fallback). */
-  health: () => apiFetch<{ status: string; auth_mode: string }>('/api/health'),
+  health: authHealth,
+
+  requireDevAuth: async () => {
+    const { auth_mode: mode } = await authHealth()
+    if (mode === 'dev-fallback') return
+    const detail = mode === 'clerk'
+      ? 'This server uses Clerk. Configure VITE_CLERK_PUBLISHABLE_KEY in the frontend.'
+      : 'Local sign-in is disabled. Set DEV_AUTH_ENABLED=true and configure DEV_AUTH_SECRET in backend/.env, then restart the API.'
+    throw new ApiError(503, detail)
+  },
 
   /**
    * Dev-mode sign-in/sign-up (backend without Clerk configured). Passwords
@@ -168,6 +187,8 @@ export type ApiBooking = {
   service_amount: number
   total_amount: number
   paid_amount: number
+  pending_deposit_amount?: number
+  pending_deposit_method?: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD' | null
   services: ApiBookingLineService[]
 }
 
@@ -313,9 +334,9 @@ export const paymentsApi = {
     token: string,
     input: {
       booking_id: number
-      amount: number
+      amount?: number
       payment_type: 'DEPOSIT' | 'FULL' | 'REMAINDER' | 'REFUND'
-      payment_method: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
+      payment_method?: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
     },
   ) => apiFetch<ApiPayment>('/api/payments', { method: 'POST', body: input, token }),
 

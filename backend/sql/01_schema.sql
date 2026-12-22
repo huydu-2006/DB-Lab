@@ -295,6 +295,15 @@ BEGIN
       AND i.status IN (N'PENDING', N'CONFIRMED')
       AND i.start_time < b.end_time
       AND i.end_time > b.start_time
+  ) OR EXISTS (
+    SELECT 1
+    FROM inserted i
+    JOIN dbo.MAINTENANCE_LOGS m WITH (UPDLOCK, HOLDLOCK)
+      ON m.field_id = i.field_id
+     AND i.booking_date BETWEEN CAST(m.start_datetime AS DATE) AND CAST(m.end_datetime AS DATE)
+    WHERE i.status IN (N'PENDING', N'CONFIRMED')
+      AND DATEADD(DAY, DATEDIFF(DAY, 0, i.booking_date), CAST(i.start_time AS DATETIME2)) < m.end_datetime
+      AND DATEADD(DAY, DATEDIFF(DAY, 0, i.booking_date), CAST(i.end_time AS DATETIME2)) > m.start_datetime
   )
   BEGIN
     ROLLBACK TRANSACTION;
@@ -303,9 +312,7 @@ BEGIN
 END
 GO
 
--- 5b. Reject overlapping time changes on UPDATE
---     (fires only when a slot-defining column actually changed; pure status
---     transitions and recalc-trigger writes never re-run the overlap check)
+-- 5b. Reject overlaps when an active slot moves or an inactive booking becomes active.
 CREATE OR ALTER TRIGGER dbo.trg_bookings_no_overlap_upd
 ON dbo.BOOKINGS
 AFTER UPDATE
@@ -324,14 +331,54 @@ BEGIN
       AND (i.field_id <> d.field_id
         OR i.booking_date <> d.booking_date
         OR i.start_time <> d.start_time
-        OR i.end_time <> d.end_time)
+        OR i.end_time <> d.end_time
+        OR d.status NOT IN (N'PENDING', N'CONFIRMED'))
       AND b.status IN (N'PENDING', N'CONFIRMED')
       AND i.start_time < b.end_time
       AND i.end_time > b.start_time
+  ) OR EXISTS (
+    SELECT 1
+    FROM inserted i
+    JOIN deleted d ON d.booking_id = i.booking_id
+    JOIN dbo.MAINTENANCE_LOGS m WITH (UPDLOCK, HOLDLOCK)
+      ON m.field_id = i.field_id
+     AND i.booking_date BETWEEN CAST(m.start_datetime AS DATE) AND CAST(m.end_datetime AS DATE)
+    WHERE i.status IN (N'PENDING', N'CONFIRMED')
+      AND (i.field_id <> d.field_id
+        OR i.booking_date <> d.booking_date
+        OR i.start_time <> d.start_time
+        OR i.end_time <> d.end_time
+        OR d.status NOT IN (N'PENDING', N'CONFIRMED'))
+      AND DATEADD(DAY, DATEDIFF(DAY, 0, i.booking_date), CAST(i.start_time AS DATETIME2)) < m.end_datetime
+      AND DATEADD(DAY, DATEDIFF(DAY, 0, i.booking_date), CAST(i.end_time AS DATETIME2)) > m.start_datetime
   )
   BEGIN
     ROLLBACK TRANSACTION;
     THROW 50001, 'Slot conflict: this pitch is already booked in the requested time window', 1;
+  END
+END
+GO
+
+-- Reject maintenance that would displace an active booking.
+CREATE OR ALTER TRIGGER dbo.trg_maintenance_no_booking_overlap
+ON dbo.MAINTENANCE_LOGS
+AFTER INSERT, UPDATE
+AS
+BEGIN
+  SET NOCOUNT ON;
+  IF EXISTS (
+    SELECT 1
+    FROM inserted m
+    JOIN dbo.BOOKINGS b WITH (UPDLOCK, HOLDLOCK)
+      ON b.field_id = m.field_id
+     AND b.booking_date BETWEEN CAST(m.start_datetime AS DATE) AND CAST(m.end_datetime AS DATE)
+    WHERE b.status IN (N'PENDING', N'CONFIRMED')
+      AND DATEADD(DAY, DATEDIFF(DAY, 0, b.booking_date), CAST(b.start_time AS DATETIME2)) < m.end_datetime
+      AND DATEADD(DAY, DATEDIFF(DAY, 0, b.booking_date), CAST(b.end_time AS DATETIME2)) > m.start_datetime
+  )
+  BEGIN
+    ROLLBACK TRANSACTION;
+    THROW 50001, 'Slot conflict: an active booking overlaps this maintenance window', 1;
   END
 END
 GO
@@ -396,7 +443,7 @@ SELECT CAST(p.paid_at AS DATE)          AS payment_date,
        f.field_id,
        f.name                           AS field_name,
        f.field_type,
-       SUM(p.amount)                    AS revenue,
+       SUM(CASE WHEN p.payment_type = N'REFUND' THEN -p.amount ELSE p.amount END) AS revenue,
        COUNT(DISTINCT p.booking_id)     AS paid_bookings
 FROM dbo.PAYMENTS p
 JOIN dbo.BOOKINGS b ON b.booking_id = p.booking_id

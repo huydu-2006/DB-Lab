@@ -50,6 +50,14 @@ def test_dev_register_rejects_duplicate_email(client):
     assert response.status_code == 409
 
 
+def test_dev_register_rejects_duplicate_phone(client):
+    register(client, email="first@bk88.vn", phone="0900000001")
+    response = client.post("/api/auth/dev/register", json={
+        "email": "second@bk88.vn", "full_name": "Second", "phone": "0900000001",
+    })
+    assert response.status_code == 409
+
+
 def test_dev_register_allows_multiple_users_without_phone(client):
     """Regression: SQL Server UNIQUE rejects duplicate NULLs; the schema uses a
     filtered unique index so several phone-less accounts can coexist."""
