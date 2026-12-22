@@ -77,7 +77,6 @@ import {
   formatDuration,
   formatRelativeDate,
   nowHourIn,
-  shortCourtName,
   toDecimalHours,
   todayISOIn,
 } from '../lib/format'
@@ -836,7 +835,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         : `${statusCounts.available} of ${activePitches.length} courts have free time`
       : tab === 'bookings'
         ? nextMatch
-          ? `Next match: ${formatRelativeDate(nextMatch.date)}, ${nextMatch.startTime} · ${shortCourtName(nextMatch.pitchName)}`
+          ? `Next match: ${formatRelativeDate(nextMatch.date)}, ${nextMatch.startTime} · ${nextMatch.pitchName.replace('BK-88 Arena – ', '')}`
           : 'No upcoming matches'
         : 'Open daily 06:00–23:00'
 
@@ -1613,16 +1612,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       </main>
 
       <BookingDialog
-        // Not keyed by court: switching courts keeps the chosen time, length and extras.
-        key={`${dialogPitch ? 'open' : 'closed'}-${date}-${dialogInitialStart ?? ''}-${dialogInitialDuration}`}
+        key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}-${dialogInitialDuration}`}
         pitch={dialogPitch}
-        courts={activePitches}
-        availability={availability}
-        onSwitchCourt={(pitch) => {
-          setDialogPitch(pitch)
-          setDialogSlots(undefined)
-          setDialogError(null)
-        }}
         date={date}
         bookings={offlineBookingsWithWalkIns}
         nowHour={nowHour}

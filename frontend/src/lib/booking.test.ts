@@ -6,12 +6,13 @@ import {
   bookingDates,
   buildSlots,
   canCancelBooking,
+  durationLimit,
   findConflict,
   freeSlotCount,
   getSlotStates,
   hasAvailability,
-  isFreeAt,
   isPast,
+  longestFit,
   quickStartOptions,
   sampleTakenSlots,
   summarizeDay,
@@ -440,18 +441,34 @@ describe('quickStartOptions', () => {
   })
 })
 
-describe('isFreeAt', () => {
-  const states = buildSlots(court1).map<SlotState>((start) => (start === '11:00' ? 'taken' : 'free'))
+describe('longestFit and durationLimit', () => {
+  const grid = (blocked: Record<string, SlotState>) =>
+    buildSlots(court1).map((start, index, starts) => ({
+      start,
+      end: starts[index + 1] ?? court1.closeAt,
+      state: blocked[start] ?? ('free' as SlotState),
+      price: 280_000,
+    }))
 
-  it('needs every slot of the booking to be free', () => {
-    expect(isFreeAt(court1, states, '10:00', 1)).toBe(true)
-    expect(isFreeAt(court1, states, '10:00', 1.5)).toBe(false)
-    expect(isFreeAt(court1, states, '11:00', 0.5)).toBe(false)
+  it('shortens to the time left before the next booking', () => {
+    const slots = grid({ '18:00': 'taken' })
+    expect(longestFit(slots, '17:00', 2)).toBe(1)
+    expect(longestFit(slots, '17:30', 1)).toBe(0.5)
+    expect(durationLimit(slots, '17:30')).toBe('Booked from 18:00')
   })
 
-  it('rejects bookings outside opening hours', () => {
-    expect(isFreeAt(court1, states, '22:30', 0.5)).toBe(true)
-    expect(isFreeAt(court1, states, '22:30', 1)).toBe(false)
-    expect(isFreeAt(court1, states, '05:00', 1)).toBe(false)
+  it('keeps the wanted length when it fits', () => {
+    const slots = grid({})
+    expect(longestFit(slots, '10:00', 1)).toBe(1)
+    expect(longestFit(slots, '10:00')).toBe(3)
+    expect(durationLimit(slots, '10:00')).toBeNull()
+  })
+
+  it('stops at maintenance and closing time, and rejects a start that is taken', () => {
+    const slots = grid({ '12:00': 'maintenance', '18:00': 'taken' })
+    expect(durationLimit(slots, '11:00')).toBe('Maintenance from 12:00')
+    expect(longestFit(slots, '22:30')).toBe(0.5)
+    expect(durationLimit(slots, '22:30')).toBe('Court closes at 23:00')
+    expect(longestFit(slots, '18:00')).toBeNull()
   })
 })

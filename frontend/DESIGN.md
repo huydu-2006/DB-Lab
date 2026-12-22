@@ -353,15 +353,13 @@ Appears on `MyBookings` and `BookingDialog` post-create confirmation (`issued`).
 
 ### Booking Dialog & Slot Grid (`BookingDialog`)
 - `Modal` with `1px solid ink` border, `2px` desktop radius (`rounded-t-md` bottom sheet on mobile), `ink` header rule, `canvas/70` footer.
-- **Court picker:** first section, every court as a `2px`-radius button (`grid-cols-2`, `sm:grid-cols-4`): `Court n · format` over a square mark and its free hours that day, or `Free` / `Not free` for the chosen time once a start is picked. Active is `ink` fill, free is `brand-strong` text with a `brand` mark, fully booked is `surface-muted` and disabled. Switching keeps the time, duration and extras.
 - Extras use `QuantityInput` (`components/ui/`): a `56px` number field between `−` and `+`, limited to the stock. `AddServiceForm` uses the same control.
-- Duration toggles: monochrome `ink` active / `line-strong` hairline inactive (`2px` radius).
+- `DurationPicker` sits below the slot grid: pick a start first, then how long. Monochrome `ink` active / `line-strong` hairline inactive (`2px` radius, `48px` tall), each with its end time (`until 21:00`) once a start is chosen. Lengths that do not fit are `surface-muted` and disabled, with the reason beside the heading. Every free slot can be a start; a length that does not fit is shortened, and the chosen start is never cleared. `WalkInBookingModal` uses the same control.
 - **Quarantined Slot Grid Frame** (`bg-plate-tint border border-line rounded-[2px] p-3`): slots grouped into `Morning`, `Afternoon`, `Evening · prime time` with rate stated once per group.
   - **Free (standard):** `surface` fill, `brand-line` border, `brand-strong` text.
   - **Free (prime):** `prime-soft/75` fill, `prime-line` border, `prime-ink` text (prime time is signaled by the group marker and unselected amber border/tint — no one-sided bar inside the button).
   - **Start:** solid `brand-strong` fill, white text.
   - **Range:** `brand-soft` fill, `brand` border, `brand-strong` text.
-  - **Too short:** dashed `line` border, `ink-muted`, disabled.
   - **Taken:** `surface-muted`, `ink-muted` (full contrast), line-through, disabled.
   - **Maintenance:** `danger-soft` fill, `danger/40` border, `danger` text, disabled, paired with a bordered maintenance notice listing each downtime window and its reason.
 - Sticky footer holds the single authoritative computed grand total (`text-xl font-display`) and standard/prime split (plus deposit when enabled) alongside Cancel and Confirm. While composing, a clean hairline-ruled itemized `<dl>` sits below the slot grid (zero duplicate total or redundant `BookingPlate`); once confirmed (`issued`), the dialog presents the authoritative double-ruled `BookingPlate`. Confirmation reads `"Booking recorded"` when status is `PENDING` and `"Booking confirmed"` when already confirmed.

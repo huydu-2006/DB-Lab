@@ -40,9 +40,9 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 Newest first.
 
-### 2026-12-22 · Court picker and typed quantities (branch `feat/dialog-court-picker`)
+### 2026-12-22 · Start first, then duration; typed quantities (branch `feat/dialog-court-picker`)
 
-- `BookingDialog` lists every court with its free hours, or whether it is free for the chosen time, and switches court without losing the time, duration or extras.
+- `BookingDialog` and `WalkInBookingModal`: any free slot can be picked, then `DurationPicker` offers the lengths that fit from it and says why longer ones do not. Changing the duration no longer clears the chosen start.
 - Matchday extras quantities can be typed (`ui/QuantityInput`), in the dialog and in `AddServiceForm`.
 
 ### 2026-12-22 · Header bar copy (branch `fix/header-bar-copy`)

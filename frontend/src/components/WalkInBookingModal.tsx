@@ -7,12 +7,12 @@ import {
 } from '../lib/api'
 import {
   APP_TIME_ZONE,
-  DURATION_OPTIONS,
   PRIME_START_HOUR,
   PRIME_SURCHARGE,
   SLOT_MINUTES,
   bookingDates,
   isPrimeTime,
+  longestFit,
   priceWindow,
   sampleTakenSlots,
   type Slot,
@@ -33,6 +33,7 @@ import {
   todayISOIn,
 } from '../lib/format'
 import type { Booking, Pitch } from '../lib/types'
+import { DurationPicker } from './DurationPicker'
 import { Badge } from './ui/Badge'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
 import { Field, Select, inputClass, inputErrorClass } from './ui/Field'
@@ -59,13 +60,12 @@ type WalkInBookingModalProps = {
   onClose: () => void
 }
 
-type CellKind = 'start' | 'range' | 'free' | 'short' | 'taken' | 'maintenance'
+type CellKind = 'start' | 'range' | 'free' | 'taken' | 'maintenance'
 
 const cellStyles: Record<CellKind, string> = {
   start: 'border-brand-strong bg-brand-strong font-semibold text-white',
   range: 'border-brand bg-brand-soft font-semibold text-brand-strong',
   free: 'border-brand-line bg-surface text-brand-strong hover:bg-brand-soft',
-  short: 'cursor-not-allowed border-dashed border-line bg-surface text-ink-muted',
   taken: 'cursor-not-allowed border-line/70 bg-surface-muted text-ink-muted line-through',
   maintenance: 'cursor-not-allowed border-danger/40 bg-danger-soft text-danger',
 }
@@ -143,7 +143,7 @@ export function WalkInBookingModal({
   const [guestPhone, setGuestPhone] = useState('')
   const [fieldId, setFieldId] = useState<number>(() => pitches[0]?.id ?? 1)
   const [bookingDate, setBookingDate] = useState<string>(defaultDate)
-  const [durationHours, setDurationHours] = useState<number>(1)
+  const [wantedHours, setWantedHours] = useState<number>(1)
   const [start, setStart] = useState<string | null>(null)
   const [slotsReload, setSlotsReload] = useState(0)
   const [liveGrid, setLiveGrid] = useState<{ key: string; slots: Slot[] | null } | null>(null)
@@ -297,6 +297,9 @@ export function WalkInBookingModal({
     )
   }
 
+  // Same rule as BookingDialog: shorten to what fits from this start, never drop the start.
+  const durationHours =
+    (start === null ? null : longestFit(slots, start, wantedHours)) ?? wantedHours
   const quote = start === null ? null : priceWindow(slots, start, durationHours)
   const primeSlotRate = quote?.slots.find((slot) => isPrimeTime(slot.start))?.price
   const bookable = slots.filter((slot) => slot.state !== 'past')
@@ -308,10 +311,6 @@ export function WalkInBookingModal({
   const maintenanceSummary = summarizeMaintenance(bookable)
   const hasMaintenanceSlots = maintenanceSummary.length > 0
   const rangeStarts = new Set(quote?.slots.map((slot) => slot.start) ?? [])
-
-  const fits = (slotStart: string, hours = durationHours) =>
-    priceWindow(slots, slotStart, hours) !== null
-  const hasShortSlots = bookable.some((slot) => slot.state === 'free' && !fits(slot.start))
 
   let slotConflict: string | null = null
   if (!slotsLoading && !slotsFailed && start !== null && !quote) {
@@ -335,7 +334,7 @@ export function WalkInBookingModal({
     if (rangeStarts.has(slot.start)) return 'range'
     if (slot.state === 'maintenance') return 'maintenance'
     if (slot.state !== 'free') return 'taken'
-    return fits(slot.start) ? 'free' : 'short'
+    return 'free'
   }
 
   const cellLabel = (slot: Slot, kind: CellKind) => {
@@ -346,16 +345,7 @@ export function WalkInBookingModal({
       return `${slot.start}, closed for maintenance${slot.reason ? `: ${slot.reason}` : ''}`
     }
     if (kind === 'taken') return `${slot.start}, already booked`
-    if (kind === 'short') {
-      return `${slot.start}, not enough time for ${formatDuration(durationHours)}`
-    }
     return `${slot.start}, ${running ? 'in progress, available for walk-in' : 'available'}${isPrimeTime(slot.start) ? ', prime time' : ''}, ${formatCurrency(slot.price)} per hour`
-  }
-
-  const chooseDuration = (hours: number) => {
-    setDurationHours(hours)
-    setFormError(null)
-    if (start !== null && !fits(start, hours)) setStart(null)
   }
 
   const submit = async () => {
@@ -555,33 +545,6 @@ export function WalkInBookingModal({
           </Field>
         </div>
 
-        <section aria-labelledby="walkin-duration-heading">
-          <h3 id="walkin-duration-heading" className="field-label">
-            Duration
-          </h3>
-          <div className="mt-2 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-            {DURATION_OPTIONS.map((option) => {
-              const active = option === durationHours
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={active}
-                  disabled={submitting}
-                  onClick={() => chooseDuration(option)}
-                  className={
-                    active
-                      ? 'h-11 rounded-[2px] bg-ink px-3.5 text-sm font-semibold text-white transition sm:h-9'
-                      : 'h-11 rounded-[2px] border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:h-9'
-                  }
-                >
-                  {formatDuration(option)}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-
         <section aria-labelledby="walkin-slots-heading" aria-busy={slotsLoading}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 id="walkin-slots-heading" className="field-label">
@@ -730,16 +693,22 @@ export function WalkInBookingModal({
                     Maintenance
                   </span>
                 )}
-                {hasShortSlots && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-[2px] border border-dashed border-line bg-surface" />{' '}
-                    Too short for {formatDuration(durationHours)}
-                  </span>
-                )}
               </div>
             </div>
           )}
         </section>
+
+        <DurationPicker
+          id="walkin-duration-heading"
+          slots={slots}
+          start={start}
+          value={durationHours}
+          disabled={submitting}
+          onChange={(hours) => {
+            setWantedHours(hours)
+            setFormError(null)
+          }}
+        />
 
         {(formError || slotConflict) && (
           <p
