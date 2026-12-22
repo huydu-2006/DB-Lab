@@ -74,7 +74,6 @@ import { pitches, sampleServices } from '../lib/data'
 import { sampleAdminBookings, samplePeriodReport } from '../lib/sampleAdmin'
 import {
   addDays,
-  formatDuration,
   formatRelativeDate,
   nowHourIn,
   toDecimalHours,
@@ -103,7 +102,7 @@ function bookingErrorMessage(error: unknown): string {
     return 'Another team just took part of that time. The stadium database blocked the overlap, so nothing was booked. Pick another start time.'
   }
   if (error instanceof ApiError && error.status === 422) {
-    return 'That time is not on the 30-minute grid. Pick a start time from the list.'
+    return 'That time cannot be booked. It may have already started. Pick another start time.'
   }
   return error instanceof Error ? error.message : 'Could not create the booking.'
 }
@@ -156,13 +155,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [bookings, setBookings] = useState<Booking[]>([])
   const [dialogPitch, setDialogPitch] = useState<Pitch | null>(null)
   const [dialogInitialStart, setDialogInitialStart] = useState<string | null>(null)
-  const [dialogInitialDuration, setDialogInitialDuration] = useState<number>(1)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
 
-  const openBooking = (pitch: Pitch, initialStart?: string, initialDuration?: number) => {
+  const openBooking = (pitch: Pitch, initialStart?: string) => {
     setDialogPitch(pitch)
     setDialogInitialStart(initialStart ?? null)
-    setDialogInitialDuration(initialDuration ?? 1)
   }
 
   const pushToast = (tone: ToastTone, title: string, description?: string) => {
@@ -246,8 +243,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         summary.map((entry) => [
           entry.field_id,
           {
-            free: entry.free,
-            total: entry.total,
             states: entry.states ?? [],
             prices: entry.prices,
           },
@@ -294,8 +289,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             summary.map((entry) => [
               entry.field_id,
               {
-                free: entry.free,
-                total: entry.total,
                 states: entry.states ?? [],
                 prices: entry.prices,
               },
@@ -420,8 +413,6 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         return [
           pitch.id,
           {
-            free: slots.filter((slot) => slot.state === 'free').length,
-            total: slots.length,
             states: slots.map((slot) => slot.state),
           },
         ]
@@ -459,11 +450,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     }
     for (const pitch of activePitches) {
       const entry = availability.get(pitch.id)
-      const free = entry?.free ?? 0
-      const evening = entry ? summarizeDay(pitch, entry.states).eveningFreeHours : 0
-      if (free > 0) counts.available += 1
+      const day = summarizeDay(pitch, entry?.states ?? [])
+      if (day.freeHours > 0) counts.available += 1
       else counts.booked += 1
-      if (evening > 0) counts.evening += 1
+      if (day.eveningFreeHours > 0) counts.evening += 1
     }
     return counts
   }, [activePitches, availability])
@@ -475,8 +465,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
     const filtered = activePitches.filter((pitch) => {
       const entry = availability.get(pitch.id)
-      const free = entry?.free ?? 0
-      const evening = entry ? summarizeDay(pitch, entry.states).eveningFreeHours : 0
+      const day = summarizeDay(pitch, entry?.states ?? [])
       return (
         (search === '' ||
           `${pitch.name} ${pitch.type} ${pitch.surface} ${pitch.amenities.join(' ')} ${pitch.address} ${pitch.district}`
@@ -485,9 +474,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         (type === 'all' || pitch.type === type) &&
         priceRanges[priceRange](rateFor(pitch)) &&
         (status === 'all' ||
-          (status === 'available' && free > 0) ||
-          (status === 'evening' && evening > 0) ||
-          (status === 'booked' && free === 0))
+          (status === 'available' && day.freeHours > 0) ||
+          (status === 'evening' && day.eveningFreeHours > 0) ||
+          (status === 'booked' && day.freeHours === 0))
       )
     })
 
@@ -496,8 +485,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       const bRate = rateFor(b)
       if (sort === 'price-asc') return aRate - bRate
       if (sort === 'price-desc') return bRate - aRate
-      const aOpen = (availability.get(a.id)?.free ?? 0) > 0 ? 0 : 1
-      const bOpen = (availability.get(b.id)?.free ?? 0) > 0 ? 0 : 1
+      const aOpen = summarizeDay(a, availability.get(a.id)?.states ?? []).freeHours > 0 ? 0 : 1
+      const bOpen = summarizeDay(b, availability.get(b.id)?.states ?? []).freeHours > 0 ? 0 : 1
       return aOpen - bOpen || aRate - bRate
     })
   }, [search, type, priceRange, status, sort, availability, activePitches])
@@ -1359,11 +1348,15 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 <ul className="mt-2.5 flex flex-col gap-2 text-xs text-ink-muted">
                   <li className="flex items-center gap-2">
                     <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-brand" />
-                    Standard open slot
+                    Standard open time
                   </li>
                   <li className="flex items-center gap-2">
                     <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-prime-strong" />
                     {apiUp ? `Prime ${PRIME_START_HOUR}:00+` : `Prime ${PRIME_START_HOUR}:00+ (+${surchargePct}%)`}
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-prime-line" />
+                    Pale: under 1h, too short to book
                   </li>
                   <li className="flex items-center gap-2">
                     <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-ink" />
@@ -1461,7 +1454,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 {apiUp
                   ? `Prime time from ${PRIME_START_HOUR}:00 and weekends carry venue rates shown on each court.`
                   : `Prime time from ${PRIME_START_HOUR}:00 carries a ${surchargePct}% surcharge.`}{' '}
-                Slots are 30 minutes long; {formatDuration(0.5)} minimum booking.
+                Start on any quarter hour and play for 1 to 3 hours.
               </p>
             </section>
           </div>
@@ -1612,13 +1605,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       </main>
 
       <BookingDialog
-        key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}-${dialogInitialDuration}`}
+        key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}`}
         pitch={dialogPitch}
         date={date}
         bookings={offlineBookingsWithWalkIns}
         nowHour={nowHour}
         initialStart={dialogInitialStart}
-        initialDuration={dialogInitialDuration}
+        onClearError={() => setDialogError(null)}
         live={apiUp}
         liveSlots={dialogSlots}
         maintenanceWindows={offlineMaintenance}
@@ -1633,14 +1626,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         onViewBookings={() => {
           setDialogPitch(null)
           setDialogInitialStart(null)
-          setDialogInitialDuration(1)
           setIssued(null)
           setTab('bookings')
         }}
         onClose={() => {
           setDialogPitch(null)
           setDialogInitialStart(null)
-          setDialogInitialDuration(1)
           setDialogError(null)
           setIssued(null)
         }}

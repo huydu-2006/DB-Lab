@@ -46,7 +46,7 @@ def test_walk_in_is_confirmed_under_the_guest_name(api):
 
 
 @pytest.mark.parametrize("minutes_late, walk_in, expected", [
-    (20, GUEST, 201), (20, None, 422), (40, GUEST, 422),
+    (10, GUEST, 201), (10, None, 422), (20, GUEST, 422),
 ])
 def test_only_walk_ins_may_take_the_running_slot(api, monkeypatch, minutes_late, walk_in, expected):
     _, post, desk, _ = api
@@ -58,7 +58,7 @@ def test_only_walk_ins_may_take_the_running_slot(api, monkeypatch, minutes_late,
 def test_field_availability_include_running_for_walk_ins(api, seeded, monkeypatch):  # noqa: F811
     client, post, desk, _ = api
     start = datetime(TOMORROW.year, TOMORROW.month, TOMORROW.day, 18, tzinfo=APP_TIME_ZONE)
-    now_running = lambda: start + timedelta(minutes=15)  # noqa: E731
+    now_running = lambda: start + timedelta(minutes=10)  # noqa: E731
     monkeypatch.setattr(bookings, "now_vn", now_running)
     monkeypatch.setattr(scheduling, "now_vn", now_running)
 
@@ -70,7 +70,7 @@ def test_field_availability_include_running_for_walk_ins(api, seeded, monkeypatc
     ).json()["slots"]
     assert next(s for s in regular if s["start"] == "18:00")["state"] == "past"
     assert next(s for s in walk_in_grid if s["start"] == "18:00")["state"] == "free"
-    assert next(s for s in walk_in_grid if s["start"] == "17:30")["state"] == "past"
+    assert next(s for s in walk_in_grid if s["start"] == "17:45")["state"] == "past"
 
     assert post("", desk, walk_in=GUEST).status_code == 201
     after = client.get(

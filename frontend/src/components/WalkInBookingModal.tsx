@@ -9,17 +9,16 @@ import {
   APP_TIME_ZONE,
   PRIME_START_HOUR,
   PRIME_SURCHARGE,
-  SLOT_MINUTES,
   bookingDates,
   isPrimeTime,
   longestFit,
   priceWindow,
   sampleTakenSlots,
+  startProblem,
   type Slot,
 } from '../lib/booking'
 import {
   getWalkInSlotStates,
-  isRunningSlot,
   validateWalkInDraft,
   type ValidatedWalkInPayload,
 } from '../lib/desk'
@@ -33,11 +32,10 @@ import {
   todayISOIn,
 } from '../lib/format'
 import type { Booking, Pitch } from '../lib/types'
-import { DurationPicker } from './DurationPicker'
+import { TimePicker } from './TimePicker'
 import { Badge } from './ui/Badge'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
 import { Field, Select, inputClass, inputErrorClass } from './ui/Field'
-import { AlertIcon } from './ui/Icons'
 import { Modal } from './ui/Modal'
 import { StatusMark } from './ui/StatusMark'
 import { buttonClass } from './ui/button'
@@ -58,59 +56,6 @@ type WalkInBookingModalProps = {
   onOpenPayments?: (bookingId: number) => void
   onOpenExtras?: (bookingId: number) => void
   onClose: () => void
-}
-
-type CellKind = 'start' | 'range' | 'free' | 'taken' | 'maintenance'
-
-const cellStyles: Record<CellKind, string> = {
-  start: 'border-brand-strong bg-brand-strong font-semibold text-white',
-  range: 'border-brand bg-brand-soft font-semibold text-brand-strong',
-  free: 'border-brand-line bg-surface text-brand-strong hover:bg-brand-soft',
-  taken: 'cursor-not-allowed border-line/70 bg-surface-muted text-ink-muted line-through',
-  maintenance: 'cursor-not-allowed border-danger/40 bg-danger-soft text-danger',
-}
-
-const primeFreeStyle = 'border-prime-line bg-prime-soft/75 text-prime-ink hover:bg-prime-soft'
-
-const GROUPS = [
-  { name: 'Morning', until: 12 },
-  { name: 'Afternoon', until: PRIME_START_HOUR },
-  { name: 'Evening', until: 24 },
-] as const
-
-function slotGroups(slots: Slot[]) {
-  let from = 0
-  return GROUPS.map((group) => {
-    const inGroup = slots.filter((slot) => {
-      const hour = Number(slot.start.slice(0, 2))
-      return hour >= from && hour < group.until
-    })
-    from = group.until
-    const prices = [...new Set(inGroup.map((slot) => slot.price))].sort((a, b) => a - b)
-    const rate =
-      prices.length === 0
-        ? ''
-        : prices.length === 1
-          ? `${formatCurrency(prices[0])}/h`
-          : `${formatCurrency(prices[0])}–${formatCurrency(prices[prices.length - 1])}/h`
-    const prime = group.until === 24
-    return { name: prime ? 'Evening · prime time' : group.name, rate, prime, slots: inGroup }
-  }).filter((group) => group.slots.length > 0)
-}
-
-function summarizeMaintenance(slots: Slot[]): { start: string; end: string; reason: string }[] {
-  const runs: { start: string; end: string; reason: string }[] = []
-  for (const slot of slots) {
-    if (slot.state !== 'maintenance') continue
-    const reason = slot.reason ?? 'Scheduled maintenance'
-    const last = runs[runs.length - 1]
-    if (last && last.end === slot.start && last.reason === reason) {
-      last.end = slot.end
-    } else {
-      runs.push({ start: slot.start, end: slot.end, reason })
-    }
-  }
-  return runs
 }
 
 function walkInErrorMessage(error: unknown): string {
@@ -302,51 +247,8 @@ export function WalkInBookingModal({
     (start === null ? null : longestFit(slots, start, wantedHours)) ?? wantedHours
   const quote = start === null ? null : priceWindow(slots, start, durationHours)
   const primeSlotRate = quote?.slots.find((slot) => isPrimeTime(slot.start))?.price
-  const bookable = slots.filter((slot) => slot.state !== 'past')
-  const pastCount = slots.length - bookable.length
-  const freeCount = bookable.filter((slot) => slot.state === 'free').length
-  const hasRunningSlot = bookable.some((slot) =>
-    isRunningSlot(slot, bookingDate, today, nowHour),
-  )
-  const maintenanceSummary = summarizeMaintenance(bookable)
-  const hasMaintenanceSlots = maintenanceSummary.length > 0
-  const rangeStarts = new Set(quote?.slots.map((slot) => slot.start) ?? [])
-
-  let slotConflict: string | null = null
-  if (!slotsLoading && !slotsFailed && start !== null && !quote) {
-    const startIndex = slots.findIndex((slot) => slot.start === start)
-    const needed = Math.round((durationHours * 60) / SLOT_MINUTES)
-    const windowSlots = startIndex >= 0 ? slots.slice(startIndex, startIndex + needed) : []
-    const blocked = windowSlots.find((slot) => slot.state !== 'free')
-    if (blocked?.state === 'past') {
-      slotConflict = 'That slot has already finished.'
-    } else if (blocked?.state === 'maintenance') {
-      slotConflict = `Slot ${blocked.start} is closed for maintenance${blocked.reason ? ` (${blocked.reason})` : ''}.`
-    } else if (blocked?.state === 'taken') {
-      slotConflict = `Slot ${blocked.start} is already booked. Pick another start time.`
-    } else {
-      slotConflict = `${formatDuration(durationHours)} from ${start} does not fit before closing time (${pitch.closeAt}).`
-    }
-  }
-
-  const cellKind = (slot: Slot): CellKind => {
-    if (slot.start === start && quote) return 'start'
-    if (rangeStarts.has(slot.start)) return 'range'
-    if (slot.state === 'maintenance') return 'maintenance'
-    if (slot.state !== 'free') return 'taken'
-    return 'free'
-  }
-
-  const cellLabel = (slot: Slot, kind: CellKind) => {
-    const running = isRunningSlot(slot, bookingDate, today, nowHour)
-    if (kind === 'start') return `${slot.start}, selected start`
-    if (kind === 'range') return `${slot.start}, included in this booking`
-    if (kind === 'maintenance') {
-      return `${slot.start}, closed for maintenance${slot.reason ? `: ${slot.reason}` : ''}`
-    }
-    if (kind === 'taken') return `${slot.start}, already booked`
-    return `${slot.start}, ${running ? 'in progress, available for walk-in' : 'available'}${isPrimeTime(slot.start) ? ', prime time' : ''}, ${formatCurrency(slot.price)} per hour`
-  }
+  const slotConflict =
+    slotsLoading || slotsFailed || start === null ? null : startProblem(slots, start)
 
   const submit = async () => {
     const validated = validateWalkInDraft({
@@ -398,6 +300,11 @@ export function WalkInBookingModal({
       footer={
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0" aria-live="polite">
+            {(formError ?? slotConflict) && (
+              <p role="alert" className="text-sm font-medium text-danger">
+                {formError ?? slotConflict}
+              </p>
+            )}
             {slotsLoading ? (
               <p className="text-sm text-ink-muted">Loading live availability…</p>
             ) : slotsFailed ? (
@@ -423,9 +330,7 @@ export function WalkInBookingModal({
                   {' · Confirmed at desk'}
                 </p>
               </>
-            ) : start !== null ? (
-              <p className="text-sm font-medium text-danger">Selection cannot be booked</p>
-            ) : (
+            ) : start !== null ? null : (
               <p className="text-sm text-ink-muted">Enter guest details and pick a start time.</p>
             )}
           </div>
@@ -545,180 +450,26 @@ export function WalkInBookingModal({
           </Field>
         </div>
 
-        <section aria-labelledby="walkin-slots-heading" aria-busy={slotsLoading}>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 id="walkin-slots-heading" className="field-label">
-              Start time
-            </h3>
-            {!slotsLoading && !slotsFailed && (
-              <p className="text-xs text-ink-muted">
-                <span className="font-semibold text-ink">{freeCount}</span> of{' '}
-                {bookable.length} slots free
-              </p>
-            )}
-          </div>
-
-          {slotsLoading ? (
-            <div className="mt-2 rounded-[2px] border border-line bg-plate-tint p-3">
-              <p className="text-sm text-ink-muted">Loading live availability…</p>
-              <div className="mt-2 grid grid-cols-4 gap-1.5 sm:grid-cols-6" aria-hidden="true">
-                {Array.from({ length: 12 }, (_, index) => (
-                  <span
-                    key={index}
-                    className="h-11 animate-pulse rounded-[2px] bg-surface-muted motion-reduce:animate-none"
-                  />
-                ))}
-              </div>
-            </div>
-          ) : slotsFailed ? (
-            <div
-              role="alert"
-              className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
-            >
-              <span className="flex items-start gap-2">
-                <AlertIcon className="mt-0.5 size-4 shrink-0" />
-                Could not load live availability, so no slots are shown.
-              </span>
-              <button
-                type="button"
-                onClick={() => setSlotsReload((count) => count + 1)}
-                className="h-11 rounded-[2px] border border-danger/30 bg-surface px-3 text-sm font-semibold text-danger transition hover:bg-danger-soft focus-visible:outline-danger sm:h-9"
-              >
-                Try again
-              </button>
-            </div>
-          ) : bookable.length === 0 ? (
-            <p className="mt-2 rounded-[2px] border border-line bg-plate-tint p-3 font-serif text-sm italic text-ink-muted">
-              Every slot on this date has finished. Pick tomorrow or another date above.
-            </p>
-          ) : (
-            <div className="mt-2 rounded-[2px] border border-line bg-plate-tint p-3">
-              {(pastCount > 0 || hasRunningSlot) && (
-                <p className="mb-2.5 text-xs text-ink-muted">
-                  {pastCount > 0 && `${pastCount} finished slots today are hidden. `}
-                  {hasRunningSlot && 'Includes the slot currently in progress for walk-in check-in.'}
-                </p>
-              )}
-              {maintenanceSummary.length > 0 && (
-                <div className="mb-3 rounded-[2px] border border-danger/30 bg-danger-soft/75 px-3 py-2 text-xs text-ink">
-                  <p className="font-semibold text-danger">Scheduled maintenance on this date</p>
-                  <ul className="mt-1 flex flex-col gap-0.5">
-                    {maintenanceSummary.map((item) => (
-                      <li
-                        key={`${item.start}-${item.end}-${item.reason}`}
-                        className="tabular-nums"
-                      >
-                        <span className="font-semibold text-ink">
-                          {item.start} – {item.end}
-                        </span>
-                        {' · '}
-                        <span className="text-ink-muted">{item.reason}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="flex flex-col gap-3">
-                {slotGroups(bookable).map((group) => (
-                  <div key={group.name} role="group" aria-label={`${group.name}, ${group.rate}`}>
-                    <p className="flex items-center gap-2 text-xs text-ink-muted">
-                      {group.prime && (
-                        <span
-                          aria-hidden="true"
-                          className="h-[3px] w-3 rounded-[1px] bg-prime-strong"
-                        />
-                      )}
-                      <span className="font-semibold text-ink">{group.name}</span>
-                      <span>{group.rate}</span>
-                    </p>
-                    <div className="mt-1 grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-                      {group.slots.map((slot) => {
-                        const kind = cellKind(slot)
-                        const selectable =
-                          kind === 'free' || kind === 'start' || kind === 'range'
-                        const visualClass =
-                          kind === 'free' && group.prime ? primeFreeStyle : cellStyles[kind]
-                        const running = isRunningSlot(slot, bookingDate, today, nowHour)
-                        return (
-                          <button
-                            key={slot.start}
-                            type="button"
-                            disabled={!selectable || submitting}
-                            aria-pressed={kind === 'start'}
-                            aria-label={cellLabel(slot, kind)}
-                            title={
-                              kind === 'maintenance'
-                                ? (slot.reason ?? 'Scheduled maintenance')
-                                : running && kind === 'free'
-                                  ? 'Slot in progress — bookable for walk-ins'
-                                  : undefined
-                            }
-                            onClick={() => {
-                              setStart(slot.start)
-                              setFormError(null)
-                            }}
-                            className={`h-11 rounded-[2px] border text-sm font-medium tabular-nums transition sm:h-9 ${visualClass}`}
-                          >
-                            {slot.start}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-2.5 text-xs text-ink-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] border border-brand-line bg-surface" />{' '}
-                  Free
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] border border-prime-line bg-prime-soft" />{' '}
-                  {live
-                    ? `Prime ${PRIME_START_HOUR}:00+`
-                    : `Prime ${PRIME_START_HOUR}:00+ (+${Math.round(PRIME_SURCHARGE * 100)}%)`}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] border border-brand bg-brand-soft" />{' '}
-                  Selected
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] bg-surface-muted" /> Booked
-                </span>
-                {hasMaintenanceSlots && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-[2px] border border-danger/40 bg-danger-soft" />{' '}
-                    Maintenance
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
-
-        <DurationPicker
-          id="walkin-duration-heading"
+        <TimePicker
+          id="walkin-time"
           slots={slots}
           start={start}
-          value={durationHours}
+          hours={durationHours}
+          live={live}
+          loading={slotsLoading}
+          failed={slotsFailed}
           disabled={submitting}
-          onChange={(hours) => {
+          onRetry={() => setSlotsReload((count) => count + 1)}
+          onStart={(next) => {
+            setStart(next)
+            setFormError(null)
+          }}
+          onHours={(hours) => {
             setWantedHours(hours)
             setFormError(null)
           }}
         />
 
-        {(formError || slotConflict) && (
-          <p
-            role="alert"
-            className="flex items-start gap-2 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
-          >
-            <AlertIcon className="mt-0.5 size-4 shrink-0" />
-            {formError ?? slotConflict}
-          </p>
-        )}
       </form>
     </Modal>
   )

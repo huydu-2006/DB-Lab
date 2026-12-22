@@ -139,7 +139,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             Bring the team. <span className="block">We’ve got the pitch.</span>
           </p>
           <p className="mt-4 text-base leading-relaxed text-ink-muted">
-            Book any of our eight courts by the half hour. Once a slot is yours, nobody else can
+            Book any of our eight courts at the time that suits your team. Once it is yours, nobody else can
             take it. Open 06:00–23:00 at{' '}
             <MapLink
               location={pitches[0]}

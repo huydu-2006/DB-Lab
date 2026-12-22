@@ -1,7 +1,7 @@
 """Scheduling domain helpers shared by the fields/booking routers.
 
-Mirrors the frontend slot grid (booking.ts): 30-minute slots between the
-pitch's open/close times, prime-time pricing from PRICING_RULES, and the
+Mirrors the frontend slot grid (booking.ts): a booking starts on any quarter
+hour between the pitch's open/close times, prime-time pricing from PRICING_RULES, and the
 half-open interval overlap predicate that the database triggers enforce.
 """
 
@@ -12,7 +12,9 @@ from sqlalchemy.engine import Connection
 
 from app.core.clock import now_vn
 
-SLOT_MINUTES = 30
+SLOT_MINUTES = 15
+MIN_BOOKING_MINUTES = 60
+MAX_BOOKING_MINUTES = 180
 
 
 def _fmt_time(value: object) -> str:
@@ -34,7 +36,7 @@ def hhmm(minutes: int) -> str:
 
 
 def build_slot_starts(open_at: str, close_at: str) -> list[int]:
-    """Every 30-minute slot start (minutes from midnight) in [open, close)."""
+    """Every slot start (minutes from midnight) in [open, close)."""
     open_min, close_min = minutes_of(open_at), minutes_of(close_at)
     return list(range(open_min, close_min - SLOT_MINUTES + 1, SLOT_MINUTES))
 
@@ -59,29 +61,26 @@ def fetch_field(conn: Connection, field_id: int, *, lock: bool = False) -> dict 
     return field
 
 
-def slot_price_per_hour(conn: Connection, field_id: int, day: date, slot_start: str) -> float:
-    """Best matching PRICING_RULES rate for the slot; fallback to base price."""
-    rate = conn.execute(
-        text(
-            "SELECT TOP 1 r.price_per_hour FROM PRICING_RULES r "
-            "WHERE r.field_id = :fid AND r.day_of_week = :dow "
-            "  AND CONVERT(time, :st) >= r.start_time "
-            "  AND DATEADD(MINUTE, :mins, CONVERT(time, :st)) <= r.end_time "
-            "ORDER BY r.start_time DESC"
-        ),
-        {
-            "fid": field_id,
-            "dow": day_of_week_0_sunday(day),
-            "st": slot_start,
-            "mins": SLOT_MINUTES,
-        },
+def slot_rates(conn: Connection, field_id: int, day: date, starts: list[int]) -> list[float]:
+    """Hourly rate for each slot start: its PRICING_RULES window, else the base price."""
+    base = conn.execute(
+        text("SELECT base_price_per_hour FROM FIELDS WHERE field_id = :fid"),
+        {"fid": field_id},
     ).scalar()
-    if rate is None:
-        rate = conn.execute(
-            text("SELECT base_price_per_hour FROM FIELDS WHERE field_id = :fid"),
-            {"fid": field_id},
-        ).scalar()
-    return float(rate)
+    rules = [
+        (minutes_of(_fmt_time(row["start_time"])), minutes_of(_fmt_time(row["end_time"])),
+         row["price_per_hour"])
+        for row in conn.execute(
+            text("SELECT start_time, end_time, price_per_hour FROM PRICING_RULES "
+                 "WHERE field_id = :fid AND day_of_week = :dow"),
+            {"fid": field_id, "dow": day_of_week_0_sunday(day)},
+        ).mappings()
+    ]
+    return [
+        float(next((price for opens, closes, price in rules
+                    if opens <= start and start + SLOT_MINUTES <= closes), base))
+        for start in starts
+    ]
 
 
 def occupied_intervals(
@@ -117,7 +116,7 @@ def occupied_intervals(
 def slot_states(
     conn: Connection, field_id: int, day: date, *, include_running: bool = False
 ) -> list[dict]:
-    """Every 30-minute slot with its state, optional maintenance reason, and per-hour price.
+    """Every slot with its state, optional maintenance reason, and per-hour price.
 
     When include_running=True (walk-in desk check-in), the slot currently in
     progress is evaluated against bookings and maintenance instead of "past".
@@ -130,7 +129,8 @@ def slot_states(
     day_start = datetime.combine(day, datetime.min.time())
 
     slots = []
-    for minute in build_slot_starts(field["open_time"], field["close_time"]):
+    starts = build_slot_starts(field["open_time"], field["close_time"])
+    for minute, rate in zip(starts, slot_rates(conn, field_id, day, starts)):
         state = "free"
         reason: str | None = None
         slot_start = day_start + timedelta(minutes=minute)
@@ -163,7 +163,7 @@ def slot_states(
             "start": hhmm(minute),
             "end": hhmm(minute + SLOT_MINUTES),
             "state": state,
-            "price_per_hour": slot_price_per_hour(conn, field_id, day, hhmm(minute)),
+            "price_per_hour": rate,
         }
         if state == "maintenance" and reason:
             slot_payload["reason"] = reason
@@ -174,13 +174,10 @@ def slot_states(
 def price_window(
     conn: Connection, field_id: int, day: date, start_hhmm: str, duration_minutes: int
 ) -> float:
-    """Total pitch price for a booking window: sum of 30-min slot halves."""
+    """Total pitch price for a booking window: each quarter hour at its own rate."""
     start = minutes_of(start_hhmm)
-    total = 0.0
-    for minute in range(start, start + duration_minutes, SLOT_MINUTES):
-        rate = slot_price_per_hour(conn, field_id, day, hhmm(minute))
-        total += rate * (SLOT_MINUTES / 60)
-    return round(total)
+    starts = list(range(start, start + duration_minutes, SLOT_MINUTES))
+    return round(sum(slot_rates(conn, field_id, day, starts)) * SLOT_MINUTES / 60)
 
 
 def matching_maintenance(

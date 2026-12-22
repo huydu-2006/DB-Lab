@@ -21,6 +21,8 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError, SQLAlchemyError
 from app.core.clock import now_vn
 from app.core.security import get_current_user
 from app.db.scheduling import (
+    MAX_BOOKING_MINUTES,
+    MIN_BOOKING_MINUTES,
     SLOT_MINUTES,
     build_slot_starts,
     fetch_field,
@@ -49,10 +51,10 @@ class BookingCreateIn(BaseModel):
     field_id: int
     booking_date: date
     start_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
-    duration_minutes: int = Field(ge=30, le=180)
+    duration_minutes: int = Field(ge=MIN_BOOKING_MINUTES, le=MAX_BOOKING_MINUTES)
     walk_in: WalkInIn | None = None
 
-    # must be a multiple of the 30-minute grid
+    # must be a multiple of the slot grid
     def validate_grid(self) -> None:
         if self.duration_minutes % SLOT_MINUTES != 0:
             raise HTTPException(

@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import {
   PRIME_START_HOUR,
   PRIME_SURCHARGE,
-  SLOT_MINUTES,
   getSlotStates,
   APP_TIME_ZONE,
   isPrimeTime,
   longestFit,
   priceWindow,
   sampleTakenSlots,
+  startProblem,
 } from '../lib/booking'
 import {
   formatCurrency,
@@ -18,11 +18,10 @@ import {
   todayISOIn,
 } from '../lib/format'
 import { DEPOSIT_SHARE, PAYMENT_METHOD_OPTIONS } from '../lib/payments'
-import { summarizeMaintenanceSlots } from '../lib/maintenance'
 import type { Booking, PaymentMethod, Pitch } from '../lib/types'
 import type { Slot } from '../lib/booking'
 import type { ApiMaintenance, ApiServiceItem } from '../lib/api'
-import { DurationPicker } from './DurationPicker'
+import { TimePicker } from './TimePicker'
 import { AlertIcon } from './ui/Icons'
 import { StatusMark } from './ui/StatusMark'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
@@ -54,8 +53,6 @@ type BookingDialogProps = {
   nowHour: number
   /** Optional start time pre-selected from a quick-pick chip on a pitch plate. */
   initialStart?: string | null
-  /** Optional duration pre-selected for a quick-pick chip (defaults to 1h). */
-  initialDuration?: number
   /** True when the dialog reads the live API grid instead of the offline one. */
   live?: boolean
   /** Live API slot grid: undefined while loading, null when the fetch failed. */
@@ -63,6 +60,8 @@ type BookingDialogProps = {
   /** Offline mode: scheduled maintenance windows blocking slots with reasons. */
   maintenanceWindows?: readonly ApiMaintenance[]
   onRetrySlots?: () => void
+  /** The player changed the time, so the last refusal no longer applies. */
+  onClearError: () => void
   /** Add-on services (live mode only). */
   services?: ApiServiceItem[]
   submitting?: boolean
@@ -80,56 +79,17 @@ type BookingDialogProps = {
   ) => void
 }
 
-type CellKind = 'start' | 'range' | 'free' | 'taken' | 'maintenance'
-
-const cellStyles: Record<CellKind, string> = {
-  start: 'border-brand-strong bg-brand-strong font-semibold text-white',
-  range: 'border-brand bg-brand-soft font-semibold text-brand-strong',
-  free: 'border-brand-line bg-surface text-brand-strong hover:bg-brand-soft',
-  taken: 'cursor-not-allowed border-line/70 bg-surface-muted text-ink-muted line-through',
-  maintenance: 'cursor-not-allowed border-danger/40 bg-danger-soft text-danger',
-}
-
-const primeFreeStyle = 'border-prime-line bg-prime-soft/75 text-prime-ink hover:bg-prime-soft'
-
-const GROUPS = [
-  { name: 'Morning', until: 12 },
-  { name: 'Afternoon', until: PRIME_START_HOUR },
-  { name: 'Evening', until: 24 },
-] as const
-
-/** Split the day into morning, afternoon and evening, each with its hourly rate stated once. */
-function slotGroups(slots: Slot[]) {
-  let from = 0
-  return GROUPS.map((group) => {
-    const inGroup = slots.filter((slot) => {
-      const hour = Number(slot.start.slice(0, 2))
-      return hour >= from && hour < group.until
-    })
-    from = group.until
-    const prices = [...new Set(inGroup.map((slot) => slot.price))].sort((a, b) => a - b)
-    const rate =
-      prices.length === 0
-        ? ''
-        : prices.length === 1
-          ? `${formatCurrency(prices[0])}/h`
-          : `${formatCurrency(prices[0])}–${formatCurrency(prices[prices.length - 1])}/h`
-    const prime = group.until === 24
-    return { name: prime ? 'Evening · prime time' : group.name, rate, prime, slots: inGroup }
-  }).filter((group) => group.slots.length > 0)
-}
-
 export function BookingDialog({
   pitch,
   date,
   bookings,
   nowHour,
   initialStart = null,
-  initialDuration = 1,
   live = false,
   liveSlots,
   maintenanceWindows = [],
   onRetrySlots,
+  onClearError,
   services,
   submitting = false,
   apiError,
@@ -139,8 +99,7 @@ export function BookingDialog({
   onConfirm,
 }: BookingDialogProps) {
   const [start, setStart] = useState<string | null>(initialStart ?? null)
-  const [wantedHours, setWantedHours] = useState<number>(initialDuration)
-  const [showErrors, setShowErrors] = useState(false)
+  const [wantedHours, setWantedHours] = useState<number>(1)
   const [quantities, setQuantities] = useState<Record<number, number>>({})
   const [payDeposit, setPayDeposit] = useState(true)
   const [method, setMethod] = useState<PaymentMethod>('CASH')
@@ -259,29 +218,10 @@ export function BookingDialog({
   const quote = start === null ? null : priceWindow(slots, start, durationHours)
   const primeSlotRate = quote?.slots.find((slot) => isPrimeTime(slot.start))?.price
 
-  // --- why the current selection cannot be booked --------------------------
-  let conflictMessage: string | null = null
-  if (!slotsLoading && !slotsFailed) {
-    if (start === null) {
-      conflictMessage = 'Pick a start time to continue.'
-    } else if (!quote) {
-      const startIndex = slots.findIndex((slot) => slot.start === start)
-      const needed = Math.round((durationHours * 60) / SLOT_MINUTES)
-      const windowSlots = startIndex >= 0 ? slots.slice(startIndex, startIndex + needed) : []
-      const blocked = windowSlots.find((slot) => slot.state !== 'free')
-      if (blocked?.state === 'past') {
-        conflictMessage = 'That slot has already started today.'
-      } else if (blocked?.state === 'maintenance') {
-        conflictMessage = blocked.reason
-          ? `Slot ${blocked.start} is closed for maintenance (${blocked.reason}). Pick another start time.`
-          : `Slot ${blocked.start} is closed for maintenance. Pick another start time.`
-      } else if (blocked?.state === 'taken') {
-        conflictMessage = `Slot ${blocked.start} is already booked. Pick another start time.`
-      } else {
-        conflictMessage = `${formatDuration(durationHours)} from ${start} does not fit before the next booking or closing time (${pitch.closeAt}).`
-      }
-    }
-  }
+  // Shown in the footer, which stays in view wherever the form is scrolled.
+  const problem =
+    apiError ??
+    (slotsLoading || slotsFailed || start === null ? null : startProblem(slots, start))
 
   const extras: BookingExtra[] = Object.entries(quantities)
     .filter(([, quantity]) => quantity > 0)
@@ -297,37 +237,10 @@ export function BookingDialog({
   const grandTotal = pitchTotal + extrasTotal
   const depositAmount = payDeposit ? Math.round(pitchTotal * DEPOSIT_SHARE) : 0
 
-  const bookable = slots.filter((slot) => slot.state !== 'past')
-  const pastCount = slots.length - bookable.length
-  const freeCount = bookable.filter((slot) => slot.state === 'free').length
-  const maintenanceSummary = summarizeMaintenanceSlots(bookable)
-  const rangeStarts = new Set(quote?.slots.map((slot) => slot.start) ?? [])
   const canConfirm = quote !== null && !submitting && !slotsLoading && !slotsFailed
 
-  const cellKind = (slot: Slot): CellKind => {
-    if (slot.start === start && quote) return 'start'
-    if (rangeStarts.has(slot.start)) return 'range'
-    if (slot.state === 'maintenance') return 'maintenance'
-    if (slot.state !== 'free') return 'taken'
-    return 'free'
-  }
-
-  const cellLabel = (slot: Slot, kind: CellKind) => {
-    if (kind === 'start') return `${slot.start}, selected start`
-    if (kind === 'range') return `${slot.start}, included in your booking`
-    if (kind === 'maintenance')
-      return slot.reason
-        ? `${slot.start}, under maintenance: ${slot.reason}`
-        : `${slot.start}, under maintenance`
-    if (kind === 'taken') return `${slot.start}, already booked`
-    return `${slot.start}, available${isPrimeTime(slot.start) ? ', prime time' : ''}, ${formatCurrency(slot.price)} per hour`
-  }
-
   const submit = () => {
-    if (!canConfirm || start === null) {
-      setShowErrors(true)
-      return
-    }
+    if (!canConfirm || start === null) return
     onConfirm(pitch, start, durationHours, extras, {
       deposit: payDeposit,
       method,
@@ -343,6 +256,11 @@ export function BookingDialog({
       footer={
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0" aria-live="polite">
+            {problem && (
+              <p role="alert" className="text-sm font-medium text-danger">
+                {problem}
+              </p>
+            )}
             {slotsLoading ? (
               <p className="text-sm text-ink-muted">Loading live availability…</p>
             ) : slotsFailed ? (
@@ -368,9 +286,7 @@ export function BookingDialog({
                   {depositAmount > 0 ? ` · Deposit ${formatCurrency(depositAmount)}` : ''}
                 </p>
               </>
-            ) : start !== null ? (
-              <p className="text-sm font-medium text-danger">Selection cannot be booked</p>
-            ) : (
+            ) : start !== null ? null : (
               <p className="text-sm text-ink-muted">No start time selected yet.</p>
             )}
           </div>
@@ -400,154 +316,24 @@ export function BookingDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <section aria-labelledby="slots-heading" aria-busy={slotsLoading}>
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 id="slots-heading" className="field-label">
-              Start time
-            </h3>
-            {!slotsLoading && !slotsFailed && (
-              <p className="text-xs text-ink-muted">
-                <span className="font-semibold text-ink">{freeCount}</span> of{' '}
-                {bookable.length} slots free
-              </p>
-            )}
-          </div>
-
-          {slotsLoading ? (
-            <div className="mt-2 rounded-[2px] border border-line bg-plate-tint p-3">
-              <p className="text-sm text-ink-muted">Loading live availability…</p>
-              <div className="mt-2 grid grid-cols-4 gap-1.5 sm:grid-cols-6" aria-hidden="true">
-                {Array.from({ length: 12 }, (_, index) => (
-                  <span
-                    key={index}
-                    className="h-11 animate-pulse rounded-[2px] bg-surface-muted motion-reduce:animate-none"
-                  />
-                ))}
-              </div>
-            </div>
-          ) : slotsFailed ? (
-            <div
-              role="alert"
-              className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
-            >
-              <span className="flex items-start gap-2">
-                <AlertIcon className="mt-0.5 size-4 shrink-0" />
-                Could not load live availability, so no slots are shown.
-              </span>
-              {onRetrySlots && (
-                <button
-                  type="button"
-                  onClick={onRetrySlots}
-                  className="h-11 rounded-[2px] border border-danger/30 bg-surface px-3 text-sm font-semibold text-danger transition hover:bg-danger-soft focus-visible:outline-danger sm:h-9"
-                >
-                  Try again
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="mt-2 rounded-[2px] border border-line bg-plate-tint p-3">
-              {pastCount > 0 && (
-                <p className="mb-2.5 text-xs text-ink-muted">
-                  {pastCount} earlier slots today have already started and are hidden.
-                </p>
-              )}
-              {maintenanceSummary.length > 0 && (
-                <div className="mb-3 rounded-[2px] border border-danger/30 bg-danger-soft/75 px-3 py-2 text-xs text-ink">
-                  <p className="font-semibold text-danger">Scheduled maintenance on this date</p>
-                  <ul className="mt-1 flex flex-col gap-0.5">
-                    {maintenanceSummary.map((item) => (
-                      <li
-                        key={`${item.start}-${item.end}-${item.reason}`}
-                        className="tabular-nums"
-                      >
-                        <span className="font-semibold text-ink">
-                          {item.start} – {item.end}
-                        </span>
-                        {' · '}
-                        <span className="text-ink-muted">{item.reason}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <div className="flex flex-col gap-3">
-                {slotGroups(bookable).map((group) => (
-                  <div key={group.name} role="group" aria-label={`${group.name}, ${group.rate}`}>
-                    <p className="flex items-center gap-2 text-xs text-ink-muted">
-                      {group.prime && (
-                        <span aria-hidden="true" className="h-[3px] w-3 rounded-[1px] bg-prime-strong" />
-                      )}
-                      <span className="font-semibold text-ink">{group.name}</span>
-                      <span>{group.rate}</span>
-                    </p>
-                    <div className="mt-1 grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-                      {group.slots.map((slot) => {
-                        const kind = cellKind(slot)
-                        const selectable = kind === 'free' || kind === 'start' || kind === 'range'
-                        const visualClass =
-                          kind === 'free' && group.prime ? primeFreeStyle : cellStyles[kind]
-                        return (
-                          <button
-                            key={slot.start}
-                            type="button"
-                            disabled={!selectable || submitting}
-                            aria-pressed={kind === 'start'}
-                            aria-label={cellLabel(slot, kind)}
-                            title={
-                              kind === 'maintenance'
-                                ? (slot.reason ?? 'Scheduled maintenance')
-                                : undefined
-                            }
-                            onClick={() => {
-                              setStart(slot.start)
-                              setShowErrors(false)
-                            }}
-                            className={`h-11 rounded-[2px] border text-sm font-medium tabular-nums transition sm:h-9 ${visualClass}`}
-                          >
-                            {slot.start}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-2.5 text-xs text-ink-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] border border-brand-line bg-surface" /> Free
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] border border-prime-line bg-prime-soft" />{' '}
-                  {live
-                    ? `Prime ${PRIME_START_HOUR}:00+`
-                    : `Prime ${PRIME_START_HOUR}:00+ (+${Math.round(PRIME_SURCHARGE * 100)}%)`}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] border border-brand bg-brand-soft" />{' '}
-                  Your booking
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2.5 rounded-[2px] bg-surface-muted" /> Booked
-                </span>
-                {maintenanceSummary.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-[2px] border border-danger/40 bg-danger-soft" />{' '}
-                    Maintenance
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
-
-        <DurationPicker
-          id="duration-heading"
+        <TimePicker
+          id="booking-time"
           slots={slots}
           start={start}
-          value={durationHours}
+          hours={durationHours}
+          live={live}
+          loading={slotsLoading}
+          failed={slotsFailed}
           disabled={submitting}
-          onChange={setWantedHours}
+          onRetry={onRetrySlots}
+          onStart={(next) => {
+            setStart(next)
+            onClearError()
+          }}
+          onHours={(next) => {
+            setWantedHours(next)
+            onClearError()
+          }}
         />
 
         {services && services.length > 0 && (
@@ -666,25 +452,6 @@ export function BookingDialog({
           )}
         </section>
 
-        {apiError && (
-          <p
-            role="alert"
-            className="flex items-start gap-2 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
-          >
-            <AlertIcon className="mt-0.5 size-4 shrink-0" />
-            {apiError}
-          </p>
-        )}
-
-        {conflictMessage && !apiError && (showErrors || start !== null) && (
-          <p
-            role="alert"
-            className="flex items-start gap-2 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
-          >
-            <AlertIcon className="mt-0.5 size-4 shrink-0" />
-            {conflictMessage}
-          </p>
-        )}
       </div>
     </Modal>
   )

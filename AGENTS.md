@@ -58,7 +58,7 @@ Activate `backend/.venv` first. Before finishing, run the tests for the side you
 - The app has two modes: live API when there is a session token, and mock data (`lib/data.ts`) when offline. Keep both working.
 - Call the backend only through `lib/api.ts`, and map responses there to the types in `lib/types.ts`.
 - Booking rules are duplicated between frontend and backend. Change both sides together:
-  - 30-minute slot grid: `lib/booking.ts` (`SLOT_MINUTES`) and `backend/app/db/scheduling.py`.
+  - Quarter-hour starts, 1h to 3h long: `lib/booking.ts` (`SLOT_MINUTES`, `MIN_BOOKING_HOURS`, `MAX_BOOKING_HOURS`) and the matching constants in `backend/app/db/scheduling.py`.
   - Prices: `lib/booking.ts` (`PRIME_START_HOUR`, `PRIME_SURCHARGE`) and the `PRICING_RULES` rows seeded by `backend/sql/02_seed.sql`. The seed also has weekend rates (+10%, +25% from 17:00) that the frontend constants do not know. In live mode show the server's `price_per_hour`, not a price computed from the constants.
 - "Today" and "now" use `APP_TIME_ZONE` (`Asia/Ho_Chi_Minh`, defined in `lib/booking.ts`) through `todayISOIn` / `nowHourIn` in `lib/format.ts`.
 - Build map links only with `lib/maps.ts` and `MapLink`.

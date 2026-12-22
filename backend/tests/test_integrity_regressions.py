@@ -35,7 +35,7 @@ def test_registration_rejects_role_input():
 
 
 def test_partial_closing_slot_is_omitted():
-    assert build_slot_starts("21:00", "21:45") == [1260]
+    assert build_slot_starts("21:00", "21:40") == [1260, 1275]
 
 
 def test_payment_rejects_fractional_cents():
@@ -79,15 +79,15 @@ def test_customers_cannot_record_paid_transactions(customer_api, kind):
 
 
 @pytest.mark.parametrize("start, end, expected", [
-    ("2030-01-02 10:15", "2030-01-02 10:45", ["maintenance", "maintenance", "free"]),
+    ("2030-01-02 10:05", "2030-01-02 10:20", ["maintenance", "maintenance", "free"]),
     ("2030-01-01 20:00", "2030-01-03 08:00", ["maintenance", "maintenance", "maintenance"]),
 ])
 def test_maintenance_checks_full_datetime_overlap(monkeypatch, start, end, expected):
     monkeypatch.setattr(scheduling, "now_vn", lambda: datetime(2030, 1, 1, tzinfo=APP_TIME_ZONE))
     monkeypatch.setattr(scheduling, "fetch_field", lambda *_: {
-        "status": "ACTIVE", "open_time": "10:00", "close_time": "11:30",
+        "status": "ACTIVE", "open_time": "10:00", "close_time": "10:45",
     })
-    monkeypatch.setattr(scheduling, "slot_price_per_hour", lambda *_: 100)
+    monkeypatch.setattr(scheduling, "slot_rates", lambda *args: [100] * len(args[-1]))
     conn = MagicMock()
     bookings_result = MagicMock()
     bookings_result.mappings.return_value.all.return_value = []
@@ -108,19 +108,19 @@ def test_maintenance_checks_full_datetime_overlap(monkeypatch, start, end, expec
 def test_maintenance_separates_taken_and_maintenance_slots(monkeypatch):
     monkeypatch.setattr(scheduling, "now_vn", lambda: datetime(2030, 1, 1, tzinfo=APP_TIME_ZONE))
     monkeypatch.setattr(scheduling, "fetch_field", lambda *_: {
-        "status": "ACTIVE", "open_time": "10:00", "close_time": "11:30",
+        "status": "ACTIVE", "open_time": "10:00", "close_time": "10:45",
     })
-    monkeypatch.setattr(scheduling, "slot_price_per_hour", lambda *_: 100)
+    monkeypatch.setattr(scheduling, "slot_rates", lambda *args: [100] * len(args[-1]))
     conn = MagicMock()
     bookings_result = MagicMock()
     bookings_result.mappings.return_value.all.return_value = [{
         "start_time": datetime.strptime("10:00", "%H:%M").time(),
-        "end_time": datetime.strptime("10:30", "%H:%M").time(),
+        "end_time": datetime.strptime("10:15", "%H:%M").time(),
     }]
     maintenance_result = MagicMock()
     maintenance_result.mappings.return_value.all.return_value = [{
-        "start_datetime": datetime(2030, 1, 2, 11, 0),
-        "end_datetime": datetime(2030, 1, 2, 11, 30),
+        "start_datetime": datetime(2030, 1, 2, 10, 30),
+        "end_datetime": datetime(2030, 1, 2, 10, 45),
         "description": "Turf brushing",
     }]
     conn.execute.side_effect = [bookings_result, maintenance_result]

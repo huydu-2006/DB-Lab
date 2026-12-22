@@ -50,7 +50,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 **In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, promotions, an occupancy heatmap, invoices and receipts. The API for weekly bookings, invoices, pitches and prices already exists (section 5).
 
 ### 2.1 Operating Context
-- Slots are on a 30-minute grid. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
+- A booking starts on any quarter hour and lasts 1 to 3 hours in 15-minute steps, priced by the minute at each rate. A free gap under 1 hour cannot be booked and is not shown as free. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
 - Payments are only recorded; they do not go through a payment gateway. A customer can pay a 30% deposit first and the rest later.
 - The venue has one address, which opens through a Google Maps link.
 - The app runs in two modes: the live API when signed in, and offline sample data (`frontend/src/lib/data.ts`) when there is no backend. Both must work, because the demo may have to use offline mode.

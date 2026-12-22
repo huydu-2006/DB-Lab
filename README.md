@@ -10,7 +10,7 @@ Built with **React 19 + TypeScript + Tailwind CSS v4** (frontend), **Python 3.12
 
 ## Features
 
-- **Customers:** browse pitches with filters, see free 30-minute slots by date, book a pitch with extra services and a deposit request, view and cancel their bookings.
+- **Customers:** browse pitches with filters, see free times by date, book a pitch with extra services and a deposit request, view and cancel their bookings.
 - **Admins:** see all bookings, change their status, record payments and refunds, and view the revenue report, top pitches and top customers.
 - **Database:** triggers reject overlapping bookings and maintenance, and keep service totals correct. Prices come from pricing rules by weekday and time.
 - **Offline demo:** the frontend runs on sample data when the backend is not available.
