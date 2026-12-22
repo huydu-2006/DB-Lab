@@ -90,7 +90,7 @@ All UNIQUE keys are backed by indexes automatically; CHECK-constrained `NVARCHAR
 ## 5. Currency & Encoding
 
 - **VND amounts:** `DECIMAL(12,2)` — exact arithmetic, no float drift. Amounts are whole-VND at the application layer.
-- **Encoding:** `NVARCHAR` (UTF-16) for Vietnamese names/addresses (`Phan Đăng Lưu`, `Bình Thạnh`); string comparisons follow the database's case-insensitive collation (emails are matched case-insensitively — the dev-register duplicate test relies on it).
+- **Encoding:** `NVARCHAR` (UTF-16) for Vietnamese names/addresses (`Lê Thanh Nghị`, `Bạch Mai`); string comparisons follow the database's case-insensitive collation (emails are matched case-insensitively — the dev-register duplicate test relies on it).
 - **Time:** `DATE` + `TIME` for bookings (matches frontend slot grid), `DATETIME2` for payments/maintenance. App business timezone is `Asia/Ho_Chi_Minh` (frontend `APP_TIME_ZONE`); the DB stores wall-clock times. Defaults and seed dates use `DATEADD(HOUR, 7, SYSUTCDATETIME())` (Vietnam is UTC+7 without DST), so the host's time zone does not matter.
 
 ## 6. Analytical Read Models (spec §3.2-F)

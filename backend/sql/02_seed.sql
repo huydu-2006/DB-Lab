@@ -14,8 +14,8 @@ GO
 -- pitches at other venues. They become Courts 3–8 at the BK-88 Arena address,
 -- keeping field_id so their bookings and pricing rules stay attached.
 -- ----------------------------------------------------------------------------
-UPDATE f SET name = v.new_name, address = N'88 Phan Đăng Lưu, Bình Thạnh', district = N'Bình Thạnh',
-             latitude = 10.803300, longitude = 106.687000
+UPDATE f SET name = v.new_name, address = N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', district = N'Bạch Mai',
+             latitude = 21.002535, longitude = 105.847123
 FROM dbo.FIELDS f
 JOIN (VALUES (N'Thống Nhất Field', N'BK-88 Arena – Court 3'),
           (N'Cửu Long Pitch', N'BK-88 Arena – Court 4'),
@@ -33,7 +33,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 1')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'BK-88 Arena – Court 1', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 1', N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', N'Bạch Mai',
         N'5v5', N'ARTIFICIAL_TURF', 280000.00, 4.8, 126,
         N'FLOODLIGHTS,CHANGING_ROOMS,PARKING,CAFE', '06:00', '23:00');
 GO
@@ -41,7 +41,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 2')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'BK-88 Arena – Court 2', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 2', N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', N'Bạch Mai',
         N'7v7', N'ARTIFICIAL_TURF', 420000.00, 4.6, 98,
         N'FLOODLIGHTS,CHANGING_ROOMS,PARKING,SHOWERS', '06:00', '22:30');
 GO
@@ -49,7 +49,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 3')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'BK-88 Arena – Court 3', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 3', N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', N'Bạch Mai',
         N'11v11', N'NATURAL_GRASS', 750000.00, 4.9, 214,
         N'FLOODLIGHTS,SHOWERS,PARKING,FIRST_AID,EQUIPMENT_HIRE', '06:00', '21:00');
 GO
@@ -57,7 +57,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 4')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'BK-88 Arena – Court 4', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 4', N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', N'Bạch Mai',
         N'7v7', N'ARTIFICIAL_TURF', 380000.00, 4.4, 63,
         N'FLOODLIGHTS,PARKING,CAFE', '06:30', '22:00');
 GO
@@ -65,7 +65,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 5')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'BK-88 Arena – Court 5', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 5', N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', N'Bạch Mai',
         N'5v5', N'ARTIFICIAL_TURF', 220000.00, 4.1, 41,
         N'FLOODLIGHTS,CHANGING_ROOMS', '06:00', '22:00');
 GO
@@ -73,7 +73,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 6')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'BK-88 Arena – Court 6', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 6', N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', N'Bạch Mai',
         N'11v11', N'NATURAL_GRASS', 900000.00, 4.7, 187,
         N'FLOODLIGHTS,SHOWERS,CHANGING_ROOMS,PARKING,FIRST_AID', '06:00', '21:30');
 GO
@@ -81,7 +81,7 @@ IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 7')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'BK-88 Arena – Court 7', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 7', N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', N'Bạch Mai',
         N'5v5', N'ARTIFICIAL_TURF', 260000.00, 4.3, 72,
         N'FLOODLIGHTS,CAFE,FREE_WIFI', '06:00', '23:00');
 GO
@@ -89,18 +89,20 @@ IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 8')
 INSERT INTO dbo.FIELDS
   (name, address, district, field_type, surface_type, base_price_per_hour,
    rating, review_count, amenities, open_time, close_time)
-VALUES (N'BK-88 Arena – Court 8', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
+VALUES (N'BK-88 Arena – Court 8', N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', N'Bạch Mai',
         N'7v7', N'NATURAL_GRASS', 480000.00, 4.5, 109,
         N'FLOODLIGHTS,CHANGING_ROOMS,SHOWERS,PARKING', '06:00', '22:00');
 GO
 
 -- ----------------------------------------------------------------------------
--- FIELDS geolocation (WGS-84) — backfills rows seeded before the location
--- columns existed and fills fresh inserts; the NULL guard makes every
--- statement idempotent.
+-- FIELDS location (WGS-84) — fills fresh inserts and rows seeded before the
+-- location columns existed, and moves databases seeded with the old venue
+-- address. The guard makes it idempotent.
 -- ----------------------------------------------------------------------------
-UPDATE dbo.FIELDS SET latitude = 10.803300, longitude = 106.687000
-WHERE name LIKE N'BK-88 Arena – Court %' AND latitude IS NULL;
+UPDATE dbo.FIELDS SET address = N'A1 Lê Thanh Nghị, Bạch Mai, Hà Nội', district = N'Bạch Mai',
+                      latitude = 21.002535, longitude = 105.847123
+WHERE name LIKE N'BK-88 Arena – Court %'
+  AND (latitude IS NULL OR address = N'88 Phan Đăng Lưu, Bình Thạnh');
 GO
 
 -- ----------------------------------------------------------------------------

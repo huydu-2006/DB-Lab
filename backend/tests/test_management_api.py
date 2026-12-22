@@ -58,7 +58,7 @@ def test_create_court_is_priced_and_bookable(client, admin, player):
     created = client.post("/api/fields", headers=admin, json=COURT)
     assert created.status_code == 201, created.text
     court = created.json()
-    assert court["address"] == "88 Phan Đăng Lưu, Bình Thạnh" and court["status"] == "ACTIVE"
+    assert court["address"] == "A1 Lê Thanh Nghị, Bạch Mai, Hà Nội" and court["status"] == "ACTIVE"
     assert court["amenities"] == ["Café", "Parking"]
     prices = rates(client, court["id"])
     assert len(prices) == 14

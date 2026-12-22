@@ -63,7 +63,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 This section is the target. What is built today is listed in section 2.
 
 ### 3.1 User Roles
-1. **Customer (Player / Team Captain):** A player or team captain in Ho Chi Minh City who plays at BK-88 Arena. Registers an account, compares the venue's courts, searches available courts by date/time/type, creates and cancels bookings, adds extra services (ball, bibs, water, referee), pays a deposit, and views booking/payment history.
+1. **Customer (Player / Team Captain):** A player or team captain in Hanoi who plays at BK-88 Arena. Registers an account, compares the venue's courts, searches available courts by date/time/type, creates and cancels bookings, adds extra services (ball, bibs, water, referee), pays a deposit, and views booking/payment history.
 2. **Administrator (Stadium Owner / Manager):** The owner or manager of BK-88 Arena. Runs the day (match schedule, check-in, walk-in bookings, extras, payments, booking statuses) and manages the court inventory, maintenance windows, pricing tiers, promotions, and financial/occupancy analytics: revenue, and the pitches and customers that bring in the most.
 
 ### 3.2 Core Functional Modules

@@ -29,10 +29,10 @@ AMENITIES = {
 }
 # The one venue (SPEC 8.2): every court has this address.
 VENUE = {
-    "address": "88 Phan Đăng Lưu, Bình Thạnh",
-    "district": "Bình Thạnh",
-    "latitude": Decimal("10.803300"),
-    "longitude": Decimal("106.687000"),
+    "address": "A1 Lê Thanh Nghị, Bạch Mai, Hà Nội",
+    "district": "Bạch Mai",
+    "latitude": Decimal("21.002535"),
+    "longitude": Decimal("105.847123"),
 }
 
 CourtName = Annotated[str, Field(pattern=r"^BK-88 Arena – Court [1-9]\d{0,3}$")]
