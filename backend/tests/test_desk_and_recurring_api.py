@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core.clock import APP_TIME_ZONE
+from app.db import scheduling
 from app.db.session import engine
 from app.routers import bookings
 from tests.test_booking_api import TOMORROW, auth, make_user, seeded  # noqa: F401 - fixture
@@ -52,6 +53,30 @@ def test_only_walk_ins_may_take_the_running_slot(api, monkeypatch, minutes_late,
     start = datetime(TOMORROW.year, TOMORROW.month, TOMORROW.day, 18, tzinfo=APP_TIME_ZONE)
     monkeypatch.setattr(bookings, "now_vn", lambda: start + timedelta(minutes=minutes_late))
     assert post("", desk, walk_in=walk_in).status_code == expected
+
+
+def test_field_availability_include_running_for_walk_ins(api, seeded, monkeypatch):  # noqa: F811
+    client, post, desk, _ = api
+    start = datetime(TOMORROW.year, TOMORROW.month, TOMORROW.day, 18, tzinfo=APP_TIME_ZONE)
+    now_running = lambda: start + timedelta(minutes=15)  # noqa: E731
+    monkeypatch.setattr(bookings, "now_vn", now_running)
+    monkeypatch.setattr(scheduling, "now_vn", now_running)
+
+    fid = seeded["field_id"]
+    day = TOMORROW.isoformat()
+    regular = client.get(f"/api/fields/{fid}/availability?date={day}").json()["slots"]
+    walk_in_grid = client.get(
+        f"/api/fields/{fid}/availability?date={day}&include_running=true"
+    ).json()["slots"]
+    assert next(s for s in regular if s["start"] == "18:00")["state"] == "past"
+    assert next(s for s in walk_in_grid if s["start"] == "18:00")["state"] == "free"
+    assert next(s for s in walk_in_grid if s["start"] == "17:30")["state"] == "past"
+
+    assert post("", desk, walk_in=GUEST).status_code == 201
+    after = client.get(
+        f"/api/fields/{fid}/availability?date={day}&include_running=true"
+    ).json()["slots"]
+    assert next(s for s in after if s["start"] == "18:00")["state"] == "taken"
 
 
 def test_weekly_booking_limits_by_role(api):

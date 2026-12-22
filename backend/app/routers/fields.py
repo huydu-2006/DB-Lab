@@ -160,13 +160,17 @@ async def fields_availability(day: date = Query(alias="date")) -> list[dict]:
 
 
 @router.get("/{field_id}/availability")
-async def field_availability(field_id: int, day: date = Query(alias="date")) -> dict:
+async def field_availability(
+    field_id: int,
+    day: date = Query(alias="date"),
+    include_running: bool = Query(default=False),
+) -> dict:
     """30-minute slot grid with states and prices for one pitch/date (public)."""
     with engine.connect() as conn:
         field = fetch_field(conn, field_id)
         if field is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Field not found")
-        slots = slot_states(conn, field_id, day)
+        slots = slot_states(conn, field_id, day, include_running=include_running)
     return {
         "field_id": field_id,
         "date": day.isoformat(),

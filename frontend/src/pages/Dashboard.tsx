@@ -31,6 +31,11 @@ import {
   seedSampleMaintenance,
 } from '../lib/maintenance'
 import {
+  applyOfflineCreateWalkIn,
+  walkInRowsToBlockingBookings,
+  type ValidatedWalkInPayload,
+} from '../lib/desk'
+import {
   apiLineServicesToBookingServices,
   applyOfflineAddService,
   bookingPitchAmount,
@@ -205,6 +210,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [offlineMaintenance, setOfflineMaintenance] = useState<ApiMaintenance[]>(() =>
     seedSampleMaintenance(pitches, today),
   )
+  const [offlineWalkIns, setOfflineWalkIns] = useState<ApiBooking[]>([])
   const [sampleOverrides, setSampleOverrides] = useState<Record<string, string>>({})
   const [sampleServiceOverrides, setSampleServiceOverrides] = useState<
     Record<string, ApiBookingLineService[]>
@@ -382,6 +388,20 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     return activePitches.every((pitch) => pitch.address === first.address) ? first : null
   }, [activePitches])
 
+  const resolvedOfflineWalkIns = useMemo(
+    () =>
+      offlineWalkIns.map((row) => {
+        const statusOverride = sampleOverrides[`${row.booking_date}:${row.booking_id}`]
+        return statusOverride ? { ...row, status: statusOverride } : row
+      }),
+    [offlineWalkIns, sampleOverrides],
+  )
+
+  const offlineBookingsWithWalkIns = useMemo(
+    () => [...bookings, ...walkInRowsToBlockingBookings(resolvedOfflineWalkIns)],
+    [bookings, resolvedOfflineWalkIns],
+  )
+
   // In live mode only server counts are shown; until they arrive a pitch has
   // no entry and its plate shows a loading state instead of mock numbers.
   const availability = useMemo<Map<number, DayAvailability>>(() => {
@@ -391,7 +411,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         const slots = getSlotStates(
           pitch,
           date,
-          bookings,
+          offlineBookingsWithWalkIns,
           nowHour,
           sampleTakenSlots(pitch, date, today),
           offlineMaintenance,
@@ -406,7 +426,17 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         ]
       }),
     )
-  }, [apiUp, apiConnecting, apiFree, activePitches, date, bookings, nowHour, today, offlineMaintenance])
+  }, [
+    apiUp,
+    apiConnecting,
+    apiFree,
+    activePitches,
+    date,
+    offlineBookingsWithWalkIns,
+    nowHour,
+    today,
+    offlineMaintenance,
+  ])
 
   const formatCounts = useMemo(() => {
     const counts: Record<PitchType | 'all', number> = {
@@ -600,7 +630,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       getSlotStates(
         pitch,
         date,
-        bookings,
+        offlineBookingsWithWalkIns,
         nowHour,
         sampleTakenSlots(pitch, date, today),
         offlineMaintenance,
@@ -813,14 +843,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         : 'Desk schedule · 06:00–23:00 (ICT)'
 
   const sampleSchedule = useMemo(() => {
-    const baseRows = sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today).map(
-      (row) => {
-        const key = `${row.booking_date}:${row.booking_id}`
-        const statusOverride = sampleOverrides[key]
-        const withStatus = statusOverride ? { ...row, status: statusOverride } : row
-        return syncApiBookingWithServices(withStatus, sampleServiceOverrides[key])
-      },
-    )
+    const baseRows = sampleAdminBookings(
+      activePitches,
+      bookings,
+      adminDate,
+      nowHour,
+      today,
+      offlineWalkIns,
+    ).map((row) => {
+      const key = `${row.booking_date}:${row.booking_id}`
+      const statusOverride = sampleOverrides[key]
+      const withStatus = statusOverride ? { ...row, status: statusOverride } : row
+      return syncApiBookingWithServices(withStatus, sampleServiceOverrides[key])
+    })
     const seeded = seedSamplePayments(baseRows)
     const paymentsByBooking: Record<number, ApiPayment[]> = {}
     for (const row of baseRows) {
@@ -835,6 +870,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   }, [
     activePitches,
     bookings,
+    offlineWalkIns,
     adminDate,
     nowHour,
     today,
@@ -1005,18 +1041,48 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     const pitch = activePitches.find((item) => item.id === input.field_id)
     if (!pitch) throw new Error('Pitch not found')
     const targetDate = input.start_datetime.slice(0, 10)
-    const dayRows = sampleAdminBookings(activePitches, bookings, targetDate, nowHour, today).map(
-      (row) => {
-        const override = sampleOverrides[`${row.booking_date}:${row.booking_id}`]
-        return override ? { ...row, status: override } : row
-      },
-    )
+    const dayRows = sampleAdminBookings(
+      activePitches,
+      bookings,
+      targetDate,
+      nowHour,
+      today,
+      resolvedOfflineWalkIns,
+    ).map((row) => {
+      const override = sampleOverrides[`${row.booking_date}:${row.booking_id}`]
+      return override ? { ...row, status: override } : row
+    })
     const { windows } = applyOfflineCreateMaintenance(offlineMaintenance, dayRows, {
       ...input,
       field_name: pitch.name,
     })
     setOfflineMaintenance(windows)
     pushToast('success', 'Maintenance scheduled', `${pitch.name} · ${targetDate}`)
+  }
+
+  const createSampleWalkIn = (payload: ValidatedWalkInPayload): ApiBooking => {
+    const pitch = activePitches.find((item) => item.id === payload.field_id)
+    if (!pitch) throw new Error('Pitch not found')
+    const created = applyOfflineCreateWalkIn({
+      pitch,
+      payload,
+      bookings,
+      existingWalkIns: resolvedOfflineWalkIns,
+      nowHour,
+      today,
+      maintenanceWindows: offlineMaintenance,
+    })
+    setOfflineWalkIns((current) => [...current, created])
+    setSamplePaymentOverrides((current) => ({
+      ...current,
+      [`${created.booking_date}:${created.booking_id}`]: [],
+    }))
+    pushToast(
+      'success',
+      'Walk-in booked',
+      `BK-${created.booking_id} · ${created.user_name} on ${created.field_name}`,
+    )
+    return created
   }
 
   const deleteSampleMaintenance = (maintenanceId: number) => {
@@ -1413,24 +1479,30 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 {tab === 'admin' ? 'Admin & revenue' : 'My bookings'}
               </h1>
               {tab === 'admin' && (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <CalendarIcon className="size-4 text-ink-muted" />
                   <label htmlFor="admin-play-date" className="field-label">
                     Day
                   </label>
-                  <Select
+                  <input
                     id="admin-play-date"
                     name="adminDate"
+                    type="date"
                     value={adminDate}
-                    onChange={(event) => setAdminDate(event.target.value)}
-                    className="w-40"
-                  >
-                    {dates.map((value) => (
-                      <option key={value} value={value}>
-                        {formatRelativeDate(value)}
-                      </option>
-                    ))}
-                  </Select>
+                    onChange={(event) => {
+                      if (event.target.value) setAdminDate(event.target.value)
+                    }}
+                    className="h-11 rounded-[2px] border border-line-strong bg-surface px-3 text-sm tabular-nums text-ink transition focus-visible:border-ink sm:h-10"
+                  />
+                  {adminDate !== today && (
+                    <button
+                      type="button"
+                      onClick={() => setAdminDate(today)}
+                      className={buttonClass('secondary', 'sm')}
+                    >
+                      Today
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -1447,6 +1519,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     date={adminDate}
                     pitches={activePitches}
                     services={activeServices}
+                    onSelectDate={setAdminDate}
                     onStatusChanged={() => {
                       void Promise.all([
                         refreshBookings(),
@@ -1458,17 +1531,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   />
                 ) : (
                   <AdminDashboard
-                    // A new day gets a fresh sample schedule.
-                    key={adminDate}
                     token={null}
                     role={session?.user.role ?? 'CUSTOMER'}
                     date={adminDate}
                     pitches={activePitches}
                     services={activeServices}
+                    onSelectDate={setAdminDate}
                     sample={{
                       rows: sampleSchedule.rows,
+                      bookings,
+                      walkIns: resolvedOfflineWalkIns,
                       paymentsByBooking: sampleSchedule.paymentsByBooking,
                       maintenance: offlineMaintenance,
+                      onCreateWalkIn: createSampleWalkIn,
                       onCreateMaintenance: createSampleMaintenance,
                       onDeleteMaintenance: deleteSampleMaintenance,
                       onAddService: addSampleService,
@@ -1543,7 +1618,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}-${dialogInitialDuration}`}
         pitch={dialogPitch}
         date={date}
-        bookings={bookings}
+        bookings={offlineBookingsWithWalkIns}
         nowHour={nowHour}
         initialStart={dialogInitialStart}
         initialDuration={dialogInitialDuration}

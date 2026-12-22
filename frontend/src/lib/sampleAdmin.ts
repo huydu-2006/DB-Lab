@@ -46,6 +46,7 @@ export function sampleAdminBookings(
   date: string,
   nowHour: number,
   today = date,
+  walkIns: readonly ApiBooking[] = [],
 ): ApiBooking[] {
   const rows: ApiBooking[] = []
   let teamIndex = 0
@@ -125,6 +126,12 @@ export function sampleAdminBookings(
       services,
     })
   }
+  for (const walkIn of walkIns) {
+    rows.push({
+      ...walkIn,
+      services: walkIn.services.map((line) => ({ ...line })),
+    })
+  }
   return rows
 }
 
@@ -146,6 +153,7 @@ export function sampleReport(rows: ApiBooking[], pitches: Pitch[], today: string
 
   const byCustomer = new Map<number, ApiReport['top_customers'][number]>()
   for (const row of rows) {
+    if (row.walk_in_name) continue
     const entry = byCustomer.get(row.user_id) ?? {
       user_id: row.user_id,
       full_name: row.user_name,
@@ -241,20 +249,22 @@ export function samplePeriodReport(
     for (const row of dayRows) {
       statusCounts[row.status] = (statusCounts[row.status] ?? 0) + 1
 
-      // Mirror vw_customer_stats (counts across the sampled window).
-      const customer = byCustomer.get(row.user_id) ?? {
-        user_id: row.user_id,
-        full_name: row.user_name,
-        total_bookings: 0,
-        lifetime_value: 0,
-        cancellations: 0,
-        no_shows: 0,
+      // Mirror vw_customer_stats (excludes walk-in guests without an account).
+      if (!row.walk_in_name) {
+        const customer = byCustomer.get(row.user_id) ?? {
+          user_id: row.user_id,
+          full_name: row.user_name,
+          total_bookings: 0,
+          lifetime_value: 0,
+          cancellations: 0,
+          no_shows: 0,
+        }
+        customer.total_bookings += 1
+        if (row.status === 'CANCELLED') customer.cancellations += 1
+        else customer.lifetime_value += row.paid_amount
+        if (row.status === 'NO_SHOW') customer.no_shows += 1
+        byCustomer.set(row.user_id, customer)
       }
-      customer.total_bookings += 1
-      if (row.status === 'CANCELLED') customer.cancellations += 1
-      else customer.lifetime_value += row.paid_amount
-      if (row.status === 'NO_SHOW') customer.no_shows += 1
-      byCustomer.set(row.user_id, customer)
 
       // Mirror vw_revenue_daily: settled inflows (excluding cancelled rows in sample data).
       if (row.status !== 'CANCELLED' && row.paid_amount > 0) {

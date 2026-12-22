@@ -95,6 +95,41 @@ describe('sampleAdminBookings', () => {
     })
     expect(rows.at(-1)?.services).toHaveLength(1)
   })
+
+  it('generates settled historical rows for past dates', () => {
+    const rows = sampleAdminBookings(pitches, [], '2026-11-05', 10, TODAY)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((row) => row.booking_date === '2026-11-05')).toBe(true)
+    expect(rows.every((row) => row.status === 'COMPLETED' || row.status === 'NO_SHOW')).toBe(true)
+  })
+
+  it('includes walk-in rows on the admin schedule and excludes them from top_customers', () => {
+    const walkIn = {
+      booking_id: 3001,
+      user_id: 0,
+      user_name: 'Anh Nam',
+      walk_in_name: 'Anh Nam',
+      walk_in_phone: '0911222333',
+      field_id: 1,
+      field_name: 'BK-88 Arena – Court 1',
+      booking_date: TODAY,
+      start_time: '15:00',
+      end_time: '16:00',
+      status: 'CONFIRMED',
+      pitch_amount: 280_000,
+      service_amount: 0,
+      total_amount: 280_000,
+      paid_amount: 280_000,
+      services: [],
+    }
+    const rows = sampleAdminBookings(pitches, [], TODAY, 10, TODAY, [walkIn])
+    expect(rows.some((row) => row.booking_id === 3001 && row.walk_in_name === 'Anh Nam')).toBe(true)
+
+    const report = sampleReport(rows, pitches, TODAY)
+    expect(report.top_customers.some((c) => c.full_name === 'Anh Nam')).toBe(false)
+    const period = samplePeriodReport(rows, pitches, TODAY, 7)
+    expect(period.top_customers.some((c) => c.full_name === 'Anh Nam')).toBe(false)
+  })
 })
 
 describe('sampleReport', () => {

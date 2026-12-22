@@ -24,17 +24,23 @@ import {
 import { APP_TIME_ZONE } from '../lib/booking'
 import type { ReportPeriod } from '../lib/analytics'
 import { canAddBookingServices } from '../lib/bookingEdits'
+import {
+  isWalkInBooking,
+  matchesAdminBookingQuery,
+  type ValidatedWalkInPayload,
+} from '../lib/desk'
 import { describeBookingPayment, paymentMethodLabel } from '../lib/payments'
-import type { PaymentMethod, PaymentType, Pitch } from '../lib/types'
+import type { Booking, PaymentMethod, PaymentType, Pitch } from '../lib/types'
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel'
 import { BookingExtrasModal } from './BookingExtrasModal'
 import { MaintenancePanel } from './MaintenancePanel'
 import { PaymentLedgerModal } from './PaymentLedgerModal'
-import { EmptyState } from './ui/Badge'
+import { WalkInBookingModal } from './WalkInBookingModal'
+import { Badge, EmptyState } from './ui/Badge'
 import { Select } from './ui/Field'
 import { StatusMark } from './ui/StatusMark'
 import { buttonClass } from './ui/button'
-import { CalendarIcon } from './ui/Icons'
+import { CalendarIcon, SearchIcon } from './ui/Icons'
 
 type AdminDashboardProps = {
   /** API token; null runs the dashboard on offline sample data. */
@@ -48,15 +54,20 @@ type AdminDashboardProps = {
   services?: readonly ApiServiceItem[]
   /** Live mode: called after a booking status, service, maintenance, or payment update so parent views stay in sync. */
   onStatusChanged?: () => void
+  /** Called when the desk wants to switch the Day picker (e.g. after recording a walk-in on another date). */
+  onSelectDate?: (nextDate: string) => void
   /** Live mode: called when the API rejects the token with 401. */
   onUnauthorized?: () => void
   sample?: {
     rows: ApiBooking[]
+    bookings: readonly Booking[]
+    walkIns: readonly ApiBooking[]
     paymentsByBooking: Record<number, ApiPayment[]>
     maintenance: ApiMaintenance[]
     buildReport: (rows: ApiBooking[], days: ReportPeriod) => ApiReport
     onStatusChange?: (bookingId: number, status: string) => void
     onAddService?: (booking: ApiBooking, serviceId: number, quantity: number) => void
+    onCreateWalkIn?: (payload: ValidatedWalkInPayload) => ApiBooking
     onCreateMaintenance?: (input: {
       field_id: number
       start_datetime: string
@@ -116,6 +127,7 @@ export function AdminDashboard({
   pitches = [],
   services = [],
   onStatusChanged,
+  onSelectDate,
   onUnauthorized,
   sample,
 }: AdminDashboardProps) {
@@ -131,6 +143,8 @@ export function AdminDashboard({
   const [busyId, setBusyId] = useState<number | null>(null)
   const [scope, setScope] = useState<'day' | 'all'>('day')
   const [onlyPending, setOnlyPending] = useState(false)
+  const [query, setQuery] = useState('')
+  const [walkInOpen, setWalkInOpen] = useState(false)
   const [confirming, setConfirming] = useState<{ id: number; status: string } | null>(null)
   const reportDaysRef = useRef<ReportPeriod>(30)
   const reportRequestSeq = useRef(0)
@@ -581,6 +595,26 @@ export function AdminDashboard({
     }
   }
 
+  const createWalkIn = async (payload: ValidatedWalkInPayload): Promise<ApiBooking> => {
+    if (!token) {
+      if (!sample?.onCreateWalkIn) {
+        throw new Error('Walk-in bookings are unavailable.')
+      }
+      const created = sample.onCreateWalkIn(payload)
+      if (scope === 'day' && created.booking_date !== date) {
+        onSelectDate?.(created.booking_date)
+      }
+      return created
+    }
+    const created = await bookingsApi.create(token, payload)
+    await load()
+    onStatusChanged?.()
+    if (scope === 'day' && created.booking_date !== date) {
+      onSelectDate?.(created.booking_date)
+    }
+    return created
+  }
+
   const scoped = useMemo(
     () =>
       rows
@@ -590,13 +624,27 @@ export function AdminDashboard({
         ),
     [rows, scope, date],
   )
+  const trimmedQuery = query.trim()
+  const searched = useMemo(
+    () =>
+      trimmedQuery === ''
+        ? scoped
+        : scoped.filter((row) => matchesAdminBookingQuery(row, trimmedQuery)),
+    [scoped, trimmedQuery],
+  )
+  const otherDateMatchCount = useMemo(() => {
+    if (trimmedQuery === '' || scope !== 'day') return 0
+    return rows.filter(
+      (row) => row.booking_date !== date && matchesAdminBookingQuery(row, trimmedQuery),
+    ).length
+  }, [rows, date, scope, trimmedQuery])
   const pendingCount = useMemo(
-    () => scoped.filter((row) => row.status === 'PENDING').length,
-    [scoped],
+    () => searched.filter((row) => row.status === 'PENDING').length,
+    [searched],
   )
   const visible = useMemo(
-    () => (onlyPending ? scoped.filter((row) => row.status === 'PENDING') : scoped),
-    [scoped, onlyPending],
+    () => (onlyPending ? searched.filter((row) => row.status === 'PENDING') : searched),
+    [searched, onlyPending],
   )
 
   const period = `${reportDays} days`
@@ -640,6 +688,15 @@ export function AdminDashboard({
             Bookings
           </h3>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            {isAdmin && pitches.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setWalkInOpen(true)}
+                className={buttonClass('primary', 'sm')}
+              >
+                New walk-in
+              </button>
+            )}
             <div
               role="group"
               aria-label="Which bookings to show"
@@ -692,23 +749,93 @@ export function AdminDashboard({
           </div>
         </div>
 
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 sm:max-w-sm">
+            <label htmlFor="admin-bookings-search" className="sr-only">
+              Search bookings by guest, phone, serial, or court
+            </label>
+            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+            <input
+              id="admin-bookings-search"
+              name="adminBookingsSearch"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Guest, phone, serial or court"
+              className="h-11 w-full rounded-[2px] border border-line-strong bg-surface pl-9 pr-3 text-sm text-ink transition placeholder:text-ink-muted/90 focus-visible:border-ink sm:h-10"
+            />
+          </div>
+          {trimmedQuery !== '' && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+              <span aria-live="polite" className="tabular-nums">
+                {visible.length} {visible.length === 1 ? 'match' : 'matches'}
+                {scope === 'day' ? ` on ${formatRelativeDate(date).toLowerCase()}` : ''}
+              </span>
+              {otherDateMatchCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setScope('all')}
+                  className={buttonClass('link')}
+                >
+                  Show all dates (+{otherDateMatchCount})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className={buttonClass('link')}
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
+
         {visible.length === 0 ? (
           <div className="mt-4">
             <EmptyState
-              icon={<CalendarIcon className="size-6" />}
+              icon={trimmedQuery !== '' ? <SearchIcon className="size-6" /> : <CalendarIcon className="size-6" />}
               title={
-                onlyPending
-                  ? 'No pending bookings'
-                  : scope === 'day'
-                    ? `No bookings for ${formatRelativeDate(date).toLowerCase()}`
-                    : 'No bookings yet'
+                trimmedQuery !== ''
+                  ? `No bookings match “${trimmedQuery}”`
+                  : onlyPending
+                    ? 'No pending bookings'
+                    : scope === 'day'
+                      ? `No bookings for ${formatRelativeDate(date).toLowerCase()}`
+                      : 'No bookings yet'
               }
               description={
-                onlyPending
-                  ? 'Every booking in this view has already been handled.'
-                  : scope === 'day'
-                    ? 'Pick another day with "Day", or show all dates.'
-                    : 'Bookings created by customers will appear here for check-in and settlement.'
+                trimmedQuery !== ''
+                  ? otherDateMatchCount > 0
+                    ? `${otherDateMatchCount} matching ${otherDateMatchCount === 1 ? 'booking is' : 'bookings are'} on other dates.`
+                    : 'Try a guest name, phone number, serial like “BK-1001”, or court name.'
+                  : onlyPending
+                    ? 'Every booking in this view has already been handled.'
+                    : scope === 'day'
+                      ? 'Pick another date with "Day", show all dates, or create a walk-in booking.'
+                      : 'Bookings created by customers or at the desk will appear here.'
+              }
+              action={
+                trimmedQuery !== '' ? (
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setQuery('')}
+                      className={buttonClass('secondary', 'sm')}
+                    >
+                      Clear search
+                    </button>
+                    {otherDateMatchCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setScope('all')}
+                        className={buttonClass('primary', 'sm')}
+                      >
+                        Show all dates
+                      </button>
+                    )}
+                  </div>
+                ) : undefined
               }
             />
           </div>
@@ -730,7 +857,15 @@ export function AdminDashboard({
                     </div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-ink">{raw.user_name}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate text-sm font-medium text-ink">{raw.user_name}</p>
+                          {isWalkInBooking(raw) && <Badge tone="neutral">Walk-in</Badge>}
+                        </div>
+                        {raw.walk_in_phone && (
+                          <p className="text-xs tabular-nums text-ink-muted">
+                            {raw.walk_in_phone}
+                          </p>
+                        )}
                         <p className="text-xs text-ink-muted">
                           {raw.field_name} ·{' '}
                           {scope === 'all' && <>{formatDate(booking.date)} · </>}
@@ -864,7 +999,17 @@ export function AdminDashboard({
                         <td className="whitespace-nowrap py-2.5 pr-3 text-xs font-semibold tabular-nums tracking-[0.04em] text-ink">
                           BK-{raw.booking_id}
                         </td>
-                        <td className="py-2.5 pr-3 font-medium text-ink">{raw.user_name}</td>
+                        <td className="py-2.5 pr-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-ink">{raw.user_name}</span>
+                            {isWalkInBooking(raw) && <Badge tone="neutral">Walk-in</Badge>}
+                          </div>
+                          {raw.walk_in_phone && (
+                            <span className="mt-0.5 block text-xs tabular-nums text-ink-muted">
+                              {raw.walk_in_phone}
+                            </span>
+                          )}
+                        </td>
                         <td className="py-2.5 pr-3 text-ink-muted">
                           <span>{raw.field_name}</span>
                           {raw.services.length > 0 && (
@@ -1048,6 +1193,30 @@ export function AdminDashboard({
           </div>
         </section>
       )}
+      {walkInOpen && (
+        <WalkInBookingModal
+          pitches={pitches}
+          initialDate={date}
+          token={token}
+          offlineContext={
+            sample
+              ? {
+                  bookings: sample.bookings,
+                  walkIns: sample.walkIns,
+                  maintenance: sample.maintenance,
+                }
+              : undefined
+          }
+          onUnauthorized={onUnauthorized}
+          onCreate={createWalkIn}
+          onOpenPayments={(bookingId) => openPaymentsModal(bookingId)}
+          onOpenExtras={
+            services.length > 0 ? (bookingId) => openExtrasModal(bookingId) : undefined
+          }
+          onClose={() => setWalkInOpen(false)}
+        />
+      )}
+
       <BookingExtrasModal
         booking={selectedExtrasBooking}
         services={services}

@@ -115,9 +115,13 @@ def occupied_intervals(
 
 
 def slot_states(
-    conn: Connection, field_id: int, day: date
+    conn: Connection, field_id: int, day: date, *, include_running: bool = False
 ) -> list[dict]:
-    """Every 30-minute slot with its state, optional maintenance reason, and per-hour price."""
+    """Every 30-minute slot with its state, optional maintenance reason, and per-hour price.
+
+    When include_running=True (walk-in desk check-in), the slot currently in
+    progress is evaluated against bookings and maintenance instead of "past".
+    """
     field = fetch_field(conn, field_id)
     if field is None:
         return []
@@ -131,7 +135,8 @@ def slot_states(
         reason: str | None = None
         slot_start = day_start + timedelta(minutes=minute)
         slot_end = slot_start + timedelta(minutes=SLOT_MINUTES)
-        if slot_start < now:
+        is_past = slot_end <= now if include_running else slot_start < now
+        if is_past:
             state = "past"
         elif field["status"] == "MAINTENANCE":
             state = "maintenance"

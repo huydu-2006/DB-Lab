@@ -184,10 +184,17 @@ export type ApiBookingLineService = {
   subtotal: number
 }
 
+export type ApiWalkInInput = {
+  name: string
+  phone?: string | null
+}
+
 export type ApiBooking = {
   booking_id: number
   user_id: number
   user_name: string
+  walk_in_name?: string | null
+  walk_in_phone?: string | null
   field_id: number
   field_name: string
   booking_date: string
@@ -315,9 +322,13 @@ export const fieldsApi = {
   availability: (date: string) =>
     apiFetch<ApiAvailabilitySummary[]>(`/api/fields/availability?date=${date}`),
 
-  fieldAvailability: (fieldId: number, date: string) =>
+  fieldAvailability: (
+    fieldId: number,
+    date: string,
+    options?: { includeRunning?: boolean },
+  ) =>
     apiFetch<{ openAt: string; closeAt: string; slots: ApiSlot[] }>(
-      `/api/fields/${fieldId}/availability?date=${date}`,
+      `/api/fields/${fieldId}/availability?date=${date}${options?.includeRunning ? '&include_running=true' : ''}`,
     ),
 }
 
@@ -328,7 +339,13 @@ export const servicesApi = {
 export const bookingsApi = {
   create: (
     token: string,
-    input: { field_id: number; booking_date: string; start_time: string; duration_minutes: number },
+    input: {
+      field_id: number
+      booking_date: string
+      start_time: string
+      duration_minutes: number
+      walk_in?: ApiWalkInInput
+    },
   ) => apiFetch<ApiBooking>('/api/bookings', { method: 'POST', body: input, token }),
 
   mine: (token: string) => apiFetch<ApiBooking[]>('/api/bookings', { token }),
