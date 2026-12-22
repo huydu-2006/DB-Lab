@@ -10,12 +10,12 @@ Last checked: 2026-12-22 (after PR #21 `921a5ca`). Read this before starting wor
 - **Frontend:** Find a pitch, booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Staff & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 75 passed (0 skipped, SQL Server); frontend 100 passed in PR #22, lint and build clean.
+Last full check (2026-12-22): backend 78 passed (0 skipped, SQL Server); frontend 100 passed in PR #22, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
-1. **Reduce payment methods from 4 to 2 (`CASH` & `BANK_TRANSFER` only):** Remove `E_WALLET` and `CARD` across `01_schema.sql` (`CHK_PAYMENTS_method` + idempotent migration), `payments.py:20`, frontend (`lib/payments.ts`, `lib/types.ts`, `lib/api.ts`, `BookingDialog.tsx`, `PaymentLedgerModal.tsx`), tests, and docs. Keep only **Pay by Cash (`CASH`)** and **Transfer Money (`BANK_TRANSFER`)**.
-2. **Remove `STAFF` role (keep only `ADMIN` and `CUSTOMER`):** Remove `STAFF` across `01_schema.sql` (`CHK_USERS_role` + idempotent migration), `02_seed.sql` (`staff@bk88.vn`), `security.py`, `bookings.py`, `payments.py`, frontend (`lib/api.ts`, `lib/payments.ts`, `Dashboard.tsx`, `AdminDashboard.tsx`, `PaymentLedgerModal.tsx`, `BookingDialog.tsx` — rename `Staff & revenue` / `Staff` to `Admin & revenue` / `Admin`), tests, and docs.
+1. **Reduce payment methods to `CASH` & `BANK_TRANSFER`: UI left.** The database and API accept only these two; `E_WALLET` and `CARD` now return 422. Remove them from the frontend (`lib/payments.ts`, `lib/types.ts` and tests).
+2. **Remove the `STAFF` role: UI left.** The database and API know only `ADMIN` and `CUSTOMER`. Remove `STAFF` from the frontend (`lib/api.ts`, `lib/payments.ts`, `Dashboard.tsx`, `AdminDashboard.tsx`, `BookingDialog.tsx`) and rename `Staff & revenue` / `Staff` to `Admin & revenue` / `Admin`.
 3. **Pitch management UI:** the API exists (`POST`/`PATCH /api/fields`, `PUT /api/fields/{id}/pricing`, `/api/maintenance`; see `SPEC.md` §5). No Admin screen uses it yet.
 4. **Remaining roadmap & spec items (`SPEC.md` §2):** Admin charts (PR 3), maintenance schedule UI (PR 4), walk-in desk booking (PR 5), pricing rules UI, weekly recurring bookings, invoices/receipts.
 
@@ -46,10 +46,15 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 Newest first.
 
+### 2026-12-22 · Two roles, two payment methods: backend (branch `refactor/two-roles-two-methods`)
+
+- `STAFF`, `E_WALLET` and `CARD` are gone from the schema, seed, API, tests and docs. `init_db` migrates existing databases: `STAFF` accounts become `CUSTOMER` (promote to `ADMIN` by hand if needed), and old `E_WALLET`/`CARD` payments become `BANK_TRANSFER`.
+- **Until the UI follows,** choosing E-wallet or Card in live mode returns 422.
+
 ### 2026-12-22 · Management API and late-booking fixes (branch `feat/pitch-management-api`)
 
 - API for Admin: add/edit/deactivate pitches, replace a pitch's price table, list/add/remove maintenance windows. Closing a pitch or shortening its hours is refused while upcoming bookings conflict.
-- Fixed: customers could add services after their match had ended (Staff/Admin still can); a customer could not request a deposit again after a full refund.
+- Fixed: customers could add services after their match had ended (Admin still can); a customer could not request a deposit again after a full refund.
 - Re-running the seed no longer adds rules to pitches that already have some, so edited prices survive.
 - Tests refuse to clear any database other than the test one. Keep DB test files in `backend/tests/`: a file run from elsewhere can import `app` first and use the real `DATABASE_URL`.
 - Not done: any UI for this. The offline demo (`lib/payments.ts`) still blocks a second deposit after a full refund.

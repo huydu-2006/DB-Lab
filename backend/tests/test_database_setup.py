@@ -89,3 +89,30 @@ def test_seed_prices_match_backend_and_rerun_survives_a_taken_slot(seeded, monke
     init_db.main()
     with engine.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM BOOKINGS")).scalar() == 2
+
+
+def test_legacy_staff_and_payment_methods_migrate(client, seeded):  # noqa: F811
+    user = make_user(client, "legacy@example.com")["user"]["user_id"]
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE USERS DROP CONSTRAINT CHK_USERS_role"))
+        conn.execute(text("ALTER TABLE USERS ADD CONSTRAINT CHK_USERS_role "
+                          "CHECK (role IN (N'CUSTOMER', N'STAFF', N'ADMIN'))"))
+        conn.execute(text("ALTER TABLE PAYMENTS DROP CONSTRAINT CHK_PAYMENTS_method"))
+        conn.execute(text("ALTER TABLE PAYMENTS ADD CONSTRAINT CHK_PAYMENTS_method "
+                          "CHECK (payment_method IN (N'CASH', N'BANK_TRANSFER', N'E_WALLET', N'CARD'))"))
+        conn.execute(text("UPDATE USERS SET role = 'STAFF'"))
+        conn.execute(text("INSERT INTO BOOKINGS (user_id, field_id, booking_date, start_time, end_time) "
+                          "VALUES (:u, :f, '2030-01-02', '10:00', '11:00')"),
+                     {"u": user, "f": seeded["field_id"]})
+        for method in ("CASH", "E_WALLET", "CARD"):
+            conn.execute(text("INSERT INTO PAYMENTS (booking_id, amount, payment_type, payment_method) "
+                              "SELECT booking_id, 1, 'FULL', :m FROM BOOKINGS"), {"m": method})
+    for _ in range(2):  # the second run must be a no-op
+        init_db.run_script(engine, init_db.SQL_DIR / "01_schema.sql")
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT role FROM USERS")).scalars().all() == ["CUSTOMER"]
+        assert conn.execute(text("SELECT payment_method FROM PAYMENTS ORDER BY payment_id")).scalars().all() == [
+            "CASH", "BANK_TRANSFER", "BANK_TRANSFER"]
+    for statement in ("UPDATE USERS SET role = 'STAFF'", "UPDATE PAYMENTS SET payment_method = 'CARD'"):
+        with pytest.raises(DBAPIError, match="CHK_"), engine.begin() as conn:
+            conn.execute(text(statement))

@@ -11,8 +11,7 @@ Built with **React 19 + TypeScript + Tailwind CSS v4** (frontend), **Python 3.12
 ## Features
 
 - **Customers:** browse pitches with filters, see free 30-minute slots by date, book a pitch with extra services and a deposit request, view and cancel their bookings.
-- **Staff:** see all bookings, change their status, and confirm deposits after checking the receipt.
-- **Admins:** everything staff can do, plus the revenue report, top pitches and top customers.
+- **Admins:** see all bookings, change their status, record payments and refunds, and view the revenue report, top pitches and top customers.
 - **Database:** triggers reject overlapping bookings and maintenance, and keep service totals correct. Prices come from pricing rules by weekday and time.
 - **Offline demo:** the frontend runs on sample data when the backend is not available.
 
@@ -109,7 +108,7 @@ Edit `backend/.env`:
 1. Set `DEV_AUTH_ENABLED=true`.
 2. Set `DEV_AUTH_SECRET=` to the secret you just generated.
 
-> **Auth modes:** with `DEV_AUTH_ENABLED=true` the API signs users in **without checking a password**, so use it only on your own machine. With no auth configuration, sign-up and sign-in do not work. For a shared deployment, configure `CLERK_JWKS_URL`, `CLERK_ISSUER`, and the frontend's `VITE_CLERK_PUBLISHABLE_KEY`. Configure the Clerk session token to include the user's primary email, then use `POST /api/auth/sync` to sync verified accounts. Provision staff and manager roles through the database after their Clerk identities are synced.
+> **Auth modes:** with `DEV_AUTH_ENABLED=true` the API signs users in **without checking a password**, so use it only on your own machine. With no auth configuration, sign-up and sign-in do not work. For a shared deployment, configure `CLERK_JWKS_URL`, `CLERK_ISSUER`, and the frontend's `VITE_CLERK_PUBLISHABLE_KEY`. Configure the Clerk session token to include the user's primary email, then use `POST /api/auth/sync` to sync verified accounts. Provision admin roles through the database after their Clerk identities are synced.
 
 ### 4. Create the database
 
@@ -148,7 +147,6 @@ Sign in with a sample account and any password of at least 6 characters, or crea
 | Email | Role |
 | :--- | :--- |
 | `ron@bk88.vn`, `charles@bk88.vn` | Customer |
-| `staff@bk88.vn` | Staff |
 | `admin@bk88.vn` | Admin |
 
 New accounts are stored in the `USERS` table. To check, from `backend/` with the virtual environment active:
@@ -163,9 +161,9 @@ To browse the database in SSMS or another client, connect to `localhost,1433` wi
 
 #### Confirm a customer deposit
 
-A deposit request from the booking dialog stays `PENDING` until staff verifies receipt. In **Staff & revenue**, find the booking, check the amount and method against the receipt, and select **Confirm deposit**. The paid balance updates after confirmation.
+A deposit request from the booking dialog stays `PENDING` until an admin verifies receipt. In **Staff & revenue**, find the booking, check the amount and method against the receipt, and select **Confirm deposit**. The paid balance updates after confirmation.
 
-For API use, authorize a Staff or Admin session in `/docs`. Look up the pending request with `GET /api/bookings/{booking_id}/payments`, then call `POST /api/payments` with its `booking_id` and `payment_type: "DEPOSIT"`. Omitting the amount and method uses the stored request. The same payment record becomes `PAID`.
+For API use, authorize an Admin session in `/docs`. Look up the pending request with `GET /api/bookings/{booking_id}/payments`, then call `POST /api/payments` with its `booking_id` and `payment_type: "DEPOSIT"`. Omitting the amount and method uses the stored request. The same payment record becomes `PAID`.
 
 ### 8. Run the tests
 

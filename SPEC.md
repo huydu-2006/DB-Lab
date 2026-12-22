@@ -5,11 +5,11 @@
 ### 1.1 Project Description
 The **Football Field Booking and Management System** (branded in the UI as **BK-88 Stadium**) is a full-stack web application developed as a Database Lab final project. It serves **one venue only: the BK-88 Arena pitch complex**. It is not a marketplace of venues. It streamlines the reservation, scheduling, billing, and administration of that complex's pitches (5-a-side, 7-a-side, and 11-a-side fields). Every pitch shares the venue's single address and is identified by its code, `BK-88 Arena – Court N` (see section 8.2).
 
-Customers can browse the courts' availability in real time, book time slots, order add-on matchday services (equipment rental, refreshments, refereeing), and manage their reservations. The venue's administrators and staff can manage its courts, configure dynamic time-slot pricing (peak vs. off-peak), process check-ins and payments, and view occupancy and revenue reports.
+Customers can browse the courts' availability in real time, book time slots, order add-on matchday services (equipment rental, refreshments, refereeing), and manage their reservations. The venue's administrators can manage its courts, configure dynamic time-slot pricing (peak vs. off-peak), process check-ins and payments, and view occupancy and revenue reports.
 
 ### 1.2 Objectives
 - **Eliminate Double Bookings:** Enforce strict schedule integrity at the database level so overlapping time slots on the same pitch cannot be double-booked.
-- **Centralize Matchday Operations:** Provide a unified command centre for customers, staff, and stadium managers.
+- **Centralize Matchday Operations:** Provide a unified command centre for customers and stadium managers.
 - **Demonstrate Relational Database Design:** Apply core database engineering concepts including normalization (3NF/BCNF), transactional integrity (ACID), indexing, views, triggers/constraints, and analytical SQL queries.
 
 ### 1.3 How the Product Is Judged
@@ -17,11 +17,11 @@ The app is judged in **two equally important contexts**:
 - **Grading for the Database Lab course:** the demo must run smoothly, and the database design must be visible through the product: the trigger that blocks overlapping bookings, transactions, analytical reports.
 - **As a real product** for the BK-88 Arena complex: it replaces holding a pitch by phone or text message with an accurate availability schedule.
 
-All three roles use the app mainly on a **computer**. Mobile only needs to work; it is not a priority.
+Both roles use the app mainly on a **computer**. Mobile only needs to work; it is not a priority.
 
 Success means:
 - a customer can book a slot in a few steps and is never double-booked;
-- staff can see at a glance who is playing on which pitch today and whether they have paid a deposit;
+- the admin can see at a glance who is playing on which pitch today and whether they have paid a deposit;
 - the owner can see revenue and occupancy;
 - the lecturer can clearly see the database concepts at work in a real flow.
 
@@ -47,7 +47,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, and inspecting payment history.
 - The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a revenue report, top pitches and top customers (ADMIN only).
 
-**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, staff management, promotions, an occupancy heatmap, invoices and receipts. The API for pitches, prices and maintenance already exists (section 5).
+**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, promotions, an occupancy heatmap, invoices and receipts. The API for pitches, prices and maintenance already exists (section 5).
 
 ### 2.1 Operating Context
 - Slots are on a 30-minute grid. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
@@ -64,14 +64,13 @@ This section is the target. What is built today is listed in section 2.
 
 ### 3.1 User Roles
 1. **Customer (Player / Team Captain):** A player or team captain in Ho Chi Minh City who plays at BK-88 Arena. Registers an account, compares the venue's courts, searches available courts by date/time/type, creates and cancels bookings, adds extra services (ball, bibs, water, referee), pays a deposit, and views booking/payment history.
-2. **Staff (Receptionist / Field Coordinator):** Works the front desk. Views the day's match schedule, checks in teams on arrival, records on-site walk-in bookings, adds post-match consumables/rentals, processes payments, and changes booking statuses (check-in, completed, no-show).
-3. **Administrator (Stadium Owner / Manager):** The owner or manager of BK-88 Arena. Manages the court inventory, maintenance windows, pricing tiers, staff accounts, promotions, and financial/occupancy analytics: revenue, and the pitches and customers that bring in the most.
+2. **Administrator (Stadium Owner / Manager):** The owner or manager of BK-88 Arena. Runs the day (match schedule, check-in, walk-in bookings, extras, payments, booking statuses) and manages the court inventory, maintenance windows, pricing tiers, promotions, and financial/occupancy analytics: revenue, and the pitches and customers that bring in the most.
 
 ### 3.2 Core Functional Modules
 
 #### A. Authentication & User Management
 - Authentication via **Clerk** (supporting **Google OAuth** social sign-in as well as email/password) plus a local user synchronization table (`USERS` keyed by `clerk_user_id`).
-- Role-based access control (`CUSTOMER`, `STAFF`, `ADMIN`) verified via Clerk JWT tokens (`Authorization: Bearer <token>`) and database role lookup.
+- Role-based access control (`CUSTOMER`, `ADMIN`) verified via Clerk JWT tokens (`Authorization: Bearer <token>`) and database role lookup.
 - Profile management (contact phone number, team name, booking history).
 
 #### B. Pitch & Pricing Management
@@ -91,7 +90,7 @@ This section is the target. What is built today is listed in section 2.
 
 #### E. Billing, Deposits & Payments
 - Support for deposit payment (e.g., 30% upfront) and full settlement upon check-out.
-- Multiple payment methods (`CASH`, `BANK_TRANSFER`, `E_WALLET`, `CARD`).
+- Multiple payment methods (`CASH`, `BANK_TRANSFER`).
 - Automated invoice and receipt generation.
 
 #### F. Analytics & Reporting (Database Lab Focus)
@@ -125,7 +124,7 @@ erDiagram
         nvarchar email UK
         nvarchar phone UK "unique when not NULL, nullable"
         nvarchar auth_provider "CLERK | GOOGLE"
-        nvarchar role "CUSTOMER | STAFF | ADMIN"
+        nvarchar role "CUSTOMER | ADMIN"
         nvarchar team_name "nullable"
         datetime2 created_at
     }
@@ -200,7 +199,7 @@ erDiagram
         int recorded_by FK "USERS.user_id, nullable"
         decimal amount
         nvarchar payment_type "DEPOSIT | FULL | REMAINDER | REFUND"
-        nvarchar payment_method "CASH | BANK_TRANSFER | E_WALLET | CARD"
+        nvarchar payment_method "CASH | BANK_TRANSFER"
         nvarchar payment_status "PENDING | PAID | FAILED"
         datetime2 paid_at "nullable"
         datetime2 created_at
@@ -253,7 +252,7 @@ flowchart LR
 | Method | Endpoint | Description | Access |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/sync` | Sync authenticated Clerk / Google OAuth user into the SQL Server `USERS` table | Authenticated |
-| `GET` | `/api/auth/me` | Get current user profile and DB role (`CUSTOMER`/`STAFF`/`ADMIN`) | Authenticated |
+| `GET` | `/api/auth/me` | Get current user profile and DB role (`CUSTOMER`/`ADMIN`) | Authenticated |
 | `POST` | `/api/auth/dev/register`, `/api/auth/dev/login` | Sign up / sign in without Clerk. Only mounted in dev-fallback mode | Public |
 | `GET` | `/api/fields` | List all pitches with filtering by type/status | Public |
 | `GET` | `/api/fields/availability?date=` | Free/total slot counts for every active pitch on a date | Public |
@@ -267,11 +266,11 @@ flowchart LR
 | `DELETE` | `/api/maintenance/{id}` | Remove a maintenance window | Admin |
 | `GET` | `/api/services` | List active add-on services | Public |
 | `POST` | `/api/bookings` | Create a new field reservation (transactional) | Authenticated |
-| `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Staff/Admin only) | Authenticated |
-| `PATCH` | `/api/bookings/{id}/status` | Confirm, complete, mark no-show, or cancel a booking | Staff / Admin; owners can only cancel their own |
-| `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner (until the match ends) / Staff / Admin |
-| `POST` | `/api/payments` | Request or confirm a deposit, record settlement, or refund | Owner requests deposits. Staff/Admin confirm deposits and record settlement. Admin issues refunds. |
-| `GET` | `/api/bookings/{id}/payments` | List a booking's payments | Owner / Staff / Admin |
+| `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Admin only) | Authenticated |
+| `PATCH` | `/api/bookings/{id}/status` | Confirm, complete, mark no-show, or cancel a booking | Admin; owners can only cancel their own |
+| `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner (until the match ends) / Admin |
+| `POST` | `/api/payments` | Request or confirm a deposit, record settlement, or refund | Owner requests deposits. Admin confirms deposits, records settlement and issues refunds. |
+| `GET` | `/api/bookings/{id}/payments` | List a booking's payments | Owner / Admin |
 | `GET` | `/api/reports/revenue` | Aggregate revenue & utilization analytics | Admin |
 | `GET` | `/api/health` | Service status and auth mode | Public |
 
@@ -312,7 +311,7 @@ Product and copy decisions follow this section.
 ### 8.1 Principles
 1. **Certainty is the product.** A slot shown as free must be bookable. When a booking is refused, say exactly why: the time is taken, the pitch is under maintenance, or the time is off the slot grid.
 2. **Transparent prices.** Always show where a price comes from (prime time, weekend, extra services, deposit) before the user confirms.
-3. **Each role sees its own work.** Customers see what they need to book, staff see what they need to run the day, and admins see what they need to make decisions.
+3. **Each role sees its own work.** Customers see what they need to book, and admins see what they need to run the day and make decisions.
 4. **It can be demonstrated in any conditions.** Offline mode and live mode must both be complete, and a connection error must be reported clearly instead of breaking the screen.
 5. **The database must be visible.** The constraints and reports behind the app should show up as a clear experience for the user, not stay hidden.
 
@@ -322,6 +321,6 @@ Product and copy decisions follow this section.
 - UI text stays in **English**, short and direct, for example "Never double-booked." Pitch names, addresses and VND amounts (`₫`) keep their Vietnamese form.
 
 ### 8.3 Evidence on Hand
-- The project's real seed data (`backend/sql/02_seed.sql`): 8 courts (`BK-88 Arena – Court 1` to `Court 8`) at the venue's address and GPS coordinates, 112 pricing rules, 4 services, 4 sample accounts and a few sample bookings.
+- The project's real seed data (`backend/sql/02_seed.sql`): 8 courts (`BK-88 Arena – Court 1` to `Court 8`) at the venue's address and GPS coordinates, 112 pricing rules, 4 services, 3 sample accounts and a few sample bookings.
 - The ratings (`rating`) and review counts in `data.ts` are **sample data, not real reviews**. Do not present them as customer endorsements.
 - There are currently **no** testimonials, real pitch photos, real customers or real business figures. Do not make any up.

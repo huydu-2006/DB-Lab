@@ -14,7 +14,7 @@ FIELDS ||--o{ MAINTENANCE_LOGS : undergoes
 BOOKINGS ||--o{ BOOKING_SERVICES : includes
 SERVICES ||--o{ BOOKING_SERVICES : "used in"
 BOOKINGS ||--o{ PAYMENTS : "paid via"
-USERS ||--o{ PAYMENTS : "records (staff)"   (recorded_by, nullable)
+USERS ||--o{ PAYMENTS : "records (admin)"   (recorded_by, nullable)
 ```
 
 The schema follows 3NF, with these deliberate exceptions:
@@ -34,13 +34,13 @@ Elsewhere:
 
 | Table | Key decisions |
 |---|---|
-| `USERS` | Sync target of Clerk. Natural keys (`clerk_user_id`, `email`, `phone`) are unique; `phone` is nullable, so its uniqueness is a filtered index (`WHERE phone IS NOT NULL`): a SQL Server UNIQUE constraint would allow only one NULL. Roles (`CUSTOMER/STAFF/ADMIN`) and providers (`CLERK/GOOGLE`) are CHECK-constrained domains. |
+| `USERS` | Sync target of Clerk. Natural keys (`clerk_user_id`, `email`, `phone`) are unique; `phone` is nullable, so its uniqueness is a filtered index (`WHERE phone IS NOT NULL`): a SQL Server UNIQUE constraint would allow only one NULL. Roles (`CUSTOMER/ADMIN`) and providers (`CLERK/GOOGLE`) are CHECK-constrained domains. |
 | `FIELDS` | Enriched beyond the spec's minimal ERD to serve the frontend `Pitch` card: `address`, `district`, `rating`, `review_count`, `open_time`/`close_time`, `amenities` (a comma-separated token list — display-only, fixed domain; a junction table would be over-engineering, a character-class CHECK limits it). `base_price_per_hour` is the fallback when no `PRICING_RULES` row covers a slot. `latitude`/`longitude` are nullable WGS-84 `DECIMAL(9,6)` rather than a Google Maps URL or place ID, so any map provider can use them; links are built only in `frontend/src/lib/maps.ts`, which falls back to the address text when coordinates are missing. |
 | `PRICING_RULES` | Time-local windows per field per `day_of_week` (0=Sun..6=Sat), matching the frontend's prime-time concept (≥17:00 → `PEAK`). `CHECK (end_time > start_time)` guards window sanity and `trg_pricing_no_overlap` rejects overlapping windows (`THROW 50001`). The seed fills only pitches that have no rules. |
 | `BOOKINGS` | Central integrity point. `total_amount` = **computed `(pitch_amount + service_amount) PERSISTED`** — desynchronization is structurally impossible. Lifecycle: `PENDING → CONFIRMED → COMPLETED` / `CANCELLED` / `NO_SHOW`. |
 | `SERVICES` | Catalogue + on-site stock (`stock_quantity >= 0` via CHECK; deducted inside the booking transaction). |
 | `BOOKING_SERVICES` | `unit_price_snapshot` preserves historical pricing; `subtotal` is computed. Invoice recalculation (spec §3.2-D) happens automatically via triggers. |
-| `PAYMENTS` | Deposit (30%), full, remainder, refund flows. `recorded_by` → `USERS` (SET NULL on delete) identifies the staff member who processed it. `REFUND` rows are positive amounts with type `REFUND`. |
+| `PAYMENTS` | Deposit (30%), full, remainder, refund flows. `recorded_by` → `USERS` (SET NULL on delete) identifies the admin who processed it. `REFUND` rows are positive amounts with type `REFUND`. |
 | `MAINTENANCE_LOGS` | Datetime windows (not date+time) because maintenance routinely crosses midnight. Drives the "unavailable" state in the admin UI and availability queries. |
 
 **Note on `updated_at`:** MySQL's `ON UPDATE CURRENT_TIMESTAMP` has no SQL Server equivalent as a column default, so the only audit column is `created_at`. Status changes overwrite the old value; no history is stored. Every table except `PRICING_RULES` carries `created_at DATETIME2`, defaulting to Vietnam time; `updated_at` was removed rather than left untrustworthy.
@@ -74,7 +74,7 @@ Principles: equality columns before range columns, cover foreign keys, do not ov
 |---|---|
 | `BOOKINGS (field_id, booking_date, start_time, end_time)` | Availability lookups, trigger probes, `UPDLOCK/HOLDLOCK` range locks. Equality columns first, range columns last. |
 | `BOOKINGS (user_id, booking_date)` | `GET /api/bookings` ("my bookings", newest first). |
-| `BOOKINGS (status)` | Low-cardinality but used by staff queue / reports filters. |
+| `BOOKINGS (status)` | Low-cardinality but used by the admin queue / reports filters. |
 | `FIELDS (field_type, status)` | Frontend pitch filters (type + availability). |
 | `PRICING_RULES (field_id, day_of_week)` | Price computation per pitch per weekday. |
 | `BOOKING_SERVICES` PK/unique | Line-item lookup and duplicate protection. |
