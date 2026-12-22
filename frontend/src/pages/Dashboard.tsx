@@ -7,6 +7,7 @@ import { MapLink } from '../components/MapLink'
 import { MyBookings } from '../components/MyBookings'
 import { DayLegend } from '../components/DayStrip'
 import { PitchCard } from '../components/PitchCard'
+import { ProfileModal } from '../components/ProfileModal'
 import { EmptyState } from '../components/ui/Badge'
 import { Select } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
@@ -15,22 +16,38 @@ import {
   ApiUnavailableError,
   apiBookingToBooking,
   apiFieldToPitch,
+  authApi,
   bookingsApi,
   fieldsApi,
   paymentsApi,
   servicesApi,
   type ApiBooking,
   type ApiBookingLineService,
+  type ApiField,
+  type ApiFieldCreateInput,
+  type ApiFieldUpdateInput,
   type ApiMaintenance,
   type ApiPayment,
+  type ApiPriceRule,
+  type ApiPriceRuleInput,
+  type ApiProfileUpdateInput,
   type ApiServiceItem,
   type AuthSession,
+  type AuthUser,
 } from '../lib/api'
 import {
   applyOfflineCreateMaintenance,
   applyOfflineDeleteMaintenance,
   seedSampleMaintenance,
 } from '../lib/maintenance'
+import {
+  applyOfflineCreateField,
+  applyOfflineReplacePricing,
+  applyOfflineUpdateField,
+  buildStandardPriceRules,
+  evaluateOfflineSlotPrices,
+  pitchToApiField,
+} from '../lib/management'
 import {
   applyOfflineCreateWalkIn,
   walkInRowsToBlockingBookings,
@@ -135,7 +152,15 @@ type DashboardTab = 'pitches' | 'bookings' | 'admin'
 
 const roleLabel: Record<string, string> = { CUSTOMER: 'Customer', ADMIN: 'Manager' }
 
-function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthSession | null }) {
+function Dashboard({
+  onLogout,
+  onUpdateUser,
+  session,
+}: {
+  onLogout: () => void
+  onUpdateUser?: (user: AuthUser) => void
+  session: AuthSession | null
+}) {
   const today = todayISOIn(APP_TIME_ZONE)
   // After the last pitch closes, open on tomorrow instead of a page of closed pitches.
   const [date, setDate] = useState(() =>
@@ -180,7 +205,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const loadedAvailabilityDateRef = useRef<string | null>(null)
 
   // Live API state (falls back to the mock data.ts catalogue when offline)
-  const [livePitches, setLivePitches] = useState<Pitch[]>([])
+  const [liveFields, setLiveFields] = useState<ApiField[]>([])
   const [apiUp, setApiUp] = useState(false)
   const [apiConnecting, setApiConnecting] = useState(isLiveSession)
   const [apiFree, setApiFree] = useState<Map<number, DayAvailability>>(new Map())
@@ -199,11 +224,27 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [slotsReload, setSlotsReload] = useState(0)
   const [dialogBusy, setDialogBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [profileBusy, setProfileBusy] = useState(false)
   // A confirmed booking: the dialog turns into its recorded plate until closed.
   const [issued, setIssued] = useState<IssuedTicket | null>(null)
-  // Offline demo: keep admin desk status, extras & payment changes across tab/date switches.
+  // Offline demo: keep admin desk courts, pricing, status, extras & payment changes across tab/date switches.
   // Overrides are keyed by `${booking_date}:${booking_id}` so different days'
   // generated sample serials (BK-2000…) never collide while user bookings persist.
+  const [offlineFields, setOfflineFields] = useState<ApiField[]>(() =>
+    pitches.map(pitchToApiField),
+  )
+  const [offlinePricing, setOfflinePricing] = useState<Record<number, ApiPriceRule[]>>(() =>
+    Object.fromEntries(
+      pitches.map((pitch) => [
+        pitch.id,
+        buildStandardPriceRules(pitch.id, pitch.pricePerHour, pitch.openAt, pitch.closeAt),
+      ]),
+    ),
+  )
+  const [offlineCustomPricingIds, setOfflineCustomPricingIds] = useState<Set<number>>(
+    () => new Set(),
+  )
   const [offlineServices, setOfflineServices] = useState<ApiServiceItem[]>(() =>
     sampleServices.map((service) => ({ ...service })),
   )
@@ -218,6 +259,17 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [samplePaymentOverrides, setSamplePaymentOverrides] = useState<
     Record<string, ApiPayment[]>
   >({})
+
+  const livePitches = useMemo(
+    () => liveFields.filter((field) => field.status === 'ACTIVE').map(apiFieldToPitch),
+    [liveFields],
+  )
+
+  const refreshFields = async () => {
+    const fields = await fieldsApi.list()
+    setLiveFields(fields)
+    return fields.filter((field) => field.status === 'ACTIVE').map(apiFieldToPitch)
+  }
 
   const refreshBookings = async (knownPitches = livePitches) => {
     if (!token || token === 'demo') return
@@ -280,7 +332,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           )
         })
         loadedAvailabilityDateRef.current = date
-        setLivePitches(mappedPitches)
+        setLiveFields(fields)
         setApiServices(services)
         setBookings((current) => {
           const local = current.filter((booking) => booking.dbId === undefined)
@@ -375,7 +427,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
   const nowHour = nowHourIn(APP_TIME_ZONE)
   const dates = useMemo(() => bookingDates(today), [today])
-  const activePitches = livePitches.length > 0 ? livePitches : pitches
+  const offlineActivePitches = useMemo(
+    () => offlineFields.filter((field) => field.status === 'ACTIVE').map(apiFieldToPitch),
+    [offlineFields],
+  )
+  const activePitches = liveFields.length > 0 ? livePitches : offlineActivePitches
+  const allAdminFields = apiUp && liveFields.length > 0 ? liveFields : offlineFields
 
   // When every court shares the same venue address (BK-88 Arena), show it once in the page header.
   const sharedVenue = useMemo(() => {
@@ -416,6 +473,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           pitch.id,
           {
             states: slots.map((slot) => slot.state),
+            ...(offlineCustomPricingIds.has(pitch.id)
+              ? { prices: evaluateOfflineSlotPrices(pitch, date, offlinePricing[pitch.id]) }
+              : {}),
           },
         ]
       }),
@@ -430,6 +490,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     nowHour,
     today,
     offlineMaintenance,
+    offlineCustomPricingIds,
+    offlinePricing,
   ])
 
   const formatCounts = useMemo(() => {
@@ -1081,13 +1143,80 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     pushToast('info', 'Maintenance removed', 'Slots in that window are now bookable again.')
   }
 
+  const createSampleField = (input: ApiFieldCreateInput): ApiField => {
+    const result = applyOfflineCreateField(offlineFields, offlinePricing, input)
+    setOfflineFields(result.fields)
+    setOfflinePricing(result.pricingByField)
+    pushToast('success', 'Court added', result.field.name)
+    return result.field
+  }
+
+  const updateSampleField = (fieldId: number, input: ApiFieldUpdateInput): ApiField => {
+    const result = applyOfflineUpdateField(
+      offlineFields,
+      offlinePricing,
+      sampleSchedule.rows,
+      fieldId,
+      input,
+      today,
+      nowHour,
+    )
+    setOfflineFields(result.fields)
+    setOfflinePricing(result.pricingByField)
+    pushToast('success', 'Court updated', result.field.name)
+    return result.field
+  }
+
+  const replaceSamplePricing = (
+    fieldId: number,
+    rules: ApiPriceRuleInput[],
+  ): ApiPriceRule[] => {
+    const result = applyOfflineReplacePricing(offlinePricing, fieldId, rules)
+    setOfflinePricing(result.pricingByField)
+    setOfflineCustomPricingIds((current) => new Set(current).add(fieldId))
+    const name = offlineFields.find((item) => item.id === fieldId)?.name ?? 'Court'
+    pushToast('success', 'Price table saved', name)
+    return result.rules
+  }
+
+  const saveProfile = async (input: ApiProfileUpdateInput) => {
+    if (!session) return
+    if (apiUp && token && token !== 'demo') {
+      setProfileBusy(true)
+      try {
+        const updated = await authApi.updateProfile(token, input)
+        onUpdateUser?.(updated)
+        pushToast('success', 'Profile updated', updated.full_name)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          onLogout()
+          return
+        }
+        throw error
+      } finally {
+        setProfileBusy(false)
+      }
+      return
+    }
+    const updated: AuthUser = {
+      ...session.user,
+      full_name: input.full_name ?? session.user.full_name,
+      phone: input.phone !== undefined ? input.phone : session.user.phone,
+      team_name: input.team_name !== undefined ? input.team_name : session.user.team_name,
+    }
+    onUpdateUser?.(updated)
+    pushToast('success', 'Profile updated', updated.full_name)
+  }
+
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
 
   return (
     <div className="min-h-svh bg-canvas text-ink">
       <header className="sticky top-0 z-20 border-b-2 border-ink bg-canvas">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-3.5">
-          <Logo />
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3.5 sm:gap-4 sm:px-6">
+          <span className="shrink-0 whitespace-nowrap">
+            <Logo />
+          </span>
           <nav aria-label="Sections" className="hidden sm:block">
             <div className="flex items-center gap-6">
               {tabs.map(({ value, label }) => (
@@ -1107,14 +1236,29 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               ))}
             </div>
           </nav>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {session && (
-              <span className="hidden max-w-48 truncate text-right text-sm font-medium leading-tight text-ink lg:block">
-                {session.user.full_name}
-                <span className="block text-xs font-normal text-ink-muted">
-                  {roleLabel[session.user.role] ?? session.user.role}
-                </span>
-              </span>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(true)}
+                  aria-label={`Edit profile for ${session.user.full_name}`}
+                  className="hidden max-w-48 truncate rounded-[2px] px-2 py-1 text-right text-sm font-medium leading-tight text-ink transition hover:bg-surface-muted lg:block"
+                >
+                  <span className="block truncate">{session.user.full_name}</span>
+                  <span className="block text-xs font-normal text-ink-muted">
+                    {roleLabel[session.user.role] ?? session.user.role} · Profile
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(true)}
+                  aria-label={`Edit profile for ${session.user.full_name}`}
+                  className={`${buttonClass('secondary', 'sm')} lg:hidden`}
+                >
+                  Profile
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -1475,8 +1619,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     role={session?.user.role ?? 'CUSTOMER'}
                     date={adminDate}
                     pitches={activePitches}
+                    allFields={allAdminFields}
                     services={activeServices}
                     onSelectDate={setAdminDate}
+                    onNotify={pushToast}
+                    onFieldsChanged={() => {
+                      void (async () => {
+                        const updatedPitches = await refreshFields()
+                        await Promise.all([
+                          refreshBookings(updatedPitches),
+                          refreshAvailability(date),
+                        ])
+                      })().catch(() => undefined)
+                    }}
                     onStatusChanged={() => {
                       void Promise.all([
                         refreshBookings(),
@@ -1492,6 +1647,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     role={session?.user.role ?? 'CUSTOMER'}
                     date={adminDate}
                     pitches={activePitches}
+                    allFields={allAdminFields}
                     services={activeServices}
                     onSelectDate={setAdminDate}
                     sample={{
@@ -1500,6 +1656,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                       walkIns: resolvedOfflineWalkIns,
                       paymentsByBooking: sampleSchedule.paymentsByBooking,
                       maintenance: offlineMaintenance,
+                      pricingByField: offlinePricing,
+                      onCreateField: createSampleField,
+                      onUpdateField: updateSampleField,
+                      onReplacePricing: replaceSamplePricing,
                       onCreateWalkIn: createSampleWalkIn,
                       onCreateMaintenance: createSampleMaintenance,
                       onDeleteMaintenance: deleteSampleMaintenance,
@@ -1606,6 +1766,16 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         }}
         onConfirm={confirmBooking}
       />
+
+      {profileOpen && session && (
+        <ProfileModal
+          user={session.user}
+          live={apiUp}
+          submitting={profileBusy}
+          onSave={saveProfile}
+          onClose={() => setProfileOpen(false)}
+        />
+      )}
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>

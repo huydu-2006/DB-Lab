@@ -157,3 +157,45 @@ def test_me_rejects_unsynced_identity(client):
     response = client.get("/api/auth/me", headers=auth_header(token))
     assert response.status_code == 401
     assert "sync" in response.json()["detail"].lower()
+
+
+# ---- profile updates (PATCH /api/auth/me) ----
+
+
+def test_patch_me_updates_name_phone_and_team_and_allows_clearing_optional(client):
+    reg = register(client, email="prof@bk88.vn", full_name="Original Name", team_name="Old FC")
+    headers = auth_header(reg["token"])
+
+    updated = client.patch(
+        "/api/auth/me",
+        headers=headers,
+        json={"full_name": "  Updated Name  ", "phone": " 0912345678 ", "team_name": "BK Stars"},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["full_name"] == "Updated Name"
+    assert updated.json()["phone"] == "0912345678"
+    assert updated.json()["team_name"] == "BK Stars"
+
+    cleared = client.patch(
+        "/api/auth/me",
+        headers=headers,
+        json={"phone": "   ", "team_name": ""},
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["phone"] is None
+    assert cleared.json()["team_name"] is None
+    assert cleared.json()["full_name"] == "Updated Name"
+
+
+def test_patch_me_rejects_duplicate_phone_and_invalid_payloads(client):
+    register(client, email="owner1@bk88.vn", full_name="One", phone="0909999999")
+    second = register(client, email="owner2@bk88.vn", full_name="Two")
+    headers = auth_header(second["token"])
+
+    assert client.patch("/api/auth/me", json={"full_name": "Anon"}).status_code == 401
+    assert client.patch("/api/auth/me", headers=headers, json={}).status_code == 422
+    assert client.patch("/api/auth/me", headers=headers, json={"full_name": "  "}).status_code == 422
+    assert client.patch("/api/auth/me", headers=headers, json={"role": "ADMIN"}).status_code == 422
+    assert client.patch(
+        "/api/auth/me", headers=headers, json={"phone": "0909999999"}
+    ).status_code == 409

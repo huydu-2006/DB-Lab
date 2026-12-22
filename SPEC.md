@@ -40,14 +40,14 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 | **Backend (`backend/`)** | **Implemented** — auth, fields, pricing, maintenance, bookings, payments and reports API over SQL Server | `backend/app/`, `backend/sql/` |
 
 **Built:**
-- Sign-in: dev-fallback; Clerk is not switched on yet.
+- Sign-in & profile: dev-fallback (Clerk not switched on yet), plus profile editing (`PATCH /api/auth/me`) for full name, phone number, and team name.
 - Browsing pitches, with filters for price and for pitches that still have free slots.
 - Free times by date.
 - Booking a pitch with services and a deposit request (with follow-up recovery in "My bookings" if extras or deposit fail).
 - The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, inspecting payment history, and viewing/printing live invoices and receipts (`Invoice`).
-- The admin tab: a booking table with status changes, search by guest/phone/serial/court, any-date lookup (including past dates), walk-in desk booking (`New walk-in`, immediately confirmed and allowing the running slot), post-booking extras management (`Extras`), per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), and printable invoices/receipts (`Invoice`), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, maintenance schedule management (blocking bookings in both directions and showing reasons to players), top pitches and top customers (ADMIN only).
+- The admin tab: a booking table with status changes, search by guest/phone/serial/court, any-date lookup (including past dates), walk-in desk booking (`New walk-in`, immediately confirmed and allowing the running slot), post-booking extras management (`Extras`), per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), and printable invoices/receipts (`Invoice`), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, maintenance schedule management (blocking bookings in both directions and showing reasons to players), court and weekly pricing management (`Courts & pricing` + `PricingRulesModal` with overlap validation), top pitches and top customers (ADMIN only).
 
-**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, promotions, and an occupancy heatmap. The API for weekly bookings, pitches and prices already exists (section 5).
+**In this spec but not in the UI yet:** weekly recurring bookings, promotions, and an occupancy heatmap. The API for weekly bookings already exists (section 5).
 
 ### 2.1 Operating Context
 - A booking starts on any quarter hour and lasts 1 to 3 hours in 15-minute steps, priced by the minute at each rate. A free gap under 1 hour cannot be booked and is not shown as free. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
@@ -255,6 +255,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/sync` | Sync authenticated Clerk / Google OAuth user into the SQL Server `USERS` table | Authenticated |
 | `GET` | `/api/auth/me` | Get current user profile and DB role (`CUSTOMER`/`ADMIN`) | Authenticated |
+| `PATCH` | `/api/auth/me` | Update current user's full name, phone, or team name (409 on duplicate phone) | Authenticated |
 | `POST` | `/api/auth/dev/register`, `/api/auth/dev/login` | Sign up / sign in without Clerk. Only mounted in dev-fallback mode | Public |
 | `GET` | `/api/fields` | List all pitches with filtering by type/status | Public |
 | `GET` | `/api/fields/availability?date=` | Free/total slot counts for every active pitch on a date | Public |
