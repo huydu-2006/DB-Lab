@@ -302,7 +302,7 @@ def test_owner_can_cancel_but_not_confirm(client, seeded):
     )
     assert cancel.status_code == 200 and cancel.json()["status"] == "CANCELLED"
 
-    # staff confirm their own is fine on a fresh booking
+    # admin confirm their own is fine on a fresh booking
     booking2 = client.post(
         "/api/bookings",
         json={"field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
@@ -398,7 +398,7 @@ def test_insufficient_stock_is_409(client, seeded):
 
 
 def test_deposit_and_over_balance_rules(client, seeded):
-    staff = make_user(client, "desk@bk88.vn", role="STAFF")
+    admin = make_user(client, "desk@bk88.vn", role="ADMIN")
     customer = make_user(client, "cust@bk88.vn")
     booking = client.post(
         "/api/bookings",
@@ -422,9 +422,9 @@ def test_deposit_and_over_balance_rules(client, seeded):
     assert deposit.json()["paid_at"] is None
     assert deposit.json()["amount"] == 69000
 
-    staff_headers = auth(staff["token"])
+    admin_headers = auth(admin["token"])
     customer_headers = auth(customer["token"])
-    pending_booking = client.get("/api/bookings?scope=all", headers=staff_headers).json()[0]
+    pending_booking = client.get("/api/bookings?scope=all", headers=admin_headers).json()[0]
     assert pending_booking["pending_deposit_amount"] == 69000
     assert pending_booking["pending_deposit_method"] == "CASH"
     assert pending_booking["paid_amount"] == 0
@@ -435,7 +435,7 @@ def test_deposit_and_over_balance_rules(client, seeded):
     assert retry.status_code == 201, retry.text
     assert retry.json() == deposit.json()
 
-    confirm = client.post("/api/payments", headers=staff_headers, json={
+    confirm = client.post("/api/payments", headers=admin_headers, json={
         "booking_id": booking["booking_id"], "payment_type": "DEPOSIT",
     })
     assert confirm.status_code == 201, confirm.text
@@ -444,7 +444,7 @@ def test_deposit_and_over_balance_rules(client, seeded):
     assert confirm.json()["id"] == deposit.json()["id"]
     assert confirm.json()["amount"] == 69000
     assert confirm.json()["paid_at"] is not None
-    paid_booking = client.get("/api/bookings?scope=all", headers=staff_headers).json()[0]
+    paid_booking = client.get("/api/bookings?scope=all", headers=admin_headers).json()[0]
     assert paid_booking["paid_amount"] == 69000
     assert paid_booking["pending_deposit_amount"] == 0
 
@@ -454,9 +454,9 @@ def test_deposit_and_over_balance_rules(client, seeded):
             "booking_id": booking["booking_id"],
             "amount": 9999999,
             "payment_type": "FULL",
-            "payment_method": "CARD",
+            "payment_method": "BANK_TRANSFER",
         },
-        headers=auth(staff["token"]),
+        headers=auth(admin["token"]),
     )
     assert over.status_code == 422
     assert "balance" in over.json()["detail"]
@@ -512,7 +512,7 @@ def test_reports_rbac_and_content(client, seeded):
             "booking_id": booking["booking_id"],
             "amount": 230000,
             "payment_type": "FULL",
-            "payment_method": "CARD",
+            "payment_method": "BANK_TRANSFER",
         },
         headers=auth(admin["token"]),
     )
@@ -532,7 +532,7 @@ def test_reports_rbac_and_content(client, seeded):
 
 def test_cancellation_is_terminal_and_restocks_once(client, seeded):
     customer = make_user(client, "player@bk88.vn")
-    staff = make_user(client, "desk@bk88.vn", role="STAFF")
+    admin = make_user(client, "desk@bk88.vn", role="ADMIN")
     draft = {"field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
              "start_time": "18:00", "duration_minutes": 60}
     response = client.post("/api/bookings", headers=auth(customer["token"]), json=draft)
@@ -546,7 +546,7 @@ def test_cancellation_is_terminal_and_restocks_once(client, seeded):
     with engine.connect() as conn:
         assert conn.execute(text("SELECT stock_quantity FROM SERVICES")).scalar_one() == 5
     assert client.post("/api/bookings", headers=auth(customer["token"]), json=draft).status_code == 201
-    assert client.patch(f"/api/bookings/{bid}/status", headers=auth(staff["token"]),
+    assert client.patch(f"/api/bookings/{bid}/status", headers=auth(admin["token"]),
                         json={"status": "CONFIRMED"}).status_code == 409
     with pytest.raises(DBAPIError, match="Slot conflict"):
         with engine.begin() as conn:
@@ -615,10 +615,10 @@ def test_database_maintenance_triggers_reject_overlap_in_both_directions(client,
 
 
 def test_full_settlement_invalidates_pending_deposit(client, seeded):
-    staff = make_user(client, "settlement-desk@bk88.vn", role="STAFF")
+    admin = make_user(client, "settlement-desk@bk88.vn", role="ADMIN")
     customer = make_user(client, "settlement-customer@bk88.vn")
     customer_headers = auth(customer["token"])
-    staff_headers = auth(staff["token"])
+    admin_headers = auth(admin["token"])
     booking = client.post("/api/bookings", headers=customer_headers, json={
         "field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
         "start_time": "18:00", "duration_minutes": 60,
@@ -629,13 +629,13 @@ def test_full_settlement_invalidates_pending_deposit(client, seeded):
     assert client.post("/api/payments", headers=customer_headers, json=request).status_code == 201
 
     full = {**request, "payment_type": "FULL", "amount": booking.json()["total_amount"]}
-    assert client.post("/api/payments", headers=staff_headers, json=full).status_code == 201
-    listing = client.get(f"/api/bookings/{bid}/payments", headers=staff_headers)
+    assert client.post("/api/payments", headers=admin_headers, json=full).status_code == 201
+    listing = client.get(f"/api/bookings/{bid}/payments", headers=admin_headers)
     assert listing.status_code == 200
     assert {line["payment_type"]: line["payment_status"] for line in listing.json()} == {
         "DEPOSIT": "FAILED", "FULL": "PAID",
     }
-    after = client.get("/api/bookings?scope=all", headers=staff_headers).json()[0]
+    after = client.get("/api/bookings?scope=all", headers=admin_headers).json()[0]
     assert after["pending_deposit_amount"] == 0
     assert after["paid_amount"] == booking.json()["total_amount"]
 
@@ -645,22 +645,20 @@ def test_full_settlement_invalidates_pending_deposit(client, seeded):
 
 def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
     admin = make_user(client, "maint-admin@bk88.vn", role="ADMIN")
-    staff = make_user(client, "maint-staff@bk88.vn", role="STAFF")
     customer = make_user(client, "maint-customer@bk88.vn")
 
-    # Non-admin roles cannot list, create, or delete maintenance schedules
-    for actor in (staff, customer):
-        headers = auth(actor["token"])
-        assert client.get("/api/maintenance", headers=headers).status_code == 403
-        assert client.post(
-            "/api/maintenance",
-            headers=headers,
-            json={
-                "field_id": seeded["field_id"],
-                "start_datetime": f"{TOMORROW.isoformat()}T14:00:00",
-                "end_datetime": f"{TOMORROW.isoformat()}T16:00:00",
-            },
-        ).status_code == 403
+    # Customers cannot list or create maintenance schedules
+    headers = auth(customer["token"])
+    assert client.get("/api/maintenance", headers=headers).status_code == 403
+    assert client.post(
+        "/api/maintenance",
+        headers=headers,
+        json={
+            "field_id": seeded["field_id"],
+            "start_datetime": f"{TOMORROW.isoformat()}T14:00:00",
+            "end_datetime": f"{TOMORROW.isoformat()}T16:00:00",
+        },
+    ).status_code == 403
 
     admin_headers = auth(admin["token"])
     initial = client.get("/api/maintenance", headers=admin_headers)

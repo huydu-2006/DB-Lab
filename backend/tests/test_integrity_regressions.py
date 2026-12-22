@@ -44,6 +44,12 @@ def test_payment_rejects_fractional_cents():
                         payment_type="FULL", payment_method="CASH")
 
 
+@pytest.mark.parametrize("method", ["E_WALLET", "CARD"])
+def test_payment_accepts_only_cash_and_bank_transfer(method):
+    with pytest.raises(ValidationError):
+        PaymentCreateIn(booking_id=1, payment_type="DEPOSIT", payment_method=method)
+
+
 @pytest.fixture
 def customer_api():
     app = FastAPI()

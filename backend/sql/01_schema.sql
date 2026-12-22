@@ -48,7 +48,7 @@ CREATE TABLE dbo.USERS (
   -- phone uniqueness is a FILTERED index (below): SQL Server UNIQUE constraints
   -- allow only a single NULL, but many users legitimately have no phone number.
   CONSTRAINT CHK_USERS_auth_provider CHECK (auth_provider IN (N'CLERK', N'GOOGLE')),
-  CONSTRAINT CHK_USERS_role CHECK (role IN (N'CUSTOMER', N'STAFF', N'ADMIN'))
+  CONSTRAINT CHK_USERS_role CHECK (role IN (N'CUSTOMER', N'ADMIN'))
 );
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_USERS_phone'
@@ -224,7 +224,7 @@ IF OBJECT_ID(N'dbo.PAYMENTS', N'U') IS NULL
 CREATE TABLE dbo.PAYMENTS (
   payment_id     INT IDENTITY(1,1),
   booking_id     INT             NOT NULL,
-  recorded_by    INT             NULL,          -- staff/admin who took the money
+  recorded_by    INT             NULL,          -- admin who took the money, or customer who requested the deposit
   amount         DECIMAL(12, 2)  NOT NULL,
   payment_type   NVARCHAR(10)     NOT NULL,
   payment_method NVARCHAR(15)     NOT NULL,
@@ -238,7 +238,7 @@ CREATE TABLE dbo.PAYMENTS (
     ON DELETE SET NULL,
   CONSTRAINT CHK_PAYMENTS_amount CHECK (amount >= 0),
   CONSTRAINT CHK_PAYMENTS_type CHECK (payment_type IN (N'DEPOSIT', N'FULL', N'REMAINDER', N'REFUND')),
-  CONSTRAINT CHK_PAYMENTS_method CHECK (payment_method IN (N'CASH', N'BANK_TRANSFER', N'E_WALLET', N'CARD')),
+  CONSTRAINT CHK_PAYMENTS_method CHECK (payment_method IN (N'CASH', N'BANK_TRANSFER')),
   CONSTRAINT CHK_PAYMENTS_status CHECK (payment_status IN (N'PENDING', N'PAID', N'FAILED'))
 );
 GO
@@ -272,6 +272,25 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MAINTENANCE_field'
                AND object_id = OBJECT_ID(N'dbo.MAINTENANCE_LOGS'))
 CREATE INDEX IX_MAINTENANCE_field
   ON dbo.MAINTENANCE_LOGS (field_id, start_datetime, end_datetime);
+GO
+
+-- ----------------------------------------------------------------------------
+-- Databases created earlier also allow the STAFF role and the E_WALLET / CARD
+-- methods. STAFF accounts become CUSTOMER, never ADMIN: promote them by hand.
+-- ----------------------------------------------------------------------------
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CHK_USERS_role' AND definition LIKE N'%STAFF%')
+BEGIN
+  ALTER TABLE dbo.USERS DROP CONSTRAINT CHK_USERS_role;
+  UPDATE dbo.USERS SET role = N'CUSTOMER' WHERE role = N'STAFF';
+  ALTER TABLE dbo.USERS ADD CONSTRAINT CHK_USERS_role CHECK (role IN (N'CUSTOMER', N'ADMIN'));
+END
+GO
+IF EXISTS (SELECT 1 FROM sys.check_constraints WHERE name = N'CHK_PAYMENTS_method' AND definition LIKE N'%E_WALLET%')
+BEGIN
+  ALTER TABLE dbo.PAYMENTS DROP CONSTRAINT CHK_PAYMENTS_method;
+  UPDATE dbo.PAYMENTS SET payment_method = N'BANK_TRANSFER' WHERE payment_method IN (N'E_WALLET', N'CARD');
+  ALTER TABLE dbo.PAYMENTS ADD CONSTRAINT CHK_PAYMENTS_method CHECK (payment_method IN (N'CASH', N'BANK_TRANSFER'));
+END
 GO
 
 -- ----------------------------------------------------------------------------

@@ -17,7 +17,7 @@ class PaymentCreateIn(BaseModel):
     booking_id: int
     amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     payment_type: str = Field(pattern="^(DEPOSIT|FULL|REMAINDER|REFUND)$")
-    payment_method: str | None = Field(default=None, pattern="^(CASH|BANK_TRANSFER|E_WALLET|CARD)$")
+    payment_method: str | None = Field(default=None, pattern="^(CASH|BANK_TRANSFER)$")
 
 
 @router.post("/payments", status_code=status.HTTP_201_CREATED)
@@ -27,10 +27,10 @@ async def record_payment(
 ) -> dict:
     is_deposit = payload.payment_type == "DEPOSIT"
     is_refund = payload.payment_type == "REFUND"
-    is_customer = user["role"] == "CUSTOMER"
-    if (is_customer and not is_deposit) or (is_refund and user["role"] != "ADMIN"):
+    is_customer = user["role"] != "ADMIN"
+    if is_customer and not is_deposit:
         raise HTTPException(status.HTTP_403_FORBIDDEN,
-                            detail="Only authorized staff can record this payment type")
+                            detail="Only Admin can record this payment type")
 
     with engine.begin() as conn:
         booking = conn.execute(
@@ -92,7 +92,7 @@ async def record_payment(
             raise HTTPException(422,
                                 detail=f"Amount exceeds the {label} ({limit:,.2f} ₫)")
 
-        # A deposit request records intent. A staff member records receipt after verification.
+        # A deposit request records intent. An admin records receipt after verification.
         paid_at = None if is_customer else now_vn().replace(tzinfo=None)
         values = {
             "bid": payload.booking_id, "uid": user["user_id"], "amt": amount,
@@ -162,7 +162,7 @@ async def booking_payments(
         ).mappings().first()
         if booking is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Booking not found")
-        if booking["user_id"] != user["user_id"] and user["role"] not in ("STAFF", "ADMIN"):
+        if booking["user_id"] != user["user_id"] and user["role"] != "ADMIN":
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not your booking")
         rows = conn.execute(
             text(

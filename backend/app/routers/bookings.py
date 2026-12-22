@@ -257,7 +257,7 @@ def _insert_booking(conn, payload: BookingCreateIn, day: date, user: dict) -> di
 
 
 def _check_walk_in(payload: BookingCreateIn, user: dict) -> None:
-    if payload.walk_in and user["role"] == "CUSTOMER":
+    if payload.walk_in and user["role"] != "ADMIN":
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only the desk can record walk-in bookings")
 
 
@@ -288,7 +288,7 @@ async def create_recurring_booking(
     days = [payload.booking_date + timedelta(weeks=n) for n in range(payload.weeks)]
     for n, day in enumerate(days):
         _check_start(day, payload.start_time, walk_in=payload.walk_in is not None,
-                     any_date=n > 0 and user["role"] != "CUSTOMER")
+                     any_date=n > 0 and user["role"] == "ADMIN")
     with engine.begin() as conn:
         bookings = []
         for day in days:
@@ -306,10 +306,10 @@ async def list_bookings(
     scope: str = Query(default="mine", pattern="^(mine|all)$"),
     user: dict = Depends(get_current_user),
 ) -> list[dict]:
-    if scope == "all" and user["role"] not in ("STAFF", "ADMIN"):
+    if scope == "all" and user["role"] != "ADMIN":
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
-            detail="Only Staff/Admin can list all bookings",
+            detail="Only Admin can list all bookings",
         )
     where = "" if scope == "all" else "WHERE b.user_id = :uid AND b.walk_in_name IS NULL"
     params = {} if scope == "all" else {"uid": user["user_id"]}
@@ -334,7 +334,7 @@ async def booking_invoice(booking_id: int, user: dict = Depends(get_current_user
         booking = _load_booking(conn, booking_id)
         if booking is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Booking not found")
-        if booking["user_id"] != user["user_id"] and user["role"] == "CUSTOMER":
+        if booking["user_id"] != user["user_id"] and user["role"] != "ADMIN":
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not your booking")
         contact = conn.execute(
             text("SELECT f.address, u.phone FROM BOOKINGS b JOIN FIELDS f ON f.field_id = b.field_id "
@@ -390,8 +390,8 @@ async def update_status(
         if booking is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Booking not found")
 
-        is_staff = user["role"] in ("STAFF", "ADMIN")
-        if not is_staff and (booking["user_id"] != user["user_id"] or payload.status != "CANCELLED"):
+        is_admin = user["role"] == "ADMIN"
+        if not is_admin and (booking["user_id"] != user["user_id"] or payload.status != "CANCELLED"):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="You can only cancel your own bookings")
 
         current = booking["status"]
@@ -409,7 +409,7 @@ async def update_status(
                                     tzinfo=now.tzinfo)
         end_at = datetime.combine(day, datetime.strptime(booking["end_time"], "%H:%M").time(),
                                   tzinfo=now.tzinfo)
-        if ((not is_staff and now >= start_at)
+        if ((not is_admin and now >= start_at)
             or (target == "NO_SHOW" and now < start_at)
             or (target == "COMPLETED" and now < end_at)):
             raise HTTPException(status.HTTP_409_CONFLICT,
@@ -456,7 +456,7 @@ async def add_booking_service(
         booking = _load_booking(conn, booking_id, lock=True)
         if booking is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Booking not found")
-        if booking["user_id"] != user["user_id"] and user["role"] not in ("STAFF", "ADMIN"):
+        if booking["user_id"] != user["user_id"] and user["role"] != "ADMIN":
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN, detail="You can only modify your own bookings"
             )
@@ -465,13 +465,13 @@ async def add_booking_service(
                 status.HTTP_409_CONFLICT,
                 detail="Services can only be added to pending or confirmed bookings",
             )
-        # Staff may still add post-match consumables; customers may not.
+        # Admin may still add post-match consumables; customers may not.
         now = now_vn()
         end_at = datetime.combine(
             date.fromisoformat(booking["booking_date"]),
             datetime.strptime(booking["end_time"], "%H:%M").time(), tzinfo=now.tzinfo,
         )
-        if user["role"] == "CUSTOMER" and now >= end_at:
+        if user["role"] != "ADMIN" and now >= end_at:
             raise HTTPException(
                 status.HTTP_409_CONFLICT, detail="This match has ended; services can no longer be added"
             )

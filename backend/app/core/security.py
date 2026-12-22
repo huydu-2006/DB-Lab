@@ -28,8 +28,6 @@ from app.db.session import fetch_user_by_clerk_id
 
 _clerk_jwk_client: PyJWKClient | None = None
 
-ROLES = ("CUSTOMER", "STAFF", "ADMIN")
-
 
 def _clerk_jwks() -> PyJWKClient:
     global _clerk_jwk_client

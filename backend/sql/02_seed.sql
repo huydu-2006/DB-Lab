@@ -141,15 +141,11 @@ VALUES (N'Referee', N'MATCH', 300000.00, 10);
 GO
 
 -- ----------------------------------------------------------------------------
--- SAMPLE ACCOUNTS (ADMIN/STAFF/CUSTOMER) — use these from the dev login screen.
+-- SAMPLE ACCOUNTS (ADMIN/CUSTOMER) — use these from the dev login screen.
 -- ----------------------------------------------------------------------------
 IF NOT EXISTS (SELECT 1 FROM dbo.USERS WHERE email = N'admin@bk88.vn')
 INSERT INTO dbo.USERS (clerk_user_id, full_name, email, phone, role)
 VALUES (N'user_seed_admin_00000000001', N'Stadium Admin', N'admin@bk88.vn', N'0900000001', N'ADMIN');
-GO
-IF NOT EXISTS (SELECT 1 FROM dbo.USERS WHERE email = N'staff@bk88.vn')
-INSERT INTO dbo.USERS (clerk_user_id, full_name, email, phone, role)
-VALUES (N'user_seed_staff_00000000001', N'Reception Desk', N'staff@bk88.vn', N'0900000002', N'STAFF');
 GO
 IF NOT EXISTS (SELECT 1 FROM dbo.USERS WHERE email = N'ron@bk88.vn')
 INSERT INTO dbo.USERS (clerk_user_id, full_name, email, phone, role, team_name)
