@@ -79,6 +79,7 @@ export async function apiFetch<T>(
     throw new ApiError(response.status, detail)
   }
 
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
@@ -140,8 +141,9 @@ export type ApiField = {
 export type ApiSlot = {
   start: string
   end: string
-  state: 'free' | 'taken' | 'past'
+  state: 'free' | 'taken' | 'maintenance' | 'past'
   price_per_hour: number
+  reason?: string | null
 }
 
 export type ApiAvailabilitySummary = {
@@ -149,9 +151,19 @@ export type ApiAvailabilitySummary = {
   free: number
   total: number
   /** Per-slot states in grid order (absent on older backends). */
-  states?: ('free' | 'taken' | 'past')[]
+  states?: ('free' | 'taken' | 'maintenance' | 'past')[]
   /** Per-slot hourly rates in grid order (absent on older backends). */
   prices?: number[]
+}
+
+export type ApiMaintenance = {
+  id: number
+  field_id: number
+  field_name: string
+  start_datetime: string
+  end_datetime: string
+  description: string | null
+  cost: number
 }
 
 export type ApiServiceItem = {
@@ -356,6 +368,31 @@ export const paymentsApi = {
 export const reportsApi = {
   revenue: (token: string, days = 30) =>
     apiFetch<ApiReport>(`/api/reports/revenue?days=${days}`, { token }),
+}
+
+export const maintenanceApi = {
+  list: (token: string, fieldId?: number) =>
+    apiFetch<ApiMaintenance[]>(
+      fieldId !== undefined ? `/api/maintenance?field_id=${fieldId}` : '/api/maintenance',
+      { token },
+    ),
+
+  create: (
+    token: string,
+    input: {
+      field_id: number
+      start_datetime: string
+      end_datetime: string
+      description?: string | null
+      cost?: number
+    },
+  ) => apiFetch<ApiMaintenance>('/api/maintenance', { method: 'POST', body: input, token }),
+
+  remove: (token: string, maintenanceId: number) =>
+    apiFetch<{ deleted: number }>(`/api/maintenance/${maintenanceId}`, {
+      method: 'DELETE',
+      token,
+    }),
 }
 
 const SESSION_KEY = 'bk88.session'

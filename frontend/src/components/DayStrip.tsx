@@ -3,6 +3,7 @@ import type { Pitch } from '../lib/types'
 
 function cellTone(start: string, state: SlotState): string {
   if (state === 'taken') return 'bg-ink'
+  if (state === 'maintenance') return 'bg-danger'
   if (state === 'past') return 'bg-surface-muted'
   return isPrimeTime(start) ? 'bg-prime-strong' : 'bg-brand'
 }
@@ -10,7 +11,8 @@ function cellTone(start: string, state: SlotState): string {
 /**
  * A pitch's day printed inside a bordered plate: one bar per 30-minute slot,
  * turf green when open standard hours, floodlight amber when open prime time,
- * ink when booked, muted when already started. States come in buildSlots order.
+ * ink when booked, vermilion when under maintenance, muted when already started.
+ * States come in buildSlots order.
  */
 export function DayStrip({ pitch, states, label }: { pitch: Pitch; states: SlotState[]; label: string }) {
   const starts = buildSlots(pitch)

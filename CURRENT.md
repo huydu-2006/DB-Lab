@@ -6,8 +6,8 @@ Last checked: 2026-12-22 (after PR #21 `921a5ca`). Read this before starting wor
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 7 triggers, 3 views. Schema and seed are safe to re-run.
-- **Backend:** auth, fields (read-only), bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
-- **Frontend:** Find a pitch, booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Staff & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
+- **Backend:** auth, fields (read-only), bookings, maintenance (Admin CRUD), payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
+- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Staff & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
 Last full check (2026-12-22): backend 58 passed (0 skipped, SQL Server); frontend 109 passed, lint and build clean.
@@ -17,7 +17,7 @@ Last full check (2026-12-22): backend 58 passed (0 skipped, SQL Server); fronten
 1. **Reduce payment methods from 4 to 2 (`CASH` & `BANK_TRANSFER` only):** Remove `E_WALLET` and `CARD` across `01_schema.sql` (`CHK_PAYMENTS_method` + idempotent migration), `payments.py:20`, frontend (`lib/payments.ts`, `lib/types.ts`, `lib/api.ts`, `BookingDialog.tsx`, `PaymentLedgerModal.tsx`), tests, and docs. Keep only **Pay by Cash (`CASH`)** and **Transfer Money (`BANK_TRANSFER`)**.
 2. **Remove `STAFF` role (keep only `ADMIN` and `CUSTOMER`):** Remove `STAFF` across `01_schema.sql` (`CHK_USERS_role` + idempotent migration), `02_seed.sql` (`staff@bk88.vn`), `security.py`, `bookings.py`, `payments.py`, frontend (`lib/api.ts`, `lib/payments.ts`, `Dashboard.tsx`, `AdminDashboard.tsx`, `PaymentLedgerModal.tsx`, `BookingDialog.tsx` — rename `Staff & revenue` / `Staff` to `Admin & revenue` / `Admin`), tests, and docs.
 3. **Pitch management CRUD (`FIELDS`):** No Admin UI or write routes (`POST /api/fields` returns `405`) to add, edit, or deactivate courts.
-4. **Remaining roadmap & spec items (`SPEC.md` §2):** Maintenance schedule UI (PR 4), walk-in desk booking (PR 5), dynamic pricing rules CRUD, weekly recurring bookings, invoices/receipts.
+4. **Remaining roadmap & spec items (`SPEC.md` §2):** Walk-in desk booking (PR 5), dynamic pricing rules CRUD, weekly recurring bookings, invoices/receipts.
 
 ## Known issues & bugs
 
@@ -45,7 +45,13 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 Newest first.
 
-### 2026-12-22 · Admin revenue & utilization charts (branch `feat/admin-analytics-charts`)
+### 2026-12-22 · Maintenance schedule & slot reasons (branch `feat/maintenance-schedule`)
+
+- Backend: added Admin-only `/api/maintenance` (`GET`, `POST`, `DELETE`) in `backend/app/routers/maintenance.py` with `UPDLOCK, HOLDLOCK` overlap checks and `trg_maintenance_no_booking_overlap` (`50001`) mapped to `409`. Separated slot state `"maintenance"` (with optional `reason`) from `"taken"` in `scheduling.py`, and included the maintenance reason in `409` booking refusals.
+- Frontend: added `MaintenancePanel` in `AdminDashboard` (Admin only, create/filter/remove with confirmation), separated `maintenance` bars in `DayStrip` / `PitchCard`, and added a clear maintenance reason notice box + slot cells in `BookingDialog` (live + offline via `lib/maintenance.ts`).
+- Checked: backend pytest 28 passed / 38 skipped (no local SQL Server; new DB test added in `test_booking_api.py`), frontend vitest 115/115, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server run and Chrome walkthrough (`1440×900` / `390×844`).
+
+### 2026-12-22 · Admin revenue & utilization charts (branch `feat/admin-analytics-charts`, PR #24)
 
 - Admin analytics (`AdminAnalyticsPanel`, `lib/analytics.ts`): added a 7 / 30 / 90-day period switcher calling `GET /api/reports/revenue?days=7|30|90`, a pure-SVG daily net revenue bar chart (`vw_revenue_daily`, densifying quiet days to 0 and supporting hover/keyboard inspection and negative refund days), and CSS court utilization bars (`vw_field_utilization`, showing `avg_utilization_pct` and `booked_hours`), with zero chart libraries.
 - Fixed `Top pitches by revenue` amount wrapping (`shrink-0 whitespace-nowrap`).
@@ -73,7 +79,3 @@ Newest first.
 - Customers: mapped `pending_deposit_amount` / `pending_deposit_method` so `My bookings` displays **Deposit pending** instead of **Unpaid**, and added an expandable **Payment history** ledger on every booking plate.
 - Offline demo: deposit requests, confirmation, settlement, refunds, and customer payment history run on a shared offline ledger (`lib/payments.ts`) synced with the sample revenue report.
 - Checked: frontend vitest 92/92, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server API flow and browser check at `1440×900` / `390×844`.
-
-### 2026-12-22 · Live QA audit & open backlog refresh
-
-- Audited all 12 feature flows against live SQL Server and consolidated open scope items (2 payment methods: `CASH` & `BANK_TRANSFER`; 2 roles: `ADMIN` & `CUSTOMER`; `FIELDS` CRUD) and verified bugs in `CURRENT.md` and `report.docx`.

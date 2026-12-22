@@ -1,3 +1,5 @@
+import type { ApiMaintenance } from './api'
+import { findSlotMaintenance } from './maintenance'
 import {
   addDays,
   endTimeOf,
@@ -18,18 +20,20 @@ export const PRIME_SURCHARGE = 0.15
 /** The app's business timezone; "today" is always computed in this zone. */
 export const APP_TIME_ZONE = 'Asia/Ho_Chi_Minh'
 
-export type SlotState = 'free' | 'taken' | 'past'
+export type SlotState = 'free' | 'taken' | 'maintenance' | 'past'
 
 export type Slot = {
   start: string
   end: string
   state: SlotState
   price: number
+  reason?: string
 }
 
 export type BookingConflict =
   | { kind: 'past' }
   | { kind: 'taken'; start: string }
+  | { kind: 'maintenance'; start: string; reason?: string }
   | { kind: 'closing'; start: string }
 
 export type PriceBreakdown = {
@@ -146,6 +150,8 @@ export type DaySummary = {
   freeHours: number
   /** Free time from PRIME_START_HOUR on, when most teams want to play. */
   eveningFreeHours: number
+  /** Hours blocked by scheduled maintenance on this day. */
+  maintenanceHours: number
   /** Every slot has started: the pitch is closed for the rest of today. */
   closed: boolean
 }
@@ -155,7 +161,12 @@ export function summarizeDay(pitch: Pitch, states: SlotState[]): DaySummary {
   const starts = buildSlots(pitch)
   let free = 0
   let evening = 0
+  let maintenance = 0
   states.forEach((state, index) => {
+    if (state === 'maintenance') {
+      maintenance += 1
+      return
+    }
     if (state !== 'free') return
     free += 1
     if (starts[index] !== undefined && isPrimeTime(starts[index])) evening += 1
@@ -164,6 +175,7 @@ export function summarizeDay(pitch: Pitch, states: SlotState[]): DaySummary {
   return {
     freeHours: free * hours,
     eveningFreeHours: evening * hours,
+    maintenanceHours: maintenance * hours,
     closed: states.length > 0 && states.every((state) => state === 'past'),
   }
 }
@@ -211,6 +223,8 @@ export function getSlotStates(
   nowHour: number,
   /** Sample bookings already on the pitch. Defaults to the catalogue's for today only. */
   sampleTaken: string[] = date === todayISOIn(APP_TIME_ZONE) ? pitch.takenSlots : [],
+  /** Optional offline maintenance windows blocking slots separately from bookings. */
+  maintenanceWindows: readonly ApiMaintenance[] = [],
 ): Slot[] {
   const taken = new Set<string>(sampleTaken)
   bookings
@@ -231,11 +245,20 @@ export function getSlotStates(
 
   return buildSlots(pitch).map((start) => {
     const end = endTimeOf(start, SLOT_MINUTES / 60)
-    const state: SlotState = isPast(start, date, nowHour)
-      ? 'past'
-      : taken.has(start)
-        ? 'taken'
-        : 'free'
+    if (isPast(start, date, nowHour)) {
+      return { start, end, state: 'past', price: slotPrice(pitch, start) }
+    }
+    const maint = findSlotMaintenance(pitch.id, date, start, end, maintenanceWindows)
+    if (maint) {
+      return {
+        start,
+        end,
+        state: 'maintenance',
+        price: slotPrice(pitch, start),
+        ...(maint.description ? { reason: maint.description } : {}),
+      }
+    }
+    const state: SlotState = taken.has(start) ? 'taken' : 'free'
     return { start, end, state, price: slotPrice(pitch, start) }
   })
 }
@@ -288,6 +311,9 @@ export function findConflict(
     const slotStart = fromDecimalHours(minute / 60)
     const slot = slots.find((candidate) => candidate.start === slotStart)
     if (!slot || slot.state !== 'free') {
+      if (slot?.state === 'maintenance') {
+        return { kind: 'maintenance', start: slotStart, reason: slot.reason }
+      }
       return { kind: 'taken', start: slotStart }
     }
   }

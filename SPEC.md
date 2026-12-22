@@ -45,9 +45,9 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - Free times by date.
 - Booking a pitch with services and a deposit request (with follow-up recovery in "My bookings" if extras or deposit fail).
 - The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, and inspecting payment history.
-- The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, top pitches and top customers (ADMIN only).
+- The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, maintenance schedule management (blocking bookings in both directions and showing reasons to players), top pitches and top customers (ADMIN only).
 
-**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, staff management, promotions, an occupancy heatmap, invoices and receipts.
+**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, staff management, promotions, an occupancy heatmap, invoices and receipts.
 
 ### 2.1 Operating Context
 - Slots are on a 30-minute grid. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
@@ -265,6 +265,8 @@ flowchart LR
 | `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner / Staff / Admin |
 | `POST` | `/api/payments` | Request or confirm a deposit, record settlement, or refund | Owner requests deposits. Staff/Admin confirm deposits and record settlement. Admin issues refunds. |
 | `GET` | `/api/bookings/{id}/payments` | List a booking's payments | Owner / Staff / Admin |
+| `GET`, `POST` | `/api/maintenance` | List or schedule pitch maintenance windows (409 on booking overlap) | Admin |
+| `DELETE` | `/api/maintenance/{id}` | Remove a scheduled maintenance window | Admin |
 | `GET` | `/api/reports/revenue` | Aggregate revenue & utilization analytics | Admin |
 | `GET` | `/api/health` | Service status and auth mode | Public |
 

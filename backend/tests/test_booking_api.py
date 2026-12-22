@@ -136,7 +136,7 @@ def test_field_availability_counts(client, seeded):
     assert entry["total"] == 34          # 06:00 -> 23:00 = 17h = 34 slots
     assert entry["free"] == 34 - 8
     assert len(entry["states"]) == 34
-    assert entry["states"][4:12] == ["taken"] * 8  # 08:00-12:00 maintenance
+    assert entry["states"][4:12] == ["maintenance"] * 8  # 08:00-12:00 maintenance
     assert len(entry["prices"]) == 34
     assert entry["prices"][0] == 200000.0
     assert entry["prices"][-1] == 230000.0
@@ -223,6 +223,14 @@ def test_maintenance_window_blocks_booking(client, seeded):
     )
     assert response.status_code == 409
     assert "maintenance" in response.json()["detail"]
+    assert "Repainting" in response.json()["detail"]
+
+    grid = client.get(
+        f"/api/fields/{seeded['maint_field_id']}/availability?date={TOMORROW.isoformat()}"
+    ).json()["slots"]
+    slot_10 = next(slot for slot in grid if slot["start"] == "10:00")
+    assert slot_10["state"] == "maintenance"
+    assert slot_10["reason"] == "Repainting"
 
 
 def test_off_grid_and_past_closing_rejected(client, seeded):
@@ -630,3 +638,113 @@ def test_full_settlement_invalidates_pending_deposit(client, seeded):
     after = client.get("/api/bookings?scope=all", headers=staff_headers).json()[0]
     assert after["pending_deposit_amount"] == 0
     assert after["paid_amount"] == booking.json()["total_amount"]
+
+
+# ---- maintenance schedule API (Admin only) ----
+
+
+def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
+    admin = make_user(client, "maint-admin@bk88.vn", role="ADMIN")
+    staff = make_user(client, "maint-staff@bk88.vn", role="STAFF")
+    customer = make_user(client, "maint-customer@bk88.vn")
+
+    # Non-admin roles cannot list, create, or delete maintenance schedules
+    for actor in (staff, customer):
+        headers = auth(actor["token"])
+        assert client.get("/api/maintenance", headers=headers).status_code == 403
+        assert client.post(
+            "/api/maintenance",
+            headers=headers,
+            json={
+                "field_id": seeded["field_id"],
+                "start_datetime": f"{TOMORROW.isoformat()}T14:00:00",
+                "end_datetime": f"{TOMORROW.isoformat()}T16:00:00",
+            },
+        ).status_code == 403
+
+    admin_headers = auth(admin["token"])
+    initial = client.get("/api/maintenance", headers=admin_headers)
+    assert initial.status_code == 200
+    assert len(initial.json()) == 1
+    assert initial.json()[0]["description"] == "Repainting"
+
+    # 1. Customer books 18:00-19:30 -> Admin tries to schedule maintenance over it -> 409
+    booking = client.post(
+        "/api/bookings",
+        headers=auth(customer["token"]),
+        json={
+            "field_id": seeded["field_id"],
+            "booking_date": TOMORROW.isoformat(),
+            "start_time": "18:00",
+            "duration_minutes": 90,
+        },
+    )
+    assert booking.status_code == 201, booking.text
+    conflict = client.post(
+        "/api/maintenance",
+        headers=admin_headers,
+        json={
+            "field_id": seeded["field_id"],
+            "start_datetime": f"{TOMORROW.isoformat()}T19:00:00",
+            "end_datetime": f"{TOMORROW.isoformat()}T21:00:00",
+            "description": "Floodlight swap",
+        },
+    )
+    assert conflict.status_code == 409
+    assert "Slot conflict" in conflict.json()["detail"]
+
+    # 2. Admin schedules maintenance on a free window 14:00-16:00 -> 201
+    created = client.post(
+        "/api/maintenance",
+        headers=admin_headers,
+        json={
+            "field_id": seeded["field_id"],
+            "start_datetime": f"{TOMORROW.isoformat()}T14:00:00",
+            "end_datetime": f"{TOMORROW.isoformat()}T16:00:00",
+            "description": "Goal net replacement",
+            "cost": 250000,
+        },
+    )
+    assert created.status_code == 201, created.text
+    mid = created.json()["id"]
+    assert created.json()["description"] == "Goal net replacement"
+    assert created.json()["cost"] == 250000.0
+
+    # Customer sees maintenance state + reason and is blocked with 409 when booking 14:30-15:30
+    slots = client.get(
+        f"/api/fields/{seeded['field_id']}/availability?date={TOMORROW.isoformat()}"
+    ).json()["slots"]
+    slot_1430 = next(slot for slot in slots if slot["start"] == "14:30")
+    assert slot_1430["state"] == "maintenance"
+    assert slot_1430["reason"] == "Goal net replacement"
+
+    blocked = client.post(
+        "/api/bookings",
+        headers=auth(customer["token"]),
+        json={
+            "field_id": seeded["field_id"],
+            "booking_date": TOMORROW.isoformat(),
+            "start_time": "14:30",
+            "duration_minutes": 60,
+        },
+    )
+    assert blocked.status_code == 409
+    assert "Goal net replacement" in blocked.json()["detail"]
+
+    # 3. Deleting the maintenance window frees the slots and allows booking
+    deleted = client.delete(f"/api/maintenance/{mid}", headers=admin_headers)
+    assert deleted.status_code == 200
+    assert deleted.json() == {"deleted": mid}
+    assert client.delete(f"/api/maintenance/{mid}", headers=admin_headers).status_code == 404
+
+    reopened = client.post(
+        "/api/bookings",
+        headers=auth(customer["token"]),
+        json={
+            "field_id": seeded["field_id"],
+            "booking_date": TOMORROW.isoformat(),
+            "start_time": "14:30",
+            "duration_minutes": 60,
+        },
+    )
+    assert reopened.status_code == 201
