@@ -18,9 +18,20 @@ import {
   fieldsApi,
   paymentsApi,
   servicesApi,
+  type ApiBooking,
+  type ApiPayment,
   type ApiServiceItem,
   type AuthSession,
 } from '../lib/api'
+import {
+  DEPOSIT_SHARE,
+  applyOfflinePayment,
+  bookingNumericId,
+  failPendingPayments,
+  seedSamplePayments,
+  syncApiBookingWithPayments,
+  syncBookingWithPayments,
+} from '../lib/payments'
 import { CalendarIcon, PinIcon, SearchIcon } from '../components/ui/Icons'
 import { ToastStack } from '../components/ui/Toast'
 import type { ToastMessage, ToastTone } from '../components/ui/Toast'
@@ -49,6 +60,8 @@ import {
 } from '../lib/format'
 import type {
   Booking,
+  PaymentMethod,
+  PaymentType,
   Pitch,
   PitchType,
   PriceRange,
@@ -156,8 +169,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [dialogError, setDialogError] = useState<string | null>(null)
   // A confirmed booking: the dialog turns into its recorded plate until closed.
   const [issued, setIssued] = useState<IssuedTicket | null>(null)
-  // Offline demo: keep staff desk status changes across tab/date switches.
-  const [sampleOverrides, setSampleOverrides] = useState<Record<number, string>>({})
+  // Offline demo: keep staff desk status & payment changes across tab/date switches.
+  // Payment overrides are keyed by `${booking_date}:${booking_id}` so different days'
+  // generated sample serials (BK-2000…) never collide while user bookings persist.
+  const [sampleOverrides, setSampleOverrides] = useState<Record<string, string>>({})
+  const [samplePaymentOverrides, setSamplePaymentOverrides] = useState<
+    Record<string, ApiPayment[]>
+  >({})
 
   const refreshBookings = async (knownPitches = livePitches) => {
     if (!token || token === 'demo') return
@@ -460,17 +478,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         }
 
         let latest = created
+        let depositAmount = 0
         let postCreateWarning: string | null = null
         try {
           for (const extra of extras) {
             latest = await bookingsApi.addService(token, created.booking_id, extra.serviceId, extra.quantity)
           }
           if (payment.deposit) {
-            await paymentsApi.record(token, {
+            const createdDeposit = await paymentsApi.record(token, {
               booking_id: created.booking_id,
               payment_type: 'DEPOSIT',
-              payment_method: payment.method as 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD',
+              payment_method: payment.method,
             })
+            depositAmount = createdDeposit.amount
           }
         } catch (error) {
           if (error instanceof ApiError && error.status === 401) {
@@ -492,6 +512,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           durationHours,
           total: latest.total_amount,
           status: latest.status,
+          ...(depositAmount > 0 ? { depositAmount } : {}),
         })
         if (postCreateWarning) {
           pushToast(
@@ -523,8 +544,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       1000,
       ...bookings.map((item) => Number(item.id.slice(3))).filter(Number.isFinite),
     )
+    const nextSerial = lastSerial + 1
+    const depositAmount = payment.deposit ? Math.round(price * DEPOSIT_SHARE) : 0
     const booking: Booking = {
-      id: `BK-${lastSerial + 1}`,
+      id: `BK-${nextSerial}`,
       pitchId: pitch.id,
       pitchName: pitch.name,
       address: pitch.address,
@@ -536,13 +559,41 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       durationHours,
       pricePerHour: pitch.pricePerHour,
       total: price,
+      paidAmount: 0,
+      ...(depositAmount > 0
+        ? { pendingDepositAmount: depositAmount, pendingDepositMethod: payment.method }
+        : {}),
       // Like the API: a new booking waits for the desk to confirm it.
       status: 'PENDING',
       createdAt: new Date().toISOString(),
     }
 
     setBookings((current) => [...current, booking])
-    setIssued({ serial: booking.id, start, durationHours, total: price, status: 'PENDING' })
+    setSamplePaymentOverrides((current) => ({
+      ...current,
+      [`${date}:${nextSerial}`]:
+        depositAmount > 0
+          ? [
+              {
+                id: nextSerial * 100 + 1,
+                booking_id: nextSerial,
+                amount: depositAmount,
+                payment_type: 'DEPOSIT',
+                payment_method: payment.method,
+                payment_status: 'PENDING',
+                paid_at: null,
+              },
+            ]
+          : [],
+    }))
+    setIssued({
+      serial: booking.id,
+      start,
+      durationHours,
+      total: price,
+      status: 'PENDING',
+      ...(depositAmount > 0 ? { depositAmount } : {}),
+    })
   }
 
   const cancelBooking = (booking: Booking) => {
@@ -571,11 +622,27 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       })()
       return
     }
+    const numericId = bookingNumericId(booking)
     setBookings((current) =>
       current.map((item) =>
-        item.id === booking.id ? { ...item, status: 'CANCELLED' } : item,
+        item.id === booking.id
+          ? {
+              ...item,
+              status: 'CANCELLED',
+              pendingDepositAmount: undefined,
+              pendingDepositMethod: null,
+            }
+          : item,
       ),
     )
+    if (numericId !== null) {
+      const paymentKey = `${booking.date}:${numericId}`
+      setSamplePaymentOverrides((current) =>
+        current[paymentKey]
+          ? { ...current, [paymentKey]: failPendingPayments(current[paymentKey]) }
+          : current,
+      )
+    }
     pushToast(
       'info',
       'Booking cancelled',
@@ -629,6 +696,50 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             ? bookingSerials[0]
             : `${bookingSerials[0]} — ${bookingSerials[bookingSerials.length - 1]}`
         : 'Desk schedule · 06:00–23:00 (ICT)'
+
+  const sampleSchedule = useMemo(() => {
+    const baseRows = sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today).map(
+      (row) => {
+        const statusOverride = sampleOverrides[`${row.booking_date}:${row.booking_id}`]
+        return statusOverride ? { ...row, status: statusOverride } : row
+      },
+    )
+    const seeded = seedSamplePayments(baseRows)
+    const paymentsByBooking: Record<number, ApiPayment[]> = {}
+    for (const row of baseRows) {
+      const key = `${row.booking_date}:${row.booking_id}`
+      paymentsByBooking[row.booking_id] =
+        samplePaymentOverrides[key] ?? seeded[row.booking_id] ?? []
+    }
+    const rows = baseRows.map((row) =>
+      syncApiBookingWithPayments(row, paymentsByBooking[row.booking_id]),
+    )
+    return { rows, paymentsByBooking }
+  }, [activePitches, bookings, adminDate, nowHour, today, sampleOverrides, samplePaymentOverrides])
+
+  const recordSamplePayment = (
+    row: ApiBooking,
+    input: {
+      payment_type: PaymentType
+      amount?: number
+      payment_method?: PaymentMethod
+    },
+  ) => {
+    const existing = sampleSchedule.paymentsByBooking[row.booking_id] ?? []
+    const { payments: nextPayments } = applyOfflinePayment(
+      existing,
+      row,
+      input,
+      session?.user.role ?? 'ADMIN',
+    )
+    const key = `${row.booking_date}:${row.booking_id}`
+    setSamplePaymentOverrides((current) => ({ ...current, [key]: nextPayments }))
+    setBookings((current) =>
+      current.map((item) =>
+        item.id === `BK-${row.booking_id}` ? syncBookingWithPayments(item, nextPayments) : item,
+      ),
+    )
+  }
 
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
 
@@ -1061,20 +1172,42 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     role={session?.user.role ?? 'CUSTOMER'}
                     date={adminDate}
                     sample={{
-                      rows: sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today).map(
-                        (row) =>
-                          sampleOverrides[row.booking_id]
-                            ? { ...row, status: sampleOverrides[row.booking_id] }
-                            : row,
-                      ),
+                      rows: sampleSchedule.rows,
+                      paymentsByBooking: sampleSchedule.paymentsByBooking,
                       onStatusChange: (bookingId, nextStatus) => {
-                        setSampleOverrides((current) => ({ ...current, [bookingId]: nextStatus }))
+                        const targetRow = sampleSchedule.rows.find(
+                          (row) => row.booking_id === bookingId,
+                        )
+                        const key = `${targetRow?.booking_date ?? adminDate}:${bookingId}`
+                        setSampleOverrides((current) => ({ ...current, [key]: nextStatus }))
+                        if (nextStatus === 'CANCELLED') {
+                          const existing = sampleSchedule.paymentsByBooking[bookingId]
+                          if (existing) {
+                            const updatedPayments = failPendingPayments(existing)
+                            setSamplePaymentOverrides((current) => ({
+                              ...current,
+                              [key]: updatedPayments,
+                            }))
+                            setBookings((current) =>
+                              current.map((item) =>
+                                item.id === `BK-${bookingId}`
+                                  ? syncBookingWithPayments(
+                                      { ...item, status: nextStatus },
+                                      updatedPayments,
+                                    )
+                                  : item,
+                              ),
+                            )
+                            return
+                          }
+                        }
                         setBookings((current) =>
                           current.map((item) =>
                             item.id === `BK-${bookingId}` ? { ...item, status: nextStatus } : item,
                           ),
                         )
                       },
+                      onRecordPayment: recordSamplePayment,
                       buildReport: (rows) =>
                         sampleReport(
                           rows.filter((row) => row.booking_date === adminDate),
@@ -1094,6 +1227,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   bookings={bookings}
                   onCancel={cancelBooking}
                   onBrowse={() => setTab('pitches')}
+                  token={apiUp && token && token !== 'demo' ? token : null}
+                  offlinePayments={sampleSchedule.paymentsByBooking}
+                  onUnauthorized={onLogout}
                 />
               </section>
             )}

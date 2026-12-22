@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ApiError, paymentsApi, type ApiPayment } from '../lib/api'
 import { APP_TIME_ZONE, canCancelBooking } from '../lib/booking'
 import {
   formatCurrency,
@@ -9,7 +10,13 @@ import {
   toDecimalHours,
   todayISOIn,
 } from '../lib/format'
+import {
+  bookingNumericId,
+  computeBalanceDue,
+  describeBookingPayment,
+} from '../lib/payments'
 import type { Booking } from '../lib/types'
+import { PaymentHistoryList } from './PaymentHistoryList'
 import { EmptyState } from './ui/Badge'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
 import { Select } from './ui/Field'
@@ -23,6 +30,12 @@ type MyBookingsProps = {
   bookings: Booking[]
   onCancel: (booking: Booking) => void
   onBrowse: () => void
+  /** Live API token (null when running in offline demo mode). */
+  token?: string | null
+  /** Offline demo payment records keyed by numeric booking id. */
+  offlinePayments?: Record<number, ApiPayment[]>
+  /** Live mode: called when the API rejects the token with 401. */
+  onUnauthorized?: () => void
 }
 
 type Sort = 'soonest' | 'latest' | 'price'
@@ -33,17 +46,37 @@ const TOOLS_FROM = 4
 const isVoid = (booking: Booking) =>
   booking.status === 'CANCELLED' || booking.status === 'NO_SHOW'
 
-function paymentSummary(booking: Booking): string | null {
-  if (booking.paidAmount === undefined) return null
-  if (booking.paidAmount <= 0) return 'Unpaid'
-  if (booking.paidAmount >= booking.total) return 'Paid in full'
-  return `Deposit ${formatCurrency(booking.paidAmount)}`
+const paymentToneClass = {
+  pending: 'text-prime-ink',
+  paid: 'text-brand-strong',
+  partial: 'text-ink',
+  unpaid: 'text-ink',
+} as const
+
+function bookingPaymentSummary(booking: Booking) {
+  if (booking.paidAmount === undefined && !booking.pendingDepositAmount) return null
+  return describeBookingPayment({
+    totalAmount: booking.total,
+    paidAmount: booking.paidAmount ?? 0,
+    pendingDepositAmount: isVoid(booking) ? 0 : booking.pendingDepositAmount,
+  })
 }
 
-export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
+export function MyBookings({
+  bookings,
+  onCancel,
+  onBrowse,
+  token = null,
+  offlinePayments,
+  onUnauthorized,
+}: MyBookingsProps) {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('soonest')
   const [pendingCancel, setPendingCancel] = useState<string | null>(null)
+  const [expandedPayments, setExpandedPayments] = useState<Record<string, boolean>>({})
+  const [livePayments, setLivePayments] = useState<Record<number, ApiPayment[]>>({})
+  const [loadingPayments, setLoadingPayments] = useState<Record<number, boolean>>({})
+  const [paymentErrors, setPaymentErrors] = useState<Record<number, string | null>>({})
   // Focus targets for the cancel flow, so keyboard users never drop to <body>.
   const [returnFocusId, setReturnFocusId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -51,6 +84,38 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
   const upcomingHeadingRef = useRef<HTMLHeadingElement>(null)
   const cancelledIdRef = useRef<string | null>(null)
   const [cancelledOne, setCancelledOne] = useState(false)
+
+  const fetchBookingPayments = useCallback(
+    async (dbId: number) => {
+      if (!token) return
+      setLoadingPayments((current) => ({ ...current, [dbId]: true }))
+      setPaymentErrors((current) => ({ ...current, [dbId]: null }))
+      try {
+        const items = await paymentsApi.listForBooking(token, dbId)
+        setLivePayments((current) => ({ ...current, [dbId]: items }))
+      } catch (cause) {
+        if (cause instanceof ApiError && cause.status === 401) {
+          onUnauthorized?.()
+          return
+        }
+        setPaymentErrors((current) => ({
+          ...current,
+          [dbId]: cause instanceof Error ? cause.message : 'Could not load payment history.',
+        }))
+      } finally {
+        setLoadingPayments((current) => ({ ...current, [dbId]: false }))
+      }
+    },
+    [token, onUnauthorized],
+  )
+
+  const togglePaymentHistory = (booking: Booking) => {
+    const willOpen = !expandedPayments[booking.id]
+    setExpandedPayments((current) => ({ ...current, [booking.id]: willOpen }))
+    if (willOpen && token && booking.dbId !== undefined) {
+      void fetchBookingPayments(booking.dbId)
+    }
+  }
 
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000))
   useEffect(() => {
@@ -122,7 +187,19 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
     const confirming = pendingCancel === booking.id
     const voided = isVoid(booking)
     const over = isOver(booking)
-    const payment = paymentSummary(booking)
+    const payment = bookingPaymentSummary(booking)
+    const historyOpen = Boolean(expandedPayments[booking.id])
+    const numericId = bookingNumericId(booking)
+    const isLiveBooking = Boolean(token && booking.dbId !== undefined)
+    const historyItems = isLiveBooking
+      ? livePayments[booking.dbId!]
+      : numericId !== null
+        ? (offlinePayments?.[numericId] ?? [])
+        : []
+    const historyLoading = isLiveBooking && Boolean(loadingPayments[booking.dbId!])
+    const historyError = isLiveBooking ? (paymentErrors[booking.dbId!] ?? null) : null
+    const paidAmount = booking.paidAmount ?? 0
+    const balanceDue = computeBalanceDue(booking.total, paidAmount)
     const [weekday, ...dayMonth] = formatDate(booking.date).split(' ')
     return (
       <li key={booking.id}>
@@ -174,7 +251,11 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                   />
                 </PlateField>
                 <PlateField label="Total">{formatCurrency(booking.total)}</PlateField>
-                {payment && <PlateField label="Payment">{payment}</PlateField>}
+                {payment && (
+                  <PlateField label="Payment">
+                    <span className={paymentToneClass[payment.tone]}>{payment.label}</span>
+                  </PlateField>
+                )}
                 {booking.services && booking.services.length > 0 && (
                   <PlateField label="Extras">
                     {booking.services.map((item) => `${item.quantity}× ${item.name}`).join(' · ')}
@@ -192,6 +273,7 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                       autoFocus
                       onClick={() => {
                         cancelledIdRef.current = booking.id
+                        setExpandedPayments((current) => ({ ...current, [booking.id]: false }))
                         onCancel(booking)
                         setPendingCancel(null)
                         setCancelledOne(true)
@@ -224,6 +306,52 @@ export function MyBookings({ bookings, onCancel, onBrowse }: MyBookingsProps) {
                     Cancel booking
                   </button>
                 )}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 border-t border-line pt-2.5">
+            <button
+              type="button"
+              aria-expanded={historyOpen}
+              aria-controls={`payment-history-${booking.id}`}
+              onClick={() => togglePaymentHistory(booking)}
+              className={buttonClass('link')}
+            >
+              {historyOpen ? 'Hide payment history' : 'Payment history'}
+            </button>
+
+            {historyOpen && (
+              <div
+                id={`payment-history-${booking.id}`}
+                className="mt-2.5 rounded-[2px] border border-line bg-plate-tint p-3.5"
+              >
+                <dl className="grid grid-cols-2 gap-3 border-b border-line pb-2.5 text-xs tabular-nums sm:grid-cols-3">
+                  <div className="min-w-0">
+                    <dt className="field-label">Total</dt>
+                    <dd className="mt-0.5 font-semibold text-ink">
+                      {formatCurrency(booking.total)}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="field-label">Paid</dt>
+                    <dd className="mt-0.5 font-semibold text-ink">{formatCurrency(paidAmount)}</dd>
+                  </div>
+                  <div className="col-span-2 min-w-0 sm:col-span-1">
+                    <dt className="field-label">Remaining</dt>
+                    <dd className="mt-0.5 font-semibold text-ink">{formatCurrency(balanceDue)}</dd>
+                  </div>
+                </dl>
+                <div className="mt-2.5">
+                  <PaymentHistoryList
+                    payments={historyItems}
+                    loading={historyLoading}
+                    error={historyError}
+                    onRetry={() => {
+                      if (booking.dbId !== undefined) void fetchBookingPayments(booking.dbId)
+                    }}
+                  />
+                </div>
               </div>
             )}
           </div>

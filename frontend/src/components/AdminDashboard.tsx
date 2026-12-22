@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ApiError,
   apiBookingToBooking,
@@ -6,6 +6,7 @@ import {
   paymentsApi,
   reportsApi,
   type ApiBooking,
+  type ApiPayment,
   type ApiReport,
 } from '../lib/api'
 import {
@@ -18,6 +19,9 @@ import {
   todayISOIn,
 } from '../lib/format'
 import { APP_TIME_ZONE } from '../lib/booking'
+import { describeBookingPayment, paymentMethodLabel } from '../lib/payments'
+import type { PaymentMethod, PaymentType } from '../lib/types'
+import { PaymentLedgerModal } from './PaymentLedgerModal'
 import { EmptyState } from './ui/Badge'
 import { Select } from './ui/Field'
 import { StatusMark } from './ui/StatusMark'
@@ -31,14 +35,23 @@ type AdminDashboardProps = {
   role: string
   /** The "Day" date; the bookings table defaults to this day. */
   date: string
-  /** Live mode: called after a booking status update so parent views stay in sync. */
+  /** Live mode: called after a booking status or payment update so parent views stay in sync. */
   onStatusChanged?: () => void
   /** Live mode: called when the API rejects the token with 401. */
   onUnauthorized?: () => void
   sample?: {
     rows: ApiBooking[]
+    paymentsByBooking: Record<number, ApiPayment[]>
     buildReport: (rows: ApiBooking[]) => ApiReport
     onStatusChange?: (bookingId: number, status: string) => void
+    onRecordPayment?: (
+      booking: ApiBooking,
+      input: {
+        payment_type: PaymentType
+        amount?: number
+        payment_method?: PaymentMethod
+      },
+    ) => void
   }
 }
 
@@ -59,23 +72,22 @@ const NEXT_STEP: Record<string, { status: string; label: string }> = {
 // Statuses that end a booking for good: ask before applying them.
 const FINAL = new Set(['CANCELLED', 'NO_SHOW'])
 
-const DEPOSIT_METHOD_LABELS = {
-  CASH: 'Cash',
-  BANK_TRANSFER: 'Bank transfer',
-  E_WALLET: 'E-wallet',
-  CARD: 'Card',
+const paymentToneClass = {
+  pending: 'font-medium text-prime-ink',
+  paid: 'font-medium text-brand-strong',
+  partial: 'text-ink-muted',
+  unpaid: 'text-ink-muted',
+} as const
+
+function paymentSummary(row: ApiBooking) {
+  return describeBookingPayment({
+    totalAmount: row.total_amount,
+    paidAmount: row.paid_amount,
+    pendingDepositAmount: FINAL.has(row.status) ? 0 : row.pending_deposit_amount,
+  })
 }
 
-function paymentNote(row: ApiBooking): string {
-  if (row.pending_deposit_amount) {
-    return `Deposit pending · ${formatCurrency(row.pending_deposit_amount)}`
-  }
-  if (row.paid_amount <= 0) return 'Unpaid'
-  if (row.paid_amount >= row.total_amount) return 'Paid in full'
-  return `Deposit ${formatCurrency(row.paid_amount)}`
-}
-
-/** Staff/Admin command centre: booking lifecycle + revenue analytics. */
+/** Staff/Admin command centre: booking lifecycle, payment ledger + revenue analytics. */
 export function AdminDashboard({
   token,
   role,
@@ -84,7 +96,7 @@ export function AdminDashboard({
   onUnauthorized,
   sample,
 }: AdminDashboardProps) {
-  const [rows, setRows] = useState<ApiBooking[]>(sample?.rows ?? [])
+  const [liveRows, setLiveRows] = useState<ApiBooking[]>([])
   const [liveReport, setLiveReport] = useState<ApiReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
@@ -92,6 +104,19 @@ export function AdminDashboard({
   const [onlyPending, setOnlyPending] = useState(false)
   const [confirming, setConfirming] = useState<{ id: number; status: string } | null>(null)
 
+  // Payments modal state
+  const [paymentBookingId, setPaymentBookingId] = useState<number | null>(null)
+  const [paymentHistory, setPaymentHistory] = useState<{
+    bookingId: number
+    items: ApiPayment[]
+  } | null>(null)
+  const [paymentLoading, setPaymentLoading] = useState(false)
+  const [paymentHistoryError, setPaymentHistoryError] = useState<string | null>(null)
+  const [paymentActionError, setPaymentActionError] = useState<string | null>(null)
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false)
+  const paymentRequestSeq = useRef(0)
+
+  const rows = sample ? sample.rows : liveRows
   const isAdmin = role === 'ADMIN'
   const today = todayISOIn(APP_TIME_ZONE)
   const nowHour = nowHourIn(APP_TIME_ZONE)
@@ -114,7 +139,7 @@ export function AdminDashboard({
   const load = useCallback(async () => {
     if (!token) return
     try {
-      setRows(await bookingsApi.all(token))
+      setLiveRows(await bookingsApi.all(token))
       if (isAdmin) setLiveReport(await reportsApi.revenue(token, 30))
       setError(null)
     } catch (cause) {
@@ -131,45 +156,210 @@ export function AdminDashboard({
     void load()
   }, [load])
 
+  const loadPaymentHistory = useCallback(
+    async (bookingId: number) => {
+      if (!token) return
+      const seq = ++paymentRequestSeq.current
+      setPaymentLoading(true)
+      setPaymentHistoryError(null)
+      try {
+        const items = await paymentsApi.listForBooking(token, bookingId)
+        if (paymentRequestSeq.current !== seq) return
+        setPaymentHistory({ bookingId, items })
+      } catch (cause) {
+        if (paymentRequestSeq.current !== seq) return
+        if (cause instanceof ApiError && cause.status === 401) {
+          onUnauthorized?.()
+          return
+        }
+        setPaymentHistoryError(
+          cause instanceof Error ? cause.message : 'Could not load payment history.',
+        )
+      } finally {
+        if (paymentRequestSeq.current === seq) setPaymentLoading(false)
+      }
+    },
+    [token, onUnauthorized],
+  )
+
+  const openPaymentsModal = (bookingId: number) => {
+    setPaymentBookingId(bookingId)
+    setPaymentActionError(null)
+    setPaymentHistoryError(null)
+    if (token) {
+      void loadPaymentHistory(bookingId)
+    }
+  }
+
+  const closePaymentsModal = () => {
+    paymentRequestSeq.current += 1
+    setPaymentBookingId(null)
+    setPaymentActionError(null)
+    setPaymentHistoryError(null)
+    setPaymentLoading(false)
+  }
+
   const report = useMemo(
     () => (sample ? sample.buildReport(rows) : liveReport),
     [sample, rows, liveReport],
   )
 
-  const confirmDeposit = async (bookingId: number) => {
-    if (!token || busyId !== null) return
-    setBusyId(bookingId)
+  const selectedPaymentBooking = useMemo(
+    () =>
+      paymentBookingId === null
+        ? null
+        : rows.find((row) => row.booking_id === paymentBookingId) ?? null,
+    [rows, paymentBookingId],
+  )
+
+  const selectedPayments = useMemo(() => {
+    if (paymentBookingId === null) return undefined
+    if (sample) return sample.paymentsByBooking[paymentBookingId] ?? []
+    return paymentHistory?.bookingId === paymentBookingId ? paymentHistory.items : undefined
+  }, [paymentBookingId, sample, paymentHistory])
+
+  const confirmDeposit = async (row: ApiBooking) => {
+    if (busyId !== null || paymentSubmitting) return
+    if (!token) {
+      setError(null)
+      setPaymentActionError(null)
+      try {
+        sample?.onRecordPayment?.(row, { payment_type: 'DEPOSIT' })
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : 'Could not confirm deposit'
+        if (paymentBookingId === row.booking_id) setPaymentActionError(message)
+        else setError(message)
+      }
+      return
+    }
+    setBusyId(row.booking_id)
+    setPaymentSubmitting(true)
     setError(null)
+    setPaymentActionError(null)
     try {
-      await paymentsApi.record(token, { booking_id: bookingId, payment_type: 'DEPOSIT' })
-      await load()
+      await paymentsApi.record(token, { booking_id: row.booking_id, payment_type: 'DEPOSIT' })
+      await Promise.all([
+        load(),
+        ...(paymentBookingId === row.booking_id ? [loadPaymentHistory(row.booking_id)] : []),
+      ])
       onStatusChanged?.()
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         onUnauthorized?.()
         return
       }
-      setError(cause instanceof Error ? cause.message : 'Could not confirm deposit')
+      const message = cause instanceof Error ? cause.message : 'Could not confirm deposit'
+      if (paymentBookingId === row.booking_id) setPaymentActionError(message)
+      else setError(message)
     } finally {
       setBusyId(null)
+      setPaymentSubmitting(false)
+    }
+  }
+
+  const recordSettlement = async (
+    row: ApiBooking,
+    input: {
+      amount: number
+      payment_type: 'FULL' | 'REMAINDER'
+      payment_method: PaymentMethod
+    },
+  ): Promise<boolean> => {
+    if (paymentSubmitting) return false
+    setPaymentActionError(null)
+    if (!token) {
+      try {
+        sample?.onRecordPayment?.(row, input)
+        return true
+      } catch (cause) {
+        setPaymentActionError(
+          cause instanceof Error ? cause.message : 'Could not record payment.',
+        )
+        return false
+      }
+    }
+    setPaymentSubmitting(true)
+    try {
+      await paymentsApi.record(token, {
+        booking_id: row.booking_id,
+        amount: input.amount,
+        payment_type: input.payment_type,
+        payment_method: input.payment_method,
+      })
+      await Promise.all([load(), loadPaymentHistory(row.booking_id)])
+      onStatusChanged?.()
+      return true
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return false
+      }
+      setPaymentActionError(
+        cause instanceof Error ? cause.message : 'Could not record payment.',
+      )
+      return false
+    } finally {
+      setPaymentSubmitting(false)
+    }
+  }
+
+  const issueRefund = async (
+    row: ApiBooking,
+    input: { amount: number; payment_method: PaymentMethod },
+  ): Promise<boolean> => {
+    if (paymentSubmitting) return false
+    setPaymentActionError(null)
+    if (!token) {
+      try {
+        sample?.onRecordPayment?.(row, {
+          payment_type: 'REFUND',
+          amount: input.amount,
+          payment_method: input.payment_method,
+        })
+        return true
+      } catch (cause) {
+        setPaymentActionError(cause instanceof Error ? cause.message : 'Could not issue refund.')
+        return false
+      }
+    }
+    setPaymentSubmitting(true)
+    try {
+      await paymentsApi.record(token, {
+        booking_id: row.booking_id,
+        amount: input.amount,
+        payment_type: 'REFUND',
+        payment_method: input.payment_method,
+      })
+      await Promise.all([load(), loadPaymentHistory(row.booking_id)])
+      onStatusChanged?.()
+      return true
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return false
+      }
+      setPaymentActionError(cause instanceof Error ? cause.message : 'Could not issue refund.')
+      return false
+    } finally {
+      setPaymentSubmitting(false)
     }
   }
 
   const depositAction = (row: ApiBooking) => {
-    if (!token || !row.pending_deposit_amount || FINAL.has(row.status)) return null
+    if (!row.pending_deposit_amount || FINAL.has(row.status)) return null
     return (
       <div className="mt-1">
         {row.pending_deposit_method && (
           <span className="block text-xs text-ink-muted">
-            {DEPOSIT_METHOD_LABELS[row.pending_deposit_method]}
+            {paymentMethodLabel(row.pending_deposit_method)}
           </span>
         )}
         <button
           type="button"
-          className={`${buttonClass('secondary', 'sm')} mt-1 min-h-11 whitespace-nowrap md:min-h-8`}
+          className={`${buttonClass('secondary', 'sm')} mt-1 whitespace-nowrap`}
           aria-label={`Confirm deposit for BK-${row.booking_id} after verifying receipt`}
-          disabled={busyId !== null}
-          onClick={() => void confirmDeposit(row.booking_id)}
+          disabled={busyId !== null || paymentSubmitting}
+          onClick={() => void confirmDeposit(row)}
         >
           Confirm deposit
         </button>
@@ -179,9 +369,6 @@ export function AdminDashboard({
 
   const changeStatus = async (bookingId: number, status: string) => {
     if (!token) {
-      setRows((current) =>
-        current.map((row) => (row.booking_id === bookingId ? { ...row, status } : row)),
-      )
       sample?.onStatusChange?.(bookingId, status)
       return
     }
@@ -230,7 +417,7 @@ export function AdminDashboard({
       {isSample && (
         <p className="border-y border-line py-2.5 font-serif text-sm italic text-ink-muted">
           Offline demo: these bookings and figures are sample data built from today&apos;s
-          schedule. Status changes stay in this browser tab.
+          schedule. Status and payment changes stay in this browser tab.
         </p>
       )}
 
@@ -364,6 +551,7 @@ export function AdminDashboard({
               {visible.map((raw) => {
                 const booking = apiBookingToBooking(raw)
                 const next = nextStep(raw)
+                const payment = paymentSummary(raw)
                 return (
                   <li key={raw.booking_id} className="flex flex-col gap-2.5 py-3">
                     <div className="flex items-center justify-between gap-2">
@@ -387,7 +575,9 @@ export function AdminDashboard({
                         <p className="whitespace-nowrap text-sm font-semibold text-ink">
                           {formatCurrency(raw.total_amount)}
                         </p>
-                        <p className="text-xs text-ink-muted">{paymentNote(raw)}</p>
+                        <p className={`text-xs ${paymentToneClass[payment.tone]}`}>
+                          {payment.label}
+                        </p>
                         {depositAction(raw)}
                       </div>
                     </div>
@@ -416,7 +606,15 @@ export function AdminDashboard({
                         </button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openPaymentsModal(raw.booking_id)}
+                          aria-label={`Payments for BK-${raw.booking_id}, ${raw.user_name}`}
+                          className={`${buttonClass('secondary', 'sm')} shrink-0`}
+                        >
+                          Payments
+                        </button>
                         {next && (
                           <button
                             type="button"
@@ -439,7 +637,7 @@ export function AdminDashboard({
                             if (FINAL.has(target)) setConfirming({ id: raw.booking_id, status: target })
                             else void changeStatus(raw.booking_id, target)
                           }}
-                          className="min-w-0 flex-1"
+                          className="min-w-28 flex-1"
                         >
                           <option value="" disabled>
                             Change…
@@ -474,6 +672,7 @@ export function AdminDashboard({
                   {visible.map((raw) => {
                     const booking = apiBookingToBooking(raw)
                     const next = nextStep(raw)
+                    const payment = paymentSummary(raw)
                     return (
                       <tr key={raw.booking_id} className="border-b border-line/70">
                         <td className="whitespace-nowrap py-2.5 pr-3 text-xs font-semibold tabular-nums tracking-[0.04em] text-ink">
@@ -489,8 +688,37 @@ export function AdminDashboard({
                           <span className="whitespace-nowrap font-semibold text-ink">
                             {formatCurrency(raw.total_amount)}
                           </span>
-                          <span className="block text-xs text-ink-muted">{paymentNote(raw)}</span>
-                          {depositAction(raw)}
+                          <span className={`block text-xs ${paymentToneClass[payment.tone]}`}>
+                            {payment.label}
+                          </span>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openPaymentsModal(raw.booking_id)}
+                              aria-label={`Payments for BK-${raw.booking_id}, ${raw.user_name}`}
+                              className={buttonClass('secondary', 'sm')}
+                            >
+                              Payments
+                            </button>
+                            {raw.pending_deposit_amount && !FINAL.has(raw.status) ? (
+                              <button
+                                type="button"
+                                className={`${buttonClass('secondary', 'sm')} whitespace-nowrap`}
+                                aria-label={`Confirm deposit for BK-${raw.booking_id} after verifying receipt`}
+                                disabled={busyId !== null || paymentSubmitting}
+                                onClick={() => void confirmDeposit(raw)}
+                              >
+                                Confirm deposit
+                              </button>
+                            ) : null}
+                          </div>
+                          {raw.pending_deposit_amount &&
+                            !FINAL.has(raw.status) &&
+                            raw.pending_deposit_method && (
+                              <span className="mt-1 block text-xs text-ink-muted">
+                                Deposit via {paymentMethodLabel(raw.pending_deposit_method)}
+                              </span>
+                            )}
                         </td>
                         <td className="py-2.5 pr-3">
                           <StatusMark status={raw.status} />
@@ -601,6 +829,22 @@ export function AdminDashboard({
           </div>
         </section>
       )}
+      <PaymentLedgerModal
+        booking={selectedPaymentBooking}
+        role={role}
+        payments={selectedPayments}
+        loading={Boolean(token) && paymentLoading}
+        error={token ? paymentHistoryError : null}
+        submitting={paymentSubmitting}
+        actionError={paymentActionError}
+        onRetry={() => {
+          if (paymentBookingId !== null) void loadPaymentHistory(paymentBookingId)
+        }}
+        onConfirmDeposit={confirmDeposit}
+        onRecordPayment={recordSettlement}
+        onRefund={issueRefund}
+        onClose={closePaymentsModal}
+      />
     </div>
   )
 }

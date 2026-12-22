@@ -33,6 +33,12 @@ export type Pitch = {
   takenSlots: string[]
 }
 
+export type PaymentType = 'DEPOSIT' | 'FULL' | 'REMAINDER' | 'REFUND'
+
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
+
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED'
+
 export type BookingLineService = {
   name: string
   quantity: number
@@ -57,6 +63,8 @@ export type Booking = {
   pricePerHour: number
   total: number
   paidAmount?: number
+  pendingDepositAmount?: number
+  pendingDepositMethod?: PaymentMethod | null
   services?: BookingLineService[]
   createdAt: string
 }
