@@ -39,6 +39,7 @@ import {
   apiLineServicesToBookingServices,
   applyOfflineAddService,
   bookingPitchAmount,
+  canCustomerAddBookingServices,
   expectedDepositAmount,
   restoreOfflineServiceStock,
   syncApiBookingWithServices,
@@ -944,6 +945,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
     const numericId = bookingNumericId(booking)
     if (numericId === null) throw new Error('Invalid booking reference.')
+    if (!canCustomerAddBookingServices(booking, today, nowHour)) {
+      throw new Error('This match has ended; services can no longer be added')
+    }
     const key = `${booking.date}:${numericId}`
     const existingLines: ApiBookingLineService[] =
       sampleServiceOverrides[key] ??
@@ -1008,6 +1012,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
     const numericId = bookingNumericId(booking)
     if (numericId === null) throw new Error('Invalid booking reference.')
+    if (!canCustomerAddBookingServices(booking, today, nowHour)) {
+      throw new Error('This match has ended; services can no longer be added')
+    }
     const key = `${booking.date}:${numericId}`
     const existingPayments = samplePaymentOverrides[key] ?? []
     const { payments: nextPayments } = applyOfflinePayment(

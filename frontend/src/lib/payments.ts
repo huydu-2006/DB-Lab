@@ -320,7 +320,9 @@ export function applyOfflinePayment(
   let method = input.payment_method
 
   if (isDeposit) {
+    // A fully refunded deposit no longer counts, so a new one is allowed.
     if (
+      paid > 0 &&
       existing.some(
         (entry) => entry.payment_type === 'DEPOSIT' && entry.payment_status === 'PAID',
       )

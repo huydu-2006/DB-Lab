@@ -1,5 +1,6 @@
 import type { ApiBooking, ApiBookingLineService, ApiPayment, ApiServiceItem } from './api'
-import { DEPOSIT_SHARE } from './payments'
+import { toDecimalHours } from './format'
+import { DEPOSIT_SHARE, computePaidAmount } from './payments'
 import type { Booking, BookingLineService } from './types'
 
 export const SERVICE_EDITABLE_STATUSES = new Set(['PENDING', 'CONFIRMED'])
@@ -7,6 +8,22 @@ export const SERVICE_EDITABLE_STATUSES = new Set(['PENDING', 'CONFIRMED'])
 /** Matches POST /api/bookings/{id}/services: services can only be added to PENDING or CONFIRMED bookings. */
 export function canAddBookingServices(status: string | undefined): boolean {
   return SERVICE_EDITABLE_STATUSES.has(status ?? 'CONFIRMED')
+}
+
+/**
+ * Matches POST /api/bookings/{id}/services for customers:
+ * only PENDING or CONFIRMED bookings whose match has not ended yet (Admin can still add post-match).
+ */
+export function canCustomerAddBookingServices(
+  booking: Pick<Booking, 'status' | 'date' | 'endTime'>,
+  today: string,
+  nowHour: number,
+): boolean {
+  if (!canAddBookingServices(booking.status)) return false
+  return (
+    booking.date > today ||
+    (booking.date === today && toDecimalHours(booking.endTime) > nowHour)
+  )
 }
 
 /**
@@ -73,7 +90,8 @@ export function expectedDepositAmount(
 
 /**
  * Customers can send (or retry) a deposit request on PENDING/CONFIRMED bookings
- * that have no settled payment and no active pending deposit request.
+ * that have no net settled balance (a fully refunded deposit allows a new one)
+ * and no active pending deposit request.
  */
 export function canRequestDeposit(
   booking: Pick<
@@ -83,13 +101,13 @@ export function canRequestDeposit(
   payments?: readonly ApiPayment[],
 ): boolean {
   if (!canAddBookingServices(booking.status)) return false
-  if ((booking.paidAmount ?? 0) > 0) return false
+  const paid = payments ? computePaidAmount(payments) : (booking.paidAmount ?? 0)
+  if (paid > 0) return false
   if (booking.pendingDepositAmount && booking.pendingDepositAmount > 0) return false
   if (
     payments?.some(
       (entry) =>
-        entry.payment_type === 'DEPOSIT' &&
-        (entry.payment_status === 'PAID' || entry.payment_status === 'PENDING'),
+        entry.payment_type === 'DEPOSIT' && entry.payment_status === 'PENDING',
     )
   ) {
     return false

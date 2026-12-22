@@ -3,7 +3,7 @@ import { ApiError, paymentsApi, type ApiPayment, type ApiServiceItem } from '../
 import { APP_TIME_ZONE, canCancelBooking } from '../lib/booking'
 import {
   availableServicesForBooking,
-  canAddBookingServices,
+  canCustomerAddBookingServices,
   canRequestDeposit,
   expectedDepositAmount,
 } from '../lib/bookingEdits'
@@ -274,7 +274,7 @@ export function MyBookings({
     const addableServices = availableServicesForBooking(services, booking.services)
     const canEditExtras =
       Boolean(onAddService) &&
-      canAddBookingServices(booking.status) &&
+      canCustomerAddBookingServices(booking, today, nowHour) &&
       services.length > 0
     const extrasOpen = openExtrasId === booking.id && canEditExtras
     const showExtrasToggle = canEditExtras && (addableServices.length > 0 || extrasOpen)

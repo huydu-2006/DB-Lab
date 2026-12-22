@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-22 (branch `feat/admin-desk-walkin`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-22 (branch `fix/pr1-pr4-followups`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -10,7 +10,7 @@ Last checked: 2026-12-22 (branch `feat/admin-desk-walkin`). Read this before sta
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 95 passed (0 skipped, SQL Server); frontend 126 passed, lint and build clean.
+Last full check (2026-12-22): backend 95 passed (0 skipped, SQL Server); frontend 127 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
@@ -24,12 +24,11 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 **High / Medium**
 
 1. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) remains unverified with a real Clerk account (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
-2. PR #21 (`PaymentLedgerModal` & `PaymentHistoryList`) has not yet been verified against live SQL Server or in a browser at `1440×900` / `390×844`.
 
 **Low / UI & UX**
 
-3. `Dashboard.tsx` hides the signed-in user's name and role below `lg` (`<1024px`).
-4. Input UX: `BookingDialog.tsx` extras only allow `−/+` clicks (no direct numeric input).
+2. `Dashboard.tsx` hides the signed-in user's name and role below `lg` (`<1024px`).
+3. Input UX: `BookingDialog.tsx` extras only allow `−/+` clicks (no direct numeric input).
 
 **Database design**
 
@@ -41,6 +40,12 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · PR 1–4 follow-ups & live walkthrough (branch `fix/pr1-pr4-followups`)
+
+- Fixed post-refund deposit parity: `canRequestDeposit` (`lib/bookingEdits.ts`) and `applyOfflinePayment` (`lib/payments.ts`) now allow requesting a new deposit once a prior deposit has been fully refunded (`net paid === 0`), matching `POST /api/payments` (PR #25).
+- Fixed post-match customer extras parity: added `canCustomerAddBookingServices` (`lib/bookingEdits.ts`) and wired it in `MyBookings.tsx` + offline `Dashboard.tsx` so `Add extras` is hidden/rejected for customers once a match ends (Admin can still add extras via `BookingExtrasModal`).
+- Checked: backend pytest 95/95 (0 skipped, SQL Server), frontend vitest 127/127, ESLint, Vite build, `DESIGN.md` tokens-only check, and full live Chrome walkthrough at `1440×900` & `390×844` covering PR 1 (book → deposit request → confirm → settle remainder → Admin refund), PR 2 (duplicate-hiding extras + live post-refund repeat deposit), PR 3 (7/30/90-day SVG/CSS charts), and PR 4 (409 maintenance-onto-booking conflict + customer slot reason + cleanup). Not checked: offline demo mode in the browser (covered by unit tests).
 
 ### 2026-12-22 · Admin desk search, past dates & walk-in booking (branch `feat/admin-desk-walkin`)
 
@@ -77,7 +82,7 @@ Newest first.
 - Fixed: customers could add services after their match had ended (Admin still can); a customer could not request a deposit again after a full refund.
 - Re-running the seed no longer adds rules to pitches that already have some, so edited prices survive.
 - Tests refuse to clear any database other than the test one. Keep DB test files in `backend/tests/`: a file run from elsewhere can import `app` first and use the real `DATABASE_URL`.
-- Not done: UI for pitch/pricing management. The offline demo (`lib/payments.ts`) still blocks a second deposit after a full refund.
+- Not done: UI for pitch/pricing management.
 
 ### 2026-12-22 · Admin revenue & utilization charts (branch `feat/admin-analytics-charts`, PR #24)
 
@@ -85,10 +90,3 @@ Newest first.
 - Fixed `Top pitches by revenue` amount wrapping (`shrink-0 whitespace-nowrap`).
 - Offline demo: added `samplePeriodReport` (`lib/sampleAdmin.ts`) so 7 / 30 / 90-day reports reconcile daily/field revenue and court utilization while reflecting live offline payment mutations on the active day.
 - Checked: frontend vitest 109/109, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server API flow and Chrome walkthrough (`1440×900` / `390×844`).
-
-### 2026-12-22 · Backend known issues (branch `fix/backend-known-issues`, PR #23)
-
-- Database: `trg_pricing_no_overlap` rejects overlapping price windows; `vw_customer_stats.lifetime_value` excludes `CANCELLED`/`NO_SHOW`; `created_at` defaults use Vietnam time on any host (existing databases migrate on the next `init_db`).
-- Setup: `init_db` creates the database itself. Seeded bookings are priced from `PRICING_RULES`, and re-running the seed no longer fails when another customer holds a sample slot.
-- Existing databases need one `python -m app.db.init_db`. Sample bookings already seeded at `483,000 ₫` are left as they are.
-- Checked: backend tests, upgrade of an old-schema database, and creation from nothing. Not checked: SQL Server Express on Windows, frontend (no frontend change).
