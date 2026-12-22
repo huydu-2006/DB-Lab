@@ -78,7 +78,7 @@ export type PriceRange = 'all' | 'low' | 'mid' | 'high'
 
 export type StatusFilter = 'all' | 'available' | 'evening' | 'booked'
 
-export type SortOption = 'recommended' | 'price-asc' | 'price-desc'
+export type SortOption = 'court' | 'price-asc' | 'price-desc'
 
 export type Tab = 'pitches' | 'bookings'
 

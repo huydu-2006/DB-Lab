@@ -110,7 +110,7 @@ function bookingErrorMessage(error: unknown): string {
 }
 
 const sortLabels: Record<SortOption, string> = {
-  recommended: 'Bookable first',
+  court: 'Court number',
   'price-asc': 'Price: low to high',
   'price-desc': 'Price: high to low',
 }
@@ -147,7 +147,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [type, setType] = useState<PitchType | 'all'>('all')
   const [priceRange, setPriceRange] = useState<PriceRange>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
-  const [sort, setSort] = useState<SortOption>('recommended')
+  const [sort, setSort] = useState<SortOption>('court')
   // The desk works on today even after closing; players are moved on to tomorrow.
   const [adminDate, setAdminDate] = useState(today)
   // Phones show date, format and search; the rest opens on request so the plates stay in view.
@@ -483,13 +483,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     })
 
     return [...filtered].sort((a, b) => {
-      const aRate = rateFor(a)
-      const bRate = rateFor(b)
-      if (sort === 'price-asc') return aRate - bRate
-      if (sort === 'price-desc') return bRate - aRate
-      const aOpen = summarizeDay(a, availability.get(a.id)?.states ?? []).freeHours > 0 ? 0 : 1
-      const bOpen = summarizeDay(b, availability.get(b.id)?.states ?? []).freeHours > 0 ? 0 : 1
-      return aOpen - bOpen || aRate - bRate
+      if (sort === 'price-asc') return rateFor(a) - rateFor(b)
+      if (sort === 'price-desc') return rateFor(b) - rateFor(a)
+      // Numeric, so Court 10 comes after Court 9.
+      return a.name.localeCompare(b.name, 'vi', { numeric: true })
     })
   }, [search, type, priceRange, status, sort, availability, activePitches])
 
@@ -502,7 +499,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     setType('all')
     setPriceRange('all')
     setStatus('all')
-    setSort('recommended')
+    setSort('court')
   }
 
   const confirmBooking = (
