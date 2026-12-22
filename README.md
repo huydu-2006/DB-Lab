@@ -5,7 +5,18 @@
 Built with **React 19 + TypeScript + Tailwind CSS v4** (frontend), **Python 3.12 + FastAPI** (backend REST API), and **Microsoft SQL Server** (relational database with triggers, CHECK constraints, computed columns, views, and ACID transactions).
 
 - Database design: [`backend/sql/01_schema.sql`](backend/sql/01_schema.sql) (T-SQL) with rationale in [`backend/sql/DESIGN.md`](backend/sql/DESIGN.md)
+- Functional spec: [`SPEC.md`](SPEC.md), including the [ERD and table definitions](SPEC.md#4-relational-database-schema-specification) and the [API list](SPEC.md#rest-api-endpoints)
 - Current state, known issues & handoff notes: [`CURRENT.md`](CURRENT.md)
+
+## Features
+
+- **Customers:** browse pitches with filters, see free 30-minute slots by date, book a pitch with extra services and a deposit request, view and cancel their bookings.
+- **Staff:** see all bookings, change their status, and confirm deposits after checking the receipt.
+- **Admins:** everything staff can do, plus the revenue report, top pitches and top customers.
+- **Database:** triggers reject overlapping bookings and maintenance, and keep service totals correct. Prices come from pricing rules by weekday and time.
+- **Offline demo:** the frontend runs on sample data when the backend is not available.
+
+Payments are recorded only; there is no payment gateway. Planned features that are not built yet are listed in [`SPEC.md`](SPEC.md#2-current-implementation-status).
 
 ---
 
@@ -19,7 +30,7 @@ Follow the steps below in order after cloning the repository. They take you from
 | :--- | :--- | :--- |
 | Git | any recent | `git --version` |
 | Python | 3.12+ | `python --version` |
-| Node.js | 20.19+ or 22.13+ (required by Vite 8 and ESLint 10) | `node --version` |
+| Node.js | 20.19+, 22.13+ or 24+ (required by Vite 8 and ESLint 10) | `node --version` |
 | SQL Server | 2019+ (Express is fine) | `sqlcmd -?` — and the service running |
 
 You also need the **Microsoft ODBC Driver 18 for SQL Server** (installed with SQL Server Management tools; otherwise download from Microsoft) and permission to connect — the Windows steps use Windows Authentication, so no passwords are stored in the repo. On macOS or Linux, follow [SQL Server in Docker](#macos--linux-sql-server-in-docker) instead of steps 2 and 3.
@@ -27,13 +38,13 @@ You also need the **Microsoft ODBC Driver 18 for SQL Server** (installed with SQ
 ### 1. Clone the repository
 
 ```bash
-git clone <this-repo-url>
+git clone https://github.com/huydu-2006/DB-Lab.git
 cd DB-Lab
 ```
 
 ### 2. Create the database
 
-Deploy the schema (creates the `BK88_STADIUM` database, 8 tables, 5 triggers, 3 views, indexes and CHECK constraints — the script is idempotent, safe to re-run). Adjust `-S` to your server/instance; `-C` trusts the server's self-signed certificate, `-E` uses Windows Authentication:
+Deploy the schema (creates the `BK88_STADIUM` database, 8 tables, 6 triggers, 3 views, indexes and CHECK constraints — the script is idempotent, safe to re-run). Adjust `-S` to your server/instance; `-C` trusts the server's self-signed certificate, `-E` uses Windows Authentication:
 
 ```bash
 sqlcmd -S localhost\SQLEXPRESS -E -C -i backend/sql/01_schema.sql
@@ -52,12 +63,14 @@ sqlcmd -S localhost\SQLEXPRESS -E -C -Q "USE BK88_STADIUM; SELECT name FROM sys.
 Populates the 8 courts of BK-88 Arena (including GPS coordinates for the Google Maps location links), pricing rules, services, sample users and bookings (idempotent, safe to re-run):
 
 ```bash
-sqlcmd -S localhost\SQLEXPRESS -E -C -i backend/sql/02_seed.sql
+sqlcmd -S localhost\SQLEXPRESS -E -C -I -f 65001 -i backend/sql/02_seed.sql
 ```
 
-> Alternative after installing the backend dependencies (step 4): `cd backend && python -m app.db.init_db` (applies schema + seed together; `--seed-only` skips the schema). The database must already exist.
+Keep both extra flags: `-I` turns on quoted identifiers, which the filtered index on `USERS` requires, and `-f 65001` reads the file as UTF-8 so Vietnamese names are stored correctly.
 
-For a local demo, set `DEV_AUTH_ENABLED=true` and a random `DEV_AUTH_SECRET` of at least 32 bytes in `backend/.env`. Keep this passwordless mode local. Seeded accounts: `admin@bk88.vn` (ADMIN), `staff@bk88.vn` (STAFF), `ron@bk88.vn` and `charles@bk88.vn` (CUSTOMERs).
+> Alternative after creating `backend/.env` (step 4): `cd backend && python -m app.db.init_db` (applies schema + seed together; `--seed-only` skips the schema). The database must already exist.
+
+Seeded accounts, for signing in at step 6: `admin@bk88.vn` (ADMIN), `staff@bk88.vn` (STAFF), `ron@bk88.vn` and `charles@bk88.vn` (CUSTOMERs).
 
 ### macOS / Linux: SQL Server in Docker
 
@@ -67,7 +80,7 @@ Use this instead of steps 2 and 3. Pick your own password: at least 8 characters
 docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<password>' -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 -v bk88-sql-data:/var/opt/mssql mcr.microsoft.com/azure-sql-edge:latest
 ```
 
-`azure-sql-edge` runs natively on Apple Silicon. On an Intel machine you can use `mcr.microsoft.com/mssql/server:2022-latest` instead. `TZ` matters: the app treats the server clock as Vietnam time. The `bk88-sql-data` volume holds the databases, so they survive `docker rm`; recreate the container with the same `-v` to keep them.
+`azure-sql-edge` runs natively on Apple Silicon. On an Intel machine you can use `mcr.microsoft.com/mssql/server:2022-latest` instead. The API uses Vietnam time by itself; `TZ` keeps the seed dates and the `GETDATE()` column defaults on Vietnam time too. The `bk88-sql-data` volume holds the databases, so they survive `docker rm`; recreate the container with the same `-v` to keep them.
 
 Install the ODBC driver (macOS; for Linux see Microsoft's instructions). `HOMEBREW_ACCEPT_EULA=Y` accepts Microsoft's licence for the driver:
 
@@ -76,7 +89,7 @@ brew tap microsoft/mssql-release https://github.com/Microsoft/homebrew-mssql-rel
 HOMEBREW_ACCEPT_EULA=Y brew install msodbcsql18
 ```
 
-Do step 4 up to creating `backend/.env`, and set this `DATABASE_URL` in it:
+Do steps 4a to 4c (stop before "Start the API"), using this `DATABASE_URL` in `backend/.env`:
 
 ```dotenv
 DATABASE_URL=mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Server%7D%3BSERVER%3Dlocalhost%2C1433%3BDATABASE%3Dbk88_stadium%3BUID%3Dsa%3BPWD%3D<password>%3BTrustServerCertificate%3Dyes
@@ -88,6 +101,8 @@ Then create the database and load the schema and sample data, from `backend/` wi
 python -c "from app.db.session import ensure_database; ensure_database()"
 python -m app.db.init_db
 ```
+
+Then go back to step 4 and start the API.
 
 The tests need the same string with the scratch database name. They drop and recreate it:
 
@@ -101,7 +116,7 @@ export BK88_TEST_DATABASE_URL='mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Dr
 cd backend
 
 # 4a. (recommended) create an isolated environment
-python -m venv .venv
+python -m venv .venv          # macOS / Linux: python3 -m venv .venv
 .venv\Scripts\activate        # Windows
 # source .venv/bin/activate   # macOS / Linux
 
@@ -117,7 +132,14 @@ Edit `backend/.env` and point `DATABASE_URL` at your SQL Server. The connection 
 ```dotenv
 DATABASE_URL=mssql+pyodbc:///?odbc_connect=DRIVER%3D%7BODBC+Driver+18+for+SQL+Server%7D%3BSERVER%3Dlocalhost%5CSQLEXPRESS%3BDATABASE%3Dbk88_stadium%3BTrusted_Connection%3Dyes%3BTrustServerCertificate%3Dyes
 CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-DEV_AUTH_SECRET=dev-secret-change-me-0123456789abcdef
+DEV_AUTH_ENABLED=true
+DEV_AUTH_SECRET=<random-secret>
+```
+
+Without `DEV_AUTH_ENABLED=true`, sign-up and sign-in do not work unless Clerk is configured. This mode does not check passwords, so use it only on your own machine. Generate the secret (at least 32 bytes) with:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 Start the API:
@@ -155,6 +177,12 @@ Open **http://localhost:5173**.
 sqlcmd -S localhost\SQLEXPRESS -E -C -Q "USE BK88_STADIUM; SELECT user_id, full_name, email, role FROM dbo.USERS;"
 ```
 
+With SQL Server in Docker, run this from `backend/` with the virtual environment active instead:
+
+```bash
+python -c "from sqlalchemy import text; from app.db.session import engine; print(*engine.connect().execute(text('SELECT user_id, full_name, email, role FROM USERS')), sep='\n')"
+```
+
 > If the backend isn't running, the login page automatically falls back to an offline demo account: `manager@bk88.vn` / `matchday`.
 
 #### Confirm a customer deposit
@@ -188,6 +216,8 @@ npm run lint     # ESLint
 | `Data source name not found and no default driver specified` | ODBC Driver 18 not installed, or the driver name in `DATABASE_URL` doesn't match an installed driver (check `sqlcmd -?` / ODBC Data Sources). |
 | `certificate chain was issued by an authority that is not trusted` | Add `TrustServerCertificate=yes` to the ODBC connect string (or use the `-C` flag with sqlcmd). |
 | `Login failed for user ...` | Server uses SQL logins: replace `Trusted_Connection%3Dyes` with `UID%3D<user>%3BPWD%3D<password>` in `DATABASE_URL`. |
+| Sign-up or sign-in returns `Not Found` | Set `DEV_AUTH_ENABLED=true` and `DEV_AUTH_SECRET` in `backend/.env` (step 4) and restart the backend. |
+| `INSERT failed because the following SET options have incorrect settings: 'QUOTED_IDENTIFIER'` | Run the seed with the `-I` flag, as in step 3. |
 | `Cannot open database "bk88_stadium"` | Step 2 was skipped — apply `backend/sql/01_schema.sql` again, and check the `DATABASE=` part of `DATABASE_URL`. |
 | Frontend shows "Could not reach the API backend" | Backend not running (`uvicorn`, step 4) or `VITE_API_URL` in `frontend/.env` doesn't match the API host/port. |
 | Port 8000 already in use | Start uvicorn on another port: `python -m uvicorn app.main:app --reload --port 8001`, and update `VITE_API_URL`. |
