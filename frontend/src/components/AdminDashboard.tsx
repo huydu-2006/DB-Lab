@@ -20,16 +20,17 @@ import {
   todayISOIn,
 } from '../lib/format'
 import { APP_TIME_ZONE } from '../lib/booking'
+import type { ReportPeriod } from '../lib/analytics'
 import { canAddBookingServices } from '../lib/bookingEdits'
 import { describeBookingPayment, paymentMethodLabel } from '../lib/payments'
 import type { PaymentMethod, PaymentType } from '../lib/types'
+import { AdminAnalyticsPanel } from './AdminAnalyticsPanel'
 import { BookingExtrasModal } from './BookingExtrasModal'
 import { PaymentLedgerModal } from './PaymentLedgerModal'
 import { EmptyState } from './ui/Badge'
 import { Select } from './ui/Field'
 import { StatusMark } from './ui/StatusMark'
 import { buttonClass } from './ui/button'
-import { StatStrip } from './ui/StatStrip'
 import { CalendarIcon } from './ui/Icons'
 
 type AdminDashboardProps = {
@@ -47,7 +48,7 @@ type AdminDashboardProps = {
   sample?: {
     rows: ApiBooking[]
     paymentsByBooking: Record<number, ApiPayment[]>
-    buildReport: (rows: ApiBooking[]) => ApiReport
+    buildReport: (rows: ApiBooking[], days: ReportPeriod) => ApiReport
     onStatusChange?: (bookingId: number, status: string) => void
     onAddService?: (booking: ApiBooking, serviceId: number, quantity: number) => void
     onRecordPayment?: (
@@ -105,11 +106,15 @@ export function AdminDashboard({
 }: AdminDashboardProps) {
   const [liveRows, setLiveRows] = useState<ApiBooking[]>([])
   const [liveReport, setLiveReport] = useState<ApiReport | null>(null)
+  const [reportDays, setReportDays] = useState<ReportPeriod>(30)
+  const [reportLoading, setReportLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [scope, setScope] = useState<'day' | 'all'>('day')
   const [onlyPending, setOnlyPending] = useState(false)
   const [confirming, setConfirming] = useState<{ id: number; status: string } | null>(null)
+  const reportDaysRef = useRef<ReportPeriod>(30)
+  const reportRequestSeq = useRef(0)
 
   // Extras modal state
   const [extrasBookingId, setExtrasBookingId] = useState<number | null>(null)
@@ -148,11 +153,36 @@ export function AdminDashboard({
   }
   const isSample = token === null
 
+  const loadReport = useCallback(
+    async (days: ReportPeriod) => {
+      if (!token || !isAdmin) return
+      const seq = ++reportRequestSeq.current
+      setReportLoading(true)
+      try {
+        const next = await reportsApi.revenue(token, days)
+        if (reportRequestSeq.current !== seq) return
+        setLiveReport(next)
+        setError(null)
+      } catch (cause) {
+        if (reportRequestSeq.current !== seq) return
+        if (cause instanceof ApiError && cause.status === 401) {
+          onUnauthorized?.()
+          return
+        }
+        setError(cause instanceof Error ? cause.message : 'Could not load report data')
+      } finally {
+        if (reportRequestSeq.current === seq) setReportLoading(false)
+      }
+    },
+    [token, isAdmin, onUnauthorized],
+  )
+
   const load = useCallback(async () => {
     if (!token) return
     try {
-      setLiveRows(await bookingsApi.all(token))
-      if (isAdmin) setLiveReport(await reportsApi.revenue(token, 30))
+      const nextRows = await bookingsApi.all(token)
+      setLiveRows(nextRows)
+      if (isAdmin) await loadReport(reportDaysRef.current)
       setError(null)
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
@@ -161,12 +191,20 @@ export function AdminDashboard({
       }
       setError(cause instanceof Error ? cause.message : 'Could not load admin data')
     }
-  }, [token, isAdmin, onUnauthorized])
+  }, [token, isAdmin, loadReport, onUnauthorized])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch-on-mount effect
     void load()
   }, [load])
+
+  const handlePeriodChange = (nextDays: ReportPeriod) => {
+    reportDaysRef.current = nextDays
+    setReportDays(nextDays)
+    if (token && isAdmin) {
+      void loadReport(nextDays)
+    }
+  }
 
   const loadPaymentHistory = useCallback(
     async (bookingId: number) => {
@@ -212,8 +250,8 @@ export function AdminDashboard({
   }
 
   const report = useMemo(
-    () => (sample ? sample.buildReport(rows) : liveReport),
-    [sample, rows, liveReport],
+    () => (sample ? sample.buildReport(rows, reportDays) : liveReport),
+    [sample, rows, reportDays, liveReport],
   )
 
   const selectedPaymentBooking = useMemo(
@@ -471,11 +509,7 @@ export function AdminDashboard({
     [scoped, onlyPending],
   )
 
-  const period =
-    report && report.from_date === report.to_date
-      ? formatRelativeDate(report.from_date).toLowerCase()
-      : '30 days'
-  const revenueLabel = `Revenue (${period})`
+  const period = `${reportDays} days`
 
   return (
     <div className="flex flex-col gap-6">
@@ -496,34 +530,13 @@ export function AdminDashboard({
       )}
 
       {isAdmin && report && (
-        <StatStrip
-          className="sm:grid-cols-3"
-          items={[
-            { label: revenueLabel, value: formatCurrency(report.total_revenue) },
-            {
-              label: 'Bookings by status',
-              value: Object.values(report.status_counts).reduce((sum, n) => sum + n, 0),
-              hint: Object.entries(report.status_counts)
-                .map(([status, count]) => `${statusLabel[status] ?? status} ${count}`)
-                .join(' · '),
-            },
-            {
-              label: 'Top pitches by revenue',
-              hint: (
-                <span className="flex flex-col gap-1 text-sm">
-                  {report.revenue_by_field.slice(0, 3).map((field) => (
-                    <span key={field.field_id} className="flex justify-between gap-3">
-                      <span className="truncate text-ink-muted">{field.name}</span>
-                      <span className="font-semibold text-ink">{formatCurrency(field.revenue)}</span>
-                    </span>
-                  ))}
-                  {report.revenue_by_field.length === 0 && (
-                    <span className="text-ink-muted">No paid bookings yet</span>
-                  )}
-                </span>
-              ),
-            },
-          ]}
+        <AdminAnalyticsPanel
+          report={report}
+          period={reportDays}
+          loading={!isSample && reportLoading}
+          isSample={isSample}
+          statusLabel={statusLabel}
+          onPeriodChange={handlePeriodChange}
         />
       )}
 

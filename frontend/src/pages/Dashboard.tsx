@@ -59,7 +59,7 @@ import {
   type DayAvailability,
 } from '../lib/booking'
 import { pitches, sampleServices } from '../lib/data'
-import { sampleAdminBookings, sampleReport } from '../lib/sampleAdmin'
+import { sampleAdminBookings, samplePeriodReport } from '../lib/sampleAdmin'
 import {
   addDays,
   formatDuration,
@@ -1435,12 +1435,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                         )
                       },
                       onRecordPayment: recordSamplePayment,
-                      buildReport: (rows) =>
-                        sampleReport(
-                          rows.filter((row) => row.booking_date === adminDate),
-                          activePitches,
-                          adminDate,
-                        ),
+                      buildReport: (rows, days) =>
+                        samplePeriodReport(rows, activePitches, adminDate, days),
                     }}
                   />
                 )}
