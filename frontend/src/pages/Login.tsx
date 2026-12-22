@@ -2,7 +2,8 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import Logo from '../Logo'
 import { Field, inputClass, inputErrorClass } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
-import { BookingPlate, PlateField } from '../components/ui/BookingPlate'
+import { GroundPlan } from '../components/GroundPlan'
+import { MapLink } from '../components/MapLink'
 import {
   DEMO_EMAIL,
   DEMO_PASSWORD,
@@ -16,6 +17,7 @@ import {
   saveSession,
   type AuthSession,
 } from '../lib/api'
+import { pitches } from '../lib/data'
 import {
   AlertIcon,
   EyeIcon,
@@ -128,44 +130,32 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
     <div className="grid min-h-svh bg-canvas md:grid-cols-[1.05fr_1fr]">
       <aside
         aria-label="BK-88 Stadium"
-        className="flex flex-col justify-between gap-8 border-b border-line bg-canvas p-8 md:border-b-0 md:border-r md:p-14"
+        className="flex flex-col gap-8 border-b border-line bg-canvas p-6 md:border-b-0 md:border-r md:p-10 lg:px-14 lg:py-8"
       >
-        <div className="border-b border-ink pb-4">
-          <Logo />
-        </div>
+        <Logo />
 
-        <div className="max-w-lg">
-          <p className="font-display text-4xl leading-[1.05] text-ink sm:text-5xl md:text-6xl">
-            Never double-booked.
+        <div className="my-auto">
+          <p className="font-display text-4xl leading-[1.05] text-ink lg:text-5xl 2xl:text-6xl">
+            Bring the team. <span className="block">We’ve got the pitch.</span>
           </p>
-          <p className="mt-4 max-w-md font-serif text-base italic leading-relaxed text-ink-muted">
-            Database-locked 30-minute slots across BK-88 Arena’s eight courts.
+          <p className="mt-4 text-base leading-relaxed text-ink-muted">
+            Book any of our eight courts by the half hour. Once a slot is yours, nobody else can
+            take it. Open 06:00–23:00 at{' '}
+            <MapLink
+              location={pitches[0]}
+              className="whitespace-nowrap py-3.5 font-medium text-ink underline decoration-line-strong underline-offset-4 transition hover:text-brand-strong sm:py-0"
+            >
+              {pitches[0].address}
+            </MapLink>
+            .
           </p>
-          <dl className="mt-6 divide-y divide-line border-y border-line text-sm">
-            <div className="flex items-baseline justify-between gap-4 py-2.5">
-              <dt className="field-label">Hours</dt>
-              <dd className="text-right text-ink">06:00 – 23:00 (Asia/Ho_Chi_Minh)</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-4 py-2.5">
-              <dt className="field-label">Pricing</dt>
-              <dd className="text-right text-ink">30-minute grid · Prime 17:00+ &amp; weekend rates</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-4 py-2.5">
-              <dt className="field-label">Guarantee</dt>
-              <dd className="text-right text-ink">SQL Server UPDLOCK &amp; overlap trigger</dd>
-            </div>
-          </dl>
+          <div className="mt-6 hidden md:block">
+            <GroundPlan />
+          </div>
         </div>
-
-        <figure className="hidden max-w-md md:block">
-          <SampleBookingPlate />
-          <figcaption className="mt-3 font-serif text-xs italic text-ink-muted">
-            Sample booking record
-          </figcaption>
-        </figure>
       </aside>
 
-      <main className="flex flex-col items-center justify-center gap-8 bg-canvas p-6 md:p-10">
+      <main className="flex flex-col items-center justify-center bg-canvas p-6 md:p-10">
         <div className="plate-frame w-full max-w-sm rounded-[2px] bg-surface p-[4px]">
           <form
             noValidate
@@ -329,13 +319,6 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             )}
           </form>
         </div>
-
-        <figure className="w-full max-w-sm md:hidden">
-          <SampleBookingPlate />
-          <figcaption className="mt-3 font-serif text-xs italic text-ink-muted">
-            Sample booking record
-          </figcaption>
-        </figure>
       </main>
     </div>
   )
@@ -353,33 +336,6 @@ function demoUser(): AuthSession['user'] {
     role: 'ADMIN',
     team_name: null,
   }
-}
-
-/** Illustrative only: Court 1's weekday prime rate, 280.000 ₫ × 1.15 × 1.5h. */
-function SampleBookingPlate() {
-  return (
-    <BookingPlate
-      shoulder={
-        <div className="flex items-end justify-between gap-3 sm:block">
-          <div>
-            <p className="field-label">Thu</p>
-            <p className="font-display text-2xl text-ink">24 Dec</p>
-            <p className="mt-2 field-label">Time</p>
-            <p className="text-base font-bold tabular-nums text-ink">19:00 – 20:30</p>
-          </div>
-          <p className="text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted sm:mt-3">
-            BK-1024
-          </p>
-        </div>
-      }
-    >
-      <p className="font-display text-xl text-ink">BK-88 Arena – Court 1</p>
-      <dl className="mt-3 grid grid-cols-2 gap-3">
-        <PlateField label="Format">5-a-side</PlateField>
-        <PlateField label="Total">483.000 ₫</PlateField>
-      </dl>
-    </BookingPlate>
-  )
 }
 
 export default Login

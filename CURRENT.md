@@ -41,6 +41,10 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 Newest first.
 
+### 2026-12-22 · Login left panel (branch `feat/login-ground-plan`)
+
+- Replaced the spec table and sample booking plate with plain copy for players, the venue map link and `GroundPlan` (SVG of the eight courts, layout is illustrative and hard-coded). Only the local login form has this panel; the Clerk screen is unchanged.
+
 ### 2026-12-22 · PR 1–4 follow-ups & live walkthrough (branch `fix/pr1-pr4-followups`)
 
 - Fixed post-refund deposit parity: `canRequestDeposit` (`lib/bookingEdits.ts`) and `applyOfflinePayment` (`lib/payments.ts`) now allow requesting a new deposit once a prior deposit has been fully refunded (`net paid === 0`), matching `POST /api/payments` (PR #25).
