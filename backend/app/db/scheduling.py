@@ -1,7 +1,7 @@
 """Scheduling domain helpers shared by the fields/booking routers.
 
-Mirrors the frontend slot grid (booking.ts): 30-minute slots between the
-pitch's open/close times, prime-time pricing from PRICING_RULES, and the
+Mirrors the frontend slot grid (booking.ts): one-hour slots on the hour within
+the pitch's open/close times, prime-time pricing from PRICING_RULES, and the
 half-open interval overlap predicate that the database triggers enforce.
 """
 
@@ -12,7 +12,7 @@ from sqlalchemy.engine import Connection
 
 from app.core.clock import now_vn
 
-SLOT_MINUTES = 30
+SLOT_MINUTES = 60
 
 
 def _fmt_time(value: object) -> str:
@@ -34,9 +34,9 @@ def hhmm(minutes: int) -> str:
 
 
 def build_slot_starts(open_at: str, close_at: str) -> list[int]:
-    """Every 30-minute slot start (minutes from midnight) in [open, close)."""
-    open_min, close_min = minutes_of(open_at), minutes_of(close_at)
-    return list(range(open_min, close_min - SLOT_MINUTES + 1, SLOT_MINUTES))
+    """Every on-the-hour slot start (minutes from midnight) that fits in [open, close)."""
+    first = -(-minutes_of(open_at) // SLOT_MINUTES) * SLOT_MINUTES  # 06:30 opens at 07:00
+    return list(range(first, minutes_of(close_at) - SLOT_MINUTES + 1, SLOT_MINUTES))
 
 
 def fetch_field(conn: Connection, field_id: int, *, lock: bool = False) -> dict | None:
@@ -117,7 +117,7 @@ def occupied_intervals(
 def slot_states(
     conn: Connection, field_id: int, day: date, *, include_running: bool = False
 ) -> list[dict]:
-    """Every 30-minute slot with its state, optional maintenance reason, and per-hour price.
+    """Every slot with its state, optional maintenance reason, and per-hour price.
 
     When include_running=True (walk-in desk check-in), the slot currently in
     progress is evaluated against bookings and maintenance instead of "past".
@@ -174,7 +174,7 @@ def slot_states(
 def price_window(
     conn: Connection, field_id: int, day: date, start_hhmm: str, duration_minutes: int
 ) -> float:
-    """Total pitch price for a booking window: sum of 30-min slot halves."""
+    """Total pitch price for a booking window: sum of its slot prices."""
     start = minutes_of(start_hhmm)
     total = 0.0
     for minute in range(start, start + duration_minutes, SLOT_MINUTES):

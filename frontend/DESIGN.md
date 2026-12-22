@@ -209,7 +209,7 @@ components:
 
 BK-88 Stadium is set like an editorial grounds lexicon with bordered colour plates. All navigation chrome, sticky headers, guide-word rules, shoulder filter rails, and resting primary controls stay strictly engraving black on warm uncoated paper so the working interface stays calm across long evening booking sessions and full-day front-desk shifts. Stadium colour enters exclusively inside bordered availability plates, slot grids, and status marks: turf green signals open standard hours and confirmation, floodlight amber marks prime hours from 17:00 onward and pending records, and vermilion is reserved strictly for errors, cancellations, and no-shows.
 
-Every pitch is a crisp white bordered plate holding a tinted interior availability frame where the 30-minute `DayStrip` and the `Jump to` start links live. Every booking is recorded as a `BookingPlate`: a monochrome left shoulder column carrying the day, kick-off window, and database serial (`BK-xxxx`), separated by a crisp hairline from the body. Cancelled and no-show plates drop the theatrical tilted rubber stamp in favour of calm editorial strikethroughs in vermilion ink.
+Every pitch is a crisp white bordered plate holding a tinted interior availability frame where the hourly `DayStrip` and the `Jump to` start links live. Every booking is recorded as a `BookingPlate`: a monochrome left shoulder column carrying the day, kick-off window, and database serial (`BK-xxxx`), separated by a crisp hairline from the body. Cancelled and no-show plates drop the theatrical tilted rubber stamp in favour of calm editorial strikethroughs in vermilion ink.
 
 The system explicitly replaces the former **Matchday Ticket** look (navy header, ultramarine actions, salmon guilloche stubs), and continues to reject generic green-and-white sports-SaaS templates and dark neon betting aesthetics.
 
@@ -334,7 +334,7 @@ Decisive, flat engraving-ink controls via `buttonClass()` (`components/ui/button
 ### Pitch Plate (`PitchCard`)
 - Double-hairline `plate-frame` (`plate-frame-muted bg-plate-tint` when fully booked), `2px` radius, `p-[4px]` outer gutter around `p-4 sm:p-5`.
 - Header: serif pitch name, **italic Source Serif 4** taxonomy line directly underneath (`type · surface · openAt–closeAt`), and right-aligned serif hourly rate (`price_per_hour` from the server in live mode, base rate offline) with breathing room. When all courts share one venue address (BK-88 Arena), the `MapLink` sits once beneath the `Find a pitch` heading; plates render a full-width `MapLink` address below the header whenever addresses differ (`44px` minimum hit target on mobile, truncating on `sm+`).
-- Full-bleed **Inlaid Availability Band** (`-mx-4 sm:-mx-5 border-y border-line bg-plate-tint px-4 sm:px-5 py-3.5`, no nested box): top row (`StatusPill` + amber/muted evening summary showing the server's prime rate in live mode or `PRIME_SURCHARGE` offline), `DayStrip` (or pulsing skeleton in live loading), and up to **4 inline underlined `Jump to` start links** (`min-h-11` on mobile, `min-h-7` on `sm+`) coloured turf green (standard) or floodlight amber (prime `17:00+`) that launch `BookingDialog` pre-selected on that time (using `0.5h` for an isolated 30-minute gap, `1h` otherwise). When fully booked or closed for today, a quiet italic serif note sits inside the band in place of links.
+- Full-bleed **Inlaid Availability Band** (`-mx-4 sm:-mx-5 border-y border-line bg-plate-tint px-4 sm:px-5 py-3.5`, no nested box): top row (`StatusPill` + amber/muted evening summary showing the server's prime rate in live mode or `PRIME_SURCHARGE` offline), `DayStrip` (or pulsing skeleton in live loading), and up to **4 inline underlined `Jump to` start links** (`min-h-11` on mobile, `min-h-7` on `sm+`) coloured turf green (standard) or floodlight amber (prime `17:00+`) that launch `BookingDialog` pre-selected on that time. When fully booked or closed for today, a quiet italic serif note sits inside the band in place of links.
 - Footer: hairline middot amenities list (`Floodlights · Parking · Café`) paired with the single `Book` primary button.
 
 ### Booking Plate (`BookingPlate` — Signature Component)
@@ -348,7 +348,7 @@ Appears on `MyBookings` and `BookingDialog` post-create confirmation (`issued`).
 - Login only: a `plate-frame` colour plate with the eight courts drawn at relative size by format. `brand-strong` turf, `surface` lines, serif court number in the centre circle; natural grass gets `brand` mown stripes, artificial turf stays plain. Format names sit below the frame, under their column.
 
 ### Day Strip (`DayStrip`)
-- One `14px`-tall bar per 30-minute slot (`gap-px`, `1px` radius): **Standard free** `brand`, **Prime free (`17:00+`)** `prime-strong`, **Booked** `ink`, **Maintenance** `danger`, **Past** `surface-muted`, underlined by a `2px` `prime-strong` bar across prime columns.
+- One `14px`-tall bar per one-hour slot (`gap-px`, `1px` radius): **Standard free** `brand`, **Prime free (`17:00+`)** `prime-strong`, **Booked** `ink`, **Maintenance** `danger`, **Past** `surface-muted`, underlined by a `2px` `prime-strong` bar across prime columns.
 - Axis labels: opening time, `17:00` in bold `prime-ink` when room permits, closing time. Wrapped in `role="img"` with full plain-English `aria-label`.
 
 ### Booking Dialog & Slot Grid (`BookingDialog`)

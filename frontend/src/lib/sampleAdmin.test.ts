@@ -7,10 +7,10 @@ import type { Booking } from './types'
 const TODAY = '2026-11-07'
 
 describe('slotRuns', () => {
-  it('merges contiguous 30-minute starts and splits at gaps', () => {
-    expect(slotRuns(['19:00', '18:00', '18:30', '21:00'])).toEqual([
-      { start: '18:00', end: '19:30', slots: ['18:00', '18:30', '19:00'] },
-      { start: '21:00', end: '21:30', slots: ['21:00'] },
+  it('merges contiguous starts and splits at gaps', () => {
+    expect(slotRuns(['19:00', '18:00', '21:00'])).toEqual([
+      { start: '18:00', end: '20:00', slots: ['18:00', '19:00'] },
+      { start: '21:00', end: '22:00', slots: ['21:00'] },
     ])
   })
 })
@@ -33,9 +33,9 @@ describe('sampleAdminBookings', () => {
   it('turns taken slots into bookings priced like the slot grid', () => {
     const rows = sampleAdminBookings(pitches, [], TODAY, 10)
     const court1 = rows.find((row) => row.field_id === 1)
-    // Court 1 has 18:00–20:00 taken: four prime half-hours at 322k/h, 161k each.
+    // Court 1 has 18:00–20:00 taken: two prime hours at 322k each.
     expect(court1).toMatchObject({ start_time: '18:00', end_time: '20:00', status: 'CONFIRMED' })
-    expect(court1?.total_amount).toBe(4 * 161_000)
+    expect(court1?.total_amount).toBe(2 * 322_000)
     expect(court1?.paid_amount).toBe(Math.round(court1!.total_amount * 0.3))
   })
 

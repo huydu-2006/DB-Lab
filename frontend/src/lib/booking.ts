@@ -9,9 +9,9 @@ import {
 } from './format'
 import type { Booking, Pitch, PriceRange } from './types'
 
-export const SLOT_MINUTES = 30
+export const SLOT_MINUTES = 60
 
-export const DURATION_OPTIONS = [0.5, 1, 1.5, 2, 2.5, 3] as const
+export const DURATION_OPTIONS = [1, 2, 3] as const
 
 /** Prime-time surcharge applied to slots that start at or after this hour. */
 export const PRIME_START_HOUR = 17
@@ -56,12 +56,12 @@ function minutesOf(time: string): number {
   return Math.round(toDecimalHours(time) * 60)
 }
 
-/** Start times for complete 30-minute slots within opening hours. */
+/** On-the-hour start times for complete one-hour slots within opening hours. */
 export function buildSlots(pitch: Pitch): string[] {
   const slots: string[] = []
-  const open = minutesOf(pitch.openAt)
+  const first = Math.ceil(minutesOf(pitch.openAt) / SLOT_MINUTES) * SLOT_MINUTES
   const close = minutesOf(pitch.closeAt)
-  for (let minute = open; minute + SLOT_MINUTES <= close; minute += SLOT_MINUTES) {
+  for (let minute = first; minute + SLOT_MINUTES <= close; minute += SLOT_MINUTES) {
     slots.push(fromDecimalHours(minute / 60))
   }
   return slots
@@ -118,20 +118,11 @@ export function summarizeDayRates(pitch: Pitch, prices?: number[]): DayRates {
   }
 }
 
-export type QuickStartOption = {
-  start: string
-  durationHours: number
-}
-
 /**
  * Pick up to 4 free start times for a card's "Jump to" row, preferring evening
- * prime slots when open. Uses 1h when the following 30-minute slot is also free,
- * falling back to 0.5h for an isolated half-hour gap so the dialog opens valid.
+ * prime slots when open.
  */
-export function quickStartOptions(
-  pitch: Pitch,
-  states: SlotState[],
-): QuickStartOption[] {
+export function quickStartOptions(pitch: Pitch, states: SlotState[]): string[] {
   const starts = buildSlots(pitch)
   const freeIndices: number[] = []
   for (let index = 0; index < starts.length; index += 1) {
@@ -139,10 +130,7 @@ export function quickStartOptions(
   }
   const primeIndices = freeIndices.filter((index) => isPrimeTime(starts[index]))
   const chosen = (primeIndices.length > 0 ? primeIndices : freeIndices).slice(0, 4)
-  return chosen.map((index) => ({
-    start: starts[index],
-    durationHours: states[index + 1] === 'free' ? 1 : 0.5,
-  }))
+  return chosen.map((index) => starts[index])
 }
 
 /** A pitch's day at a glance, for the card's day strip and the evening filter. */
@@ -195,11 +183,6 @@ export function isPast(start: string, today: string, nowHour: number): boolean {
 }
 
 /**
- * The state of every slot for a pitch on a given date.
- * Bookings made through the app are layered on top of the pitch's own
- * `takenSlots`, which only describe today.
- */
-/**
  * Offline demo only: the catalogue's busy slots, moved by up to two hours either
  * way depending on the date and the pitch, so every day in the booking window
  * has believable contention instead of an empty grid.
@@ -216,6 +199,33 @@ export function sampleTakenSlots(pitch: Pitch, date: string, today: string): str
     .map((minute) => fromDecimalHours(minute / 60))
 }
 
+/** Slots touched by an active booking. Older half-hour bookings block the whole hour they fall in. */
+export function bookedSlotStarts(
+  pitch: Pitch,
+  date: string,
+  bookings: readonly Booking[],
+): string[] {
+  const active = bookings.filter(
+    (booking) =>
+      booking.pitchId === pitch.id &&
+      booking.date === date &&
+      booking.status !== 'CANCELLED' &&
+      booking.status !== 'NO_SHOW',
+  )
+  return buildSlots(pitch).filter((start) => {
+    const from = minutesOf(start)
+    return active.some(
+      (booking) =>
+        minutesOf(booking.startTime) < from + SLOT_MINUTES && minutesOf(booking.endTime) > from,
+    )
+  })
+}
+
+/**
+ * The state of every slot for a pitch on a given date.
+ * Bookings made through the app are layered on top of the pitch's own
+ * `takenSlots`, which only describe today.
+ */
 export function getSlotStates(
   pitch: Pitch,
   date: string,
@@ -226,22 +236,7 @@ export function getSlotStates(
   /** Optional offline maintenance windows blocking slots separately from bookings. */
   maintenanceWindows: readonly ApiMaintenance[] = [],
 ): Slot[] {
-  const taken = new Set<string>(sampleTaken)
-  bookings
-    .filter(
-      (booking) =>
-        booking.pitchId === pitch.id &&
-        booking.date === date &&
-        booking.status !== 'CANCELLED' &&
-        booking.status !== 'NO_SHOW',
-    )
-    .forEach((booking) => {
-      const from = minutesOf(booking.startTime)
-      const to = minutesOf(booking.endTime)
-      for (let minute = from; minute < to; minute += SLOT_MINUTES) {
-        taken.add(fromDecimalHours(minute / 60))
-      }
-    })
+  const taken = new Set([...sampleTaken, ...bookedSlotStarts(pitch, date, bookings)])
 
   return buildSlots(pitch).map((start) => {
     const end = endTimeOf(start, SLOT_MINUTES / 60)
@@ -356,7 +351,7 @@ export function priceBooking(
 }
 
 export type WindowQuote = {
-  /** The 30-minute slots the booking covers, in order. */
+  /** The slots the booking covers, in order. */
   slots: Slot[]
   standardHours: number
   primeHours: number
@@ -451,5 +446,5 @@ export function durationLimit(slots: Slot[], start: string): string | null {
   if (blocked) {
     return `${blocked.state === 'maintenance' ? 'Maintenance' : 'Booked'} from ${blocked.start}`
   }
-  return window.length < needed ? `Court closes at ${slots[slots.length - 1].end}` : null
+  return window.length < needed ? `Last slot ends at ${slots[slots.length - 1].end}` : null
 }

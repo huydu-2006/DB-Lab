@@ -69,14 +69,14 @@ describe('matchesAdminBookingQuery', () => {
 })
 
 describe('getWalkInSlotStates & isRunningSlot', () => {
-  it('keeps the currently running 30-minute slot free for walk-ins while hiding finished ones', () => {
-    // At 17:15 (17.25), 16:30–17:00 is past, 17:00–17:30 is running & free!
+  it('keeps the currently running slot free for walk-ins while hiding finished ones', () => {
+    // At 17:15 (17.25), 16:00–17:00 is past, 17:00–18:00 is running & free!
     const slots = getWalkInSlotStates(court1, TODAY, [], [], 17.25, TODAY, [])
     const byStart = new Map(slots.map((slot) => [slot.start, slot]))
-    expect(byStart.get('16:30')?.state).toBe('past')
+    expect(byStart.get('16:00')?.state).toBe('past')
     expect(byStart.get('17:00')?.state).toBe('free')
     expect(isRunningSlot(byStart.get('17:00')!, TODAY, TODAY, 17.25)).toBe(true)
-    expect(isRunningSlot(byStart.get('17:30')!, TODAY, TODAY, 17.25)).toBe(false)
+    expect(isRunningSlot(byStart.get('18:00')!, TODAY, TODAY, 17.25)).toBe(false)
   })
 
   it('marks active walk-ins as taken and ignores cancelled/no-show walk-ins', () => {
@@ -90,7 +90,6 @@ describe('getWalkInSlotStates & isRunningSlot', () => {
     const slots = getWalkInSlotStates(court1, TODAY, [], [active, cancelled], 10, TODAY, [])
     const byStart = new Map(slots.map((slot) => [slot.start, slot.state]))
     expect(byStart.get('15:00')).toBe('taken')
-    expect(byStart.get('15:30')).toBe('taken')
     expect(byStart.get('16:00')).toBe('free')
     expect(walkInRowsToBlockingBookings([active, cancelled])).toHaveLength(1)
   })
@@ -121,7 +120,7 @@ describe('validateWalkInDraft', () => {
         fieldId: 1,
         bookingDate: TODAY,
         startTime: '17:00',
-        durationHours: 1.5,
+        durationHours: 2,
         guestName: '  Anh Nam  ',
         guestPhone: '   ',
         today: TODAY,
@@ -130,9 +129,25 @@ describe('validateWalkInDraft', () => {
       field_id: 1,
       booking_date: TODAY,
       start_time: '17:00',
-      duration_minutes: 90,
+      duration_minutes: 120,
       walk_in: { name: 'Anh Nam', phone: null },
     })
+  })
+
+  it('accepts whole hours only', () => {
+    for (const durationHours of [0.5, 1.5, 4]) {
+      expect(
+        validateWalkInDraft({
+          fieldId: 1,
+          bookingDate: TODAY,
+          startTime: '17:00',
+          durationHours,
+          guestName: 'Anh Nam',
+          guestPhone: '',
+          today: TODAY,
+        }),
+      ).toEqual({ error: 'Choose 1h, 2h or 3h.' })
+    }
   })
 
   it('rejects blank guest names, past dates, dates past 14 days, and missing start times', () => {

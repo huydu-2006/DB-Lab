@@ -30,7 +30,7 @@ export function DurationPicker({
           {limit && longest !== null && `${limit}, so ${formatDuration(longest)} is the longest`}
         </p>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="mt-2 grid grid-cols-3 gap-2">
         {DURATION_OPTIONS.map((option) => {
           const active = option === value
           return (

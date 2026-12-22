@@ -131,13 +131,13 @@ def test_field_availability_counts(client, seeded):
     response = client.get(f"/api/fields/availability?date={TOMORROW.isoformat()}")
     assert response.status_code == 200
     summary = {entry["field_id"]: entry for entry in response.json()}
-    # maintenance blocks 08:00-12:00 = 8 slots
+    # maintenance blocks 08:00-12:00 = 4 slots
     entry = summary[seeded["maint_field_id"]]
-    assert entry["total"] == 34          # 06:00 -> 23:00 = 17h = 34 slots
-    assert entry["free"] == 34 - 8
-    assert len(entry["states"]) == 34
-    assert entry["states"][4:12] == ["maintenance"] * 8  # 08:00-12:00 maintenance
-    assert len(entry["prices"]) == 34
+    assert entry["total"] == 17          # 06:00 -> 23:00
+    assert entry["free"] == 17 - 4
+    assert len(entry["states"]) == 17
+    assert entry["states"][2:6] == ["maintenance"] * 4  # 08:00-12:00 maintenance
+    assert len(entry["prices"]) == 17
     assert entry["prices"][0] == 200000.0
     assert entry["prices"][-1] == 230000.0
 
@@ -150,7 +150,7 @@ def test_field_slot_grid_and_prices(client, seeded):
     body = response.json()
     assert body["openAt"] == "06:00" and body["closeAt"] == "23:00"
     slots = body["slots"]
-    assert len(slots) == 34
+    assert len(slots) == 17
     by_start = {slot["start"]: slot for slot in slots}
     assert by_start["12:00"]["state"] == "free"
     assert by_start["12:00"]["price_per_hour"] == 200000.0
@@ -172,15 +172,15 @@ def test_create_booking_prices_rule_rates(client, seeded):
             "field_id": seeded["field_id"],
             "booking_date": TOMORROW.isoformat(),
             "start_time": "18:00",
-            "duration_minutes": 90,
+            "duration_minutes": 120,
         },
         headers=auth(user["token"]),
     )
     assert response.status_code == 201, response.text
     booking = response.json()
     assert booking["status"] == "PENDING"
-    assert booking["total_amount"] == 230000.0 * 1.5   # 1.5h prime
-    assert booking["start_time"] == "18:00" and booking["end_time"] == "19:30"
+    assert booking["total_amount"] == 230000.0 * 2   # 2h prime
+    assert booking["start_time"] == "18:00" and booking["end_time"] == "20:00"
 
 
 def test_overlapping_booking_rejected_409(client, seeded):
@@ -191,7 +191,7 @@ def test_overlapping_booking_rejected_409(client, seeded):
             "field_id": seeded["field_id"],
             "booking_date": TOMORROW.isoformat(),
             "start_time": "18:00",
-            "duration_minutes": 90,
+            "duration_minutes": 120,
         },
         headers=auth(user["token"]),
     )
@@ -236,8 +236,10 @@ def test_maintenance_window_blocks_booking(client, seeded):
 def test_off_grid_and_past_closing_rejected(client, seeded):
     user = make_user(client, "booker@bk88.vn")
     for payload in (
-        {"start_time": "18:05", "duration_minutes": 60},   # off the grid
-        {"start_time": "22:30", "duration_minutes": 60},   # runs past closing
+        {"start_time": "18:30", "duration_minutes": 60},   # not on the hour
+        {"start_time": "18:00", "duration_minutes": 30},   # shorter than one slot
+        {"start_time": "18:00", "duration_minutes": 90},   # not whole hours
+        {"start_time": "22:00", "duration_minutes": 120},  # runs past closing
     ):
         response = client.post(
             "/api/bookings",
@@ -666,7 +668,7 @@ def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
     assert len(initial.json()) == 1
     assert initial.json()[0]["description"] == "Repainting"
 
-    # 1. Customer books 18:00-19:30 -> Admin tries to schedule maintenance over it -> 409
+    # 1. Customer books 18:00-20:00 -> Admin tries to schedule maintenance over it -> 409
     booking = client.post(
         "/api/bookings",
         headers=auth(customer["token"]),
@@ -674,7 +676,7 @@ def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
             "field_id": seeded["field_id"],
             "booking_date": TOMORROW.isoformat(),
             "start_time": "18:00",
-            "duration_minutes": 90,
+            "duration_minutes": 120,
         },
     )
     assert booking.status_code == 201, booking.text
@@ -708,13 +710,13 @@ def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
     assert created.json()["description"] == "Goal net replacement"
     assert created.json()["cost"] == 250000.0
 
-    # Customer sees maintenance state + reason and is blocked with 409 when booking 14:30-15:30
+    # Customer sees maintenance state + reason and is blocked with 409 when booking 14:00-15:00
     slots = client.get(
         f"/api/fields/{seeded['field_id']}/availability?date={TOMORROW.isoformat()}"
     ).json()["slots"]
-    slot_1430 = next(slot for slot in slots if slot["start"] == "14:30")
-    assert slot_1430["state"] == "maintenance"
-    assert slot_1430["reason"] == "Goal net replacement"
+    slot_1400 = next(slot for slot in slots if slot["start"] == "14:00")
+    assert slot_1400["state"] == "maintenance"
+    assert slot_1400["reason"] == "Goal net replacement"
 
     blocked = client.post(
         "/api/bookings",
@@ -722,7 +724,7 @@ def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
         json={
             "field_id": seeded["field_id"],
             "booking_date": TOMORROW.isoformat(),
-            "start_time": "14:30",
+            "start_time": "14:00",
             "duration_minutes": 60,
         },
     )
@@ -740,7 +742,7 @@ def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
         json={
             "field_id": seeded["field_id"],
             "booking_date": TOMORROW.isoformat(),
-            "start_time": "14:30",
+            "start_time": "14:00",
             "duration_minutes": 60,
         },
     )

@@ -74,7 +74,6 @@ import { pitches, sampleServices } from '../lib/data'
 import { sampleAdminBookings, samplePeriodReport } from '../lib/sampleAdmin'
 import {
   addDays,
-  formatDuration,
   formatRelativeDate,
   nowHourIn,
   toDecimalHours,
@@ -103,7 +102,7 @@ function bookingErrorMessage(error: unknown): string {
     return 'Another team just took part of that time. The stadium database blocked the overlap, so nothing was booked. Pick another start time.'
   }
   if (error instanceof ApiError && error.status === 422) {
-    return 'That time is not on the 30-minute grid. Pick a start time from the list.'
+    return 'That time has already started or is not one of the one-hour slots. Pick a start time from the list.'
   }
   return error instanceof Error ? error.message : 'Could not create the booking.'
 }
@@ -156,13 +155,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [bookings, setBookings] = useState<Booking[]>([])
   const [dialogPitch, setDialogPitch] = useState<Pitch | null>(null)
   const [dialogInitialStart, setDialogInitialStart] = useState<string | null>(null)
-  const [dialogInitialDuration, setDialogInitialDuration] = useState<number>(1)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
 
-  const openBooking = (pitch: Pitch, initialStart?: string, initialDuration?: number) => {
+  const openBooking = (pitch: Pitch, initialStart?: string) => {
     setDialogPitch(pitch)
     setDialogInitialStart(initialStart ?? null)
-    setDialogInitialDuration(initialDuration ?? 1)
   }
 
   const pushToast = (tone: ToastTone, title: string, description?: string) => {
@@ -1461,7 +1458,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 {apiUp
                   ? `Prime time from ${PRIME_START_HOUR}:00 and weekends carry venue rates shown on each court.`
                   : `Prime time from ${PRIME_START_HOUR}:00 carries a ${surchargePct}% surcharge.`}{' '}
-                Slots are 30 minutes long; {formatDuration(0.5)} minimum booking.
+                Each slot is one hour. Book up to 3 hours in a row.
               </p>
             </section>
           </div>
@@ -1612,13 +1609,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       </main>
 
       <BookingDialog
-        key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}-${dialogInitialDuration}`}
+        key={`${dialogPitch?.id ?? 'none'}-${date}-${dialogInitialStart ?? ''}`}
         pitch={dialogPitch}
         date={date}
         bookings={offlineBookingsWithWalkIns}
         nowHour={nowHour}
         initialStart={dialogInitialStart}
-        initialDuration={dialogInitialDuration}
         live={apiUp}
         liveSlots={dialogSlots}
         maintenanceWindows={offlineMaintenance}
@@ -1633,14 +1629,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         onViewBookings={() => {
           setDialogPitch(null)
           setDialogInitialStart(null)
-          setDialogInitialDuration(1)
           setIssued(null)
           setTab('bookings')
         }}
         onClose={() => {
           setDialogPitch(null)
           setDialogInitialStart(null)
-          setDialogInitialDuration(1)
           setDialogError(null)
           setIssued(null)
         }}

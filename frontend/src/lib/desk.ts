@@ -2,13 +2,14 @@ import type { ApiBooking, ApiMaintenance, ApiWalkInInput } from './api'
 import {
   BOOKING_WINDOW_DAYS,
   SLOT_MINUTES,
+  bookedSlotStarts,
   buildSlots,
   priceWindow,
   sampleTakenSlots,
   slotPrice,
   type Slot,
 } from './booking'
-import { addDays, endTimeOf, formatDate, fromDecimalHours, toDecimalHours } from './format'
+import { addDays, endTimeOf, formatDate, toDecimalHours } from './format'
 import { findSlotMaintenance } from './maintenance'
 import type { Booking, Pitch } from './types'
 
@@ -87,7 +88,7 @@ export function walkInRowsToBlockingBookings(
 
 /**
  * Offline mirror of GET /api/fields/{id}/availability?date=...&include_running=true.
- * Unlike customer bookings, desk walk-ins may claim the 30-minute slot currently
+ * Unlike customer bookings, desk walk-ins may claim the slot currently
  * in progress (start <= nowHour < end) if it is not taken or under maintenance.
  */
 export function getWalkInSlotStates(
@@ -100,23 +101,8 @@ export function getWalkInSlotStates(
   sampleTaken: string[] = sampleTakenSlots(pitch, date, today),
   maintenanceWindows: readonly ApiMaintenance[] = [],
 ): Slot[] {
-  const taken = new Set<string>(sampleTaken)
-  const allBlockers = [...bookings, ...walkInRowsToBlockingBookings(walkIns)]
-  for (const booking of allBlockers) {
-    if (
-      booking.pitchId !== pitch.id ||
-      booking.date !== date ||
-      booking.status === 'CANCELLED' ||
-      booking.status === 'NO_SHOW'
-    ) {
-      continue
-    }
-    const from = Math.round(toDecimalHours(booking.startTime) * 60)
-    const to = Math.round(toDecimalHours(booking.endTime) * 60)
-    for (let minute = from; minute < to; minute += SLOT_MINUTES) {
-      taken.add(fromDecimalHours(minute / 60))
-    }
-  }
+  const blockers = [...bookings, ...walkInRowsToBlockingBookings(walkIns)]
+  const taken = new Set([...sampleTaken, ...bookedSlotStarts(pitch, date, blockers)])
 
   return buildSlots(pitch).map((start) => {
     const end = endTimeOf(start, SLOT_MINUTES / 60)
@@ -207,7 +193,7 @@ export function validateWalkInDraft(
     durationMinutes > 180 ||
     durationMinutes % SLOT_MINUTES !== 0
   ) {
-    return { error: `Duration must be a multiple of ${SLOT_MINUTES} minutes (up to 3h).` }
+    return { error: 'Choose 1h, 2h or 3h.' }
   }
 
   return {

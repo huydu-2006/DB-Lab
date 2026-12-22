@@ -10,7 +10,7 @@ Last checked: 2026-12-22 (branch `fix/pr1-pr4-followups`). Read this before star
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 95 passed (0 skipped, SQL Server); frontend 127 passed, lint and build clean.
+Last full check (2026-12-22): backend 95 passed (0 skipped, SQL Server); frontend 130 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
@@ -39,6 +39,12 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · One-hour slots (branch `feat/hourly-slots`)
+
+- Slots are one hour, on the hour; a booking is 1h, 2h or 3h. `SLOT_MINUTES` is 60 on both sides and the API refuses half hours (422), including in court hours and price windows.
+- Existing half-hour bookings are untouched and block every hour they fall in. Courts that open or close at half past only offer the whole hours inside; `python -m app.db.init_db --seed-only` rounds their hours in an existing database.
+- Checked: backend pytest 95/95 (0 skipped), vitest 130/130, lint, build, the seed twice on the test database, booking dialog in Chrome (live read-only, demo submit). Not checked: submitting against the live API in the browser.
 
 ### 2026-12-22 · Start first, then duration; typed quantities (branch `feat/dialog-court-picker`)
 
@@ -88,11 +94,3 @@ Newest first.
 - Weekly: `POST /api/bookings/recurring`, all weeks or none. Admin up to 12 weeks; customers stay inside the 14-day window (2 weeks).
 - Invoice: `GET /api/bookings/{id}/invoice` returns everything a printed invoice needs. Nothing is stored, so it follows the live booking.
 - Existing databases need one `python -m app.db.init_db` **before** running this backend. Not done: UI.
-
-### 2026-12-22 · Management API and late-booking fixes (branch `feat/pitch-management-api`, PR #25)
-
-- API for Admin: add/edit/deactivate pitches, replace a pitch's price table, list/add/remove maintenance windows. Closing a pitch or shortening its hours is refused while upcoming bookings conflict.
-- Fixed: customers could add services after their match had ended (Admin still can); a customer could not request a deposit again after a full refund.
-- Re-running the seed no longer adds rules to pitches that already have some, so edited prices survive.
-- Tests refuse to clear any database other than the test one. Keep DB test files in `backend/tests/`: a file run from elsewhere can import `app` first and use the real `DATABASE_URL`.
-- Not done: UI for pitch/pricing management.

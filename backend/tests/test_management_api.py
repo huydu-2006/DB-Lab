@@ -69,7 +69,7 @@ def test_create_court_is_priced_and_bookable(client, admin, player):
 
 
 @pytest.mark.parametrize("change", [
-    {"name": "Sân Tao Đàn"}, {"open_time": "06:15"}, {"close_time": "05:00"},
+    {"name": "Sân Tao Đàn"}, {"open_time": "06:30"}, {"close_time": "05:00"},
     {"amenities": ["SAUNA"]}, {"base_price_per_hour": 0}, {"address": "elsewhere"},
 ])
 def test_create_court_rejects_invalid_input(client, admin, change):
@@ -99,7 +99,7 @@ def test_new_base_price_scales_rules_and_keeps_other_fields(client, admin, seede
 def test_court_with_upcoming_booking_cannot_be_closed(client, admin, player, seeded):  # noqa: F811
     path = f"/api/fields/{seeded['field_id']}"
     booking = book(client, player, seeded["field_id"])  # 18:00-19:00
-    for change in ({"status": "INACTIVE"}, {"close_time": "18:30"}, {"open_time": "18:30"}):
+    for change in ({"status": "INACTIVE"}, {"close_time": "18:00"}, {"open_time": "19:00"}):
         assert client.patch(path, headers=admin, json=change).status_code == 409, change
     assert client.patch(path, headers=admin, json={"close_time": "19:00"}).status_code == 200
     client.patch(f"/api/bookings/{booking['booking_id']}/status", headers=admin, json={"status": "CANCELLED"})
@@ -111,7 +111,7 @@ def test_replace_prices_is_all_or_nothing(client, admin, seeded):  # noqa: F811
     rule = {"day_of_week": 1, "start_time": "06:00", "end_time": "12:00", "price_per_hour": 150000,
             "label": "OFF_PEAK"}
     before = client.get(path).json()
-    clash = client.put(path, headers=admin, json=[rule, {**rule, "start_time": "11:30", "end_time": "13:00"}])
+    clash = client.put(path, headers=admin, json=[rule, {**rule, "start_time": "11:00", "end_time": "13:00"}])
     assert clash.status_code == 422 and client.get(path).json() == before
     saved = client.put(path, headers=admin, json=[rule, {**rule, "start_time": "12:00", "end_time": "13:00"}])
     assert saved.status_code == 200 and len(saved.json()) == 2

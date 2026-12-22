@@ -46,18 +46,18 @@ describe('slot overlap and maintenance grouping', () => {
 
   it('separates maintenance slots with reasons from taken slots in getSlotStates', () => {
     const court1 = pitches[0]
-    const slots = getSlotStates(court1, TOMORROW, [], 9, ['18:00', '18:30'], [sampleWindow])
+    const slots = getSlotStates(court1, TOMORROW, [], 9, ['18:00'], [sampleWindow])
     const byStart = new Map(slots.map((slot) => [slot.start, slot]))
 
-    expect(byStart.get('07:30')?.state).toBe('free')
+    expect(byStart.get('07:00')?.state).toBe('free')
     expect(byStart.get('08:00')).toMatchObject({ state: 'maintenance', reason: 'Line repainting' })
-    expect(byStart.get('11:30')).toMatchObject({ state: 'maintenance', reason: 'Line repainting' })
+    expect(byStart.get('11:00')).toMatchObject({ state: 'maintenance', reason: 'Line repainting' })
     expect(byStart.get('12:00')?.state).toBe('free')
     expect(byStart.get('18:00')).toMatchObject({ state: 'taken' })
     expect(byStart.get('18:00')?.reason).toBeUndefined()
 
     // Booking into maintenance fails priceWindow; touching boundary succeeds
-    expect(priceWindow(slots, '07:30', 1)).toBeNull()
+    expect(priceWindow(slots, '07:00', 2)).toBeNull()
     expect(priceWindow(slots, '12:00', 1)).not.toBeNull()
 
     const summary = summarizeDay(

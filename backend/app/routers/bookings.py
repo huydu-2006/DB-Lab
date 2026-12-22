@@ -49,10 +49,10 @@ class BookingCreateIn(BaseModel):
     field_id: int
     booking_date: date
     start_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
-    duration_minutes: int = Field(ge=30, le=180)
+    duration_minutes: int = Field(ge=SLOT_MINUTES, le=180)
     walk_in: WalkInIn | None = None
 
-    # must be a multiple of the 30-minute grid
+    # whole slots only: 1h, 2h or 3h
     def validate_grid(self) -> None:
         if self.duration_minutes % SLOT_MINUTES != 0:
             raise HTTPException(

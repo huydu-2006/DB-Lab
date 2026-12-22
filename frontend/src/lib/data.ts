@@ -10,7 +10,7 @@ export const sampleServices: ApiServiceItem[] = [
 ]
 
 // Mock data until the API exists. Slots are 24h "HH:MM" start times on a
-// 30-minute grid, and `takenSlots` describes today only.
+// one-hour grid, and `takenSlots` describes today only.
 export const pitches: Pitch[] = [
   {
     id: 1,
@@ -27,7 +27,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Changing rooms', 'Parking', 'Café'],
     openAt: '06:00',
     closeAt: '23:00',
-    takenSlots: ['18:00', '18:30', '19:00', '19:30'],
+    takenSlots: ['18:00', '19:00'],
   },
   {
     id: 2,
@@ -43,8 +43,8 @@ export const pitches: Pitch[] = [
     reviews: 98,
     amenities: ['Floodlights', 'Changing rooms', 'Parking', 'Showers'],
     openAt: '06:00',
-    closeAt: '22:30',
-    takenSlots: ['17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00'],
+    closeAt: '22:00',
+    takenSlots: ['18:00', '19:00', '20:00', '21:00'],
   },
   {
     id: 3,
@@ -61,7 +61,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Showers', 'Parking', 'First aid', 'Equipment hire'],
     openAt: '06:00',
     closeAt: '21:00',
-    takenSlots: ['07:00', '07:30', '08:00'],
+    takenSlots: ['07:00', '08:00'],
   },
   {
     id: 4,
@@ -76,9 +76,9 @@ export const pitches: Pitch[] = [
     rating: 4.4,
     reviews: 63,
     amenities: ['Floodlights', 'Parking', 'Café'],
-    openAt: '06:30',
+    openAt: '07:00',
     closeAt: '22:00',
-    takenSlots: ['19:00', '19:30', '20:00', '20:30'],
+    takenSlots: ['19:00', '20:00'],
   },
   {
     id: 5,
@@ -96,10 +96,8 @@ export const pitches: Pitch[] = [
     openAt: '06:00',
     closeAt: '22:00',
     takenSlots: [
-      '06:00', '06:30', '07:00', '07:30', '08:00', '08:30', '09:00', '09:30', '10:00',
-      '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30',
-      '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00',
-      '19:30', '20:00', '20:30', '21:00', '21:30',
+      '06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00',
+      '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00',
     ],
   },
   {
@@ -116,8 +114,8 @@ export const pitches: Pitch[] = [
     reviews: 187,
     amenities: ['Floodlights', 'Showers', 'Changing rooms', 'Parking', 'First aid'],
     openAt: '06:00',
-    closeAt: '21:30',
-    takenSlots: ['16:00', '16:30', '17:00', '17:30', '18:00', '18:30', '19:00', '19:30'],
+    closeAt: '21:00',
+    takenSlots: ['16:00', '17:00', '18:00', '19:00'],
   },
   {
     id: 7,
@@ -134,7 +132,7 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Café', 'Free Wi-Fi'],
     openAt: '06:00',
     closeAt: '23:00',
-    takenSlots: ['20:00', '20:30', '21:00', '21:30'],
+    takenSlots: ['20:00', '21:00'],
   },
   {
     id: 8,
@@ -151,6 +149,6 @@ export const pitches: Pitch[] = [
     amenities: ['Floodlights', 'Changing rooms', 'Showers', 'Parking'],
     openAt: '06:00',
     closeAt: '22:00',
-    takenSlots: ['18:00', '18:30', '19:00'],
+    takenSlots: ['18:00', '19:00'],
   },
 ]

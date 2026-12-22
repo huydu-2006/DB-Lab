@@ -9,7 +9,7 @@ function cellTone(start: string, state: SlotState): string {
 }
 
 /**
- * A pitch's day printed inside a bordered plate: one bar per 30-minute slot,
+ * A pitch's day printed inside a bordered plate: one bar per one-hour slot,
  * turf green when open standard hours, floodlight amber when open prime time,
  * ink when booked, vermilion when under maintenance, muted when already started.
  * States come in buildSlots order.

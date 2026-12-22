@@ -43,7 +43,7 @@ INSERT INTO dbo.FIELDS
    rating, review_count, amenities, open_time, close_time)
 VALUES (N'BK-88 Arena – Court 2', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'7v7', N'ARTIFICIAL_TURF', 420000.00, 4.6, 98,
-        N'FLOODLIGHTS,CHANGING_ROOMS,PARKING,SHOWERS', '06:00', '22:30');
+        N'FLOODLIGHTS,CHANGING_ROOMS,PARKING,SHOWERS', '06:00', '22:00');
 GO
 IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 3')
 INSERT INTO dbo.FIELDS
@@ -59,7 +59,7 @@ INSERT INTO dbo.FIELDS
    rating, review_count, amenities, open_time, close_time)
 VALUES (N'BK-88 Arena – Court 4', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'7v7', N'ARTIFICIAL_TURF', 380000.00, 4.4, 63,
-        N'FLOODLIGHTS,PARKING,CAFE', '06:30', '22:00');
+        N'FLOODLIGHTS,PARKING,CAFE', '07:00', '22:00');
 GO
 IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 5')
 INSERT INTO dbo.FIELDS
@@ -75,7 +75,7 @@ INSERT INTO dbo.FIELDS
    rating, review_count, amenities, open_time, close_time)
 VALUES (N'BK-88 Arena – Court 6', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'11v11', N'NATURAL_GRASS', 900000.00, 4.7, 187,
-        N'FLOODLIGHTS,SHOWERS,CHANGING_ROOMS,PARKING,FIRST_AID', '06:00', '21:30');
+        N'FLOODLIGHTS,SHOWERS,CHANGING_ROOMS,PARKING,FIRST_AID', '06:00', '21:00');
 GO
 IF NOT EXISTS (SELECT 1 FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 7')
 INSERT INTO dbo.FIELDS
@@ -92,6 +92,16 @@ INSERT INTO dbo.FIELDS
 VALUES (N'BK-88 Arena – Court 8', N'88 Phan Đăng Lưu, Bình Thạnh', N'Bình Thạnh',
         N'7v7', N'NATURAL_GRASS', 480000.00, 4.5, 109,
         N'FLOODLIGHTS,CHANGING_ROOMS,SHOWERS,PARKING', '06:00', '22:00');
+GO
+
+-- ----------------------------------------------------------------------------
+-- FIELDS hours: slots are whole hours, so databases seeded with half-hour
+-- opening times (06:30, 21:30, 22:30) shrink to the hours that can be booked.
+-- ----------------------------------------------------------------------------
+UPDATE dbo.FIELDS
+SET open_time = TIMEFROMPARTS(DATEPART(HOUR, DATEADD(MINUTE, 59, open_time)), 0, 0, 0, 0),
+    close_time = TIMEFROMPARTS(DATEPART(HOUR, close_time), 0, 0, 0, 0)
+WHERE DATEPART(MINUTE, open_time) <> 0 OR DATEPART(MINUTE, close_time) <> 0;
 GO
 
 -- ----------------------------------------------------------------------------
@@ -174,7 +184,7 @@ DECLARE @in3 DATE = CAST(DATEADD(DAY, 3, @now) AS DATE);
 DECLARE @rate2 DECIMAL(12, 2) = COALESCE(
     (SELECT TOP 1 price_per_hour FROM dbo.PRICING_RULES
       WHERE field_id = @court2 AND day_of_week = DATEDIFF(DAY, '19000107', @in2) % 7
-        AND start_time <= '19:00' AND end_time >= '20:30' ORDER BY start_time DESC),
+        AND start_time <= '19:00' AND end_time >= '21:00' ORDER BY start_time DESC),
     (SELECT base_price_per_hour FROM dbo.FIELDS WHERE field_id = @court2));
 DECLARE @rate8 DECIMAL(12, 2) = COALESCE(
     (SELECT TOP 1 price_per_hour FROM dbo.PRICING_RULES
@@ -184,14 +194,14 @@ DECLARE @rate8 DECIMAL(12, 2) = COALESCE(
 
 IF NOT EXISTS (SELECT 1 FROM dbo.BOOKINGS WHERE field_id = @court2 AND booking_date = @in2
                AND (user_id = @ron OR (status IN (N'PENDING', N'CONFIRMED')
-                                       AND start_time < '20:30' AND end_time > '19:00')))
+                                       AND start_time < '21:00' AND end_time > '19:00')))
 BEGIN
     INSERT INTO dbo.BOOKINGS (user_id, field_id, booking_date, start_time, end_time, status, pitch_amount)
-    VALUES (@ron, @court2, @in2, '19:00', '20:30', N'CONFIRMED', ROUND(1.5 * @rate2, 0));
+    VALUES (@ron, @court2, @in2, '19:00', '21:00', N'CONFIRMED', ROUND(2 * @rate2, 0));
 
     DECLARE @b1 INT = SCOPE_IDENTITY();
     INSERT INTO dbo.PAYMENTS (booking_id, amount, payment_type, payment_method, payment_status, paid_at)
-    VALUES (@b1, ROUND(0.30 * ROUND(1.5 * @rate2, 0), 0), N'DEPOSIT', N'BANK_TRANSFER', N'PAID', @now);
+    VALUES (@b1, ROUND(0.30 * ROUND(2 * @rate2, 0), 0), N'DEPOSIT', N'BANK_TRANSFER', N'PAID', @now);
 END
 
 IF NOT EXISTS (SELECT 1 FROM dbo.BOOKINGS WHERE field_id = @court8 AND booking_date = @in3

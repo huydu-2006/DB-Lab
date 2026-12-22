@@ -54,8 +54,6 @@ type BookingDialogProps = {
   nowHour: number
   /** Optional start time pre-selected from a quick-pick chip on a pitch plate. */
   initialStart?: string | null
-  /** Optional duration pre-selected for a quick-pick chip (defaults to 1h). */
-  initialDuration?: number
   /** True when the dialog reads the live API grid instead of the offline one. */
   live?: boolean
   /** Live API slot grid: undefined while loading, null when the fetch failed. */
@@ -125,7 +123,6 @@ export function BookingDialog({
   bookings,
   nowHour,
   initialStart = null,
-  initialDuration = 1,
   live = false,
   liveSlots,
   maintenanceWindows = [],
@@ -139,7 +136,7 @@ export function BookingDialog({
   onConfirm,
 }: BookingDialogProps) {
   const [start, setStart] = useState<string | null>(initialStart ?? null)
-  const [wantedHours, setWantedHours] = useState<number>(initialDuration)
+  const [wantedHours, setWantedHours] = useState<number>(1)
   const [showErrors, setShowErrors] = useState(false)
   const [quantities, setQuantities] = useState<Record<number, number>>({})
   const [payDeposit, setPayDeposit] = useState(true)
