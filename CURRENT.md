@@ -10,14 +10,14 @@ Last checked: 2026-12-22 (after PR #21 `921a5ca`). Read this before starting wor
 - **Frontend:** Find a pitch, booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Staff & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 75 passed (0 skipped, SQL Server); frontend 109 passed, lint and build clean.
+Last full check (2026-12-22): backend 84 passed (0 skipped, SQL Server); frontend 109 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
 1. **Reduce payment methods from 4 to 2 (`CASH` & `BANK_TRANSFER` only):** Remove `E_WALLET` and `CARD` across `01_schema.sql` (`CHK_PAYMENTS_method` + idempotent migration), `payments.py:20`, frontend (`lib/payments.ts`, `lib/types.ts`, `lib/api.ts`, `BookingDialog.tsx`, `PaymentLedgerModal.tsx`), tests, and docs. Keep only **Pay by Cash (`CASH`)** and **Transfer Money (`BANK_TRANSFER`)**.
 2. **Remove `STAFF` role (keep only `ADMIN` and `CUSTOMER`):** Remove `STAFF` across `01_schema.sql` (`CHK_USERS_role` + idempotent migration), `02_seed.sql` (`staff@bk88.vn`), `security.py`, `bookings.py`, `payments.py`, frontend (`lib/api.ts`, `lib/payments.ts`, `Dashboard.tsx`, `AdminDashboard.tsx`, `PaymentLedgerModal.tsx`, `BookingDialog.tsx` — rename `Staff & revenue` / `Staff` to `Admin & revenue` / `Admin`), tests, and docs.
 3. **Pitch management UI:** the API exists (`POST`/`PATCH /api/fields`, `PUT /api/fields/{id}/pricing`, `/api/maintenance`; see `SPEC.md` §5). No Admin screen uses it yet.
-4. **Remaining roadmap & spec items (`SPEC.md` §2):** Maintenance schedule UI (PR 4), walk-in desk booking (PR 5), pricing rules UI, weekly recurring bookings, invoices/receipts.
+4. **Remaining UI (`SPEC.md` §2):** maintenance schedule (PR 4), walk-in desk booking (PR 5), pricing rules, weekly recurring bookings, invoices/receipts. The API for all of these exists (`SPEC.md` §5).
 
 ## Known issues & bugs
 
@@ -26,7 +26,7 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 **High / Medium**
 
 1. `Login.tsx:305-320` displays offline demo credentials (`manager@bk88.vn · matchday`) and `Fill demo credentials` even when the live API is running (signs into a `CUSTOMER` row or hits `404` on live DB).
-2. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) remains unverified; local dev-fallback skips password verification by design.
+2. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) remains unverified with a real Clerk account (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
 3. PR #21 (`PaymentLedgerModal` & `PaymentHistoryList`) has not yet been verified against live SQL Server or in a browser at `1440×900` / `390×844`.
 
 **Low / UI & UX**
@@ -44,6 +44,13 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · Walk-in, weekly bookings and invoice API (branch `feat/desk-recurring-invoice`)
+
+- Walk-in: `walk_in: {name, phone}` on a booking (Staff/Admin only) stores the guest in two new `BOOKINGS` columns, confirms at once, may take the running slot, and stays out of customer stats and the desk user's own list.
+- Weekly: `POST /api/bookings/recurring`, all weeks or none. Staff/Admin up to 12 weeks; customers stay inside the 14-day window (2 weeks).
+- Invoice: `GET /api/bookings/{id}/invoice` returns everything a printed invoice needs. Nothing is stored, so it follows the live booking.
+- Existing databases need one `python -m app.db.init_db` **before** running this backend. Not done: UI.
 
 ### 2026-12-22 · Management API and late-booking fixes (branch `feat/pitch-management-api`)
 
