@@ -245,6 +245,21 @@ describe('applyOfflinePayment lifecycle', () => {
       payment_method: 'BANK_TRANSFER',
     })
     expect(computePaidAmount(step4.payments)).toBe(0)
+
+    // 5. After a full refund, a new deposit request is allowed again on PENDING/CONFIRMED
+    const step5 = applyOfflinePayment(
+      step4.payments,
+      { ...baseBooking, status: 'CONFIRMED' },
+      { payment_type: 'DEPOSIT', payment_method: 'CASH' },
+      'CUSTOMER',
+      '2026-12-22T21:15:00',
+    )
+    expect(step5.payment).toMatchObject({
+      payment_type: 'DEPOSIT',
+      payment_status: 'PENDING',
+      payment_method: 'CASH',
+      amount: 144_900,
+    })
   })
 
   it('closes a pending deposit as FAILED when an admin collects the full balance directly', () => {

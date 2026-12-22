@@ -5,6 +5,7 @@ import {
   availableServicesForBooking,
   bookingPitchAmount,
   canAddBookingServices,
+  canCustomerAddBookingServices,
   canRequestDeposit,
   expectedDepositAmount,
   restoreOfflineServiceStock,
@@ -64,6 +65,37 @@ describe('service editing eligibility and filtering', () => {
     expect(canAddBookingServices('COMPLETED')).toBe(false)
     expect(canAddBookingServices('CANCELLED')).toBe(false)
     expect(canAddBookingServices('NO_SHOW')).toBe(false)
+  })
+
+  it('blocks customers from adding services once their match has ended', () => {
+    expect(
+      canCustomerAddBookingServices(
+        { status: 'CONFIRMED', date: '2026-12-26', endTime: '20:30' },
+        '2026-12-26',
+        20.0,
+      ),
+    ).toBe(true)
+    expect(
+      canCustomerAddBookingServices(
+        { status: 'CONFIRMED', date: '2026-12-26', endTime: '20:30' },
+        '2026-12-26',
+        20.5,
+      ),
+    ).toBe(false)
+    expect(
+      canCustomerAddBookingServices(
+        { status: 'PENDING', date: '2026-12-25', endTime: '20:30' },
+        '2026-12-26',
+        10.0,
+      ),
+    ).toBe(false)
+    expect(
+      canCustomerAddBookingServices(
+        { status: 'COMPLETED', date: '2026-12-27', endTime: '20:30' },
+        '2026-12-26',
+        10.0,
+      ),
+    ).toBe(false)
   })
 
   it('hides services already on the booking by id or name', () => {
@@ -130,7 +162,7 @@ describe('deposit retry eligibility and pitch-only calculation', () => {
     ]
     expect(canRequestDeposit(baseCustomerBooking, failedHistory)).toBe(true)
 
-    // Blocked when a PAID deposit exists (even if later refunded to paidAmount = 0)
+    // Allowed again after a previous deposit was fully refunded (net paid = 0)
     const refundedDepositHistory: ApiPayment[] = [
       {
         id: 1,
@@ -151,7 +183,14 @@ describe('deposit retry eligibility and pitch-only calculation', () => {
         paid_at: '2026-12-22T10:00:00',
       },
     ]
-    expect(canRequestDeposit(baseCustomerBooking, refundedDepositHistory)).toBe(false)
+    expect(canRequestDeposit(baseCustomerBooking, refundedDepositHistory)).toBe(true)
+
+    // Still blocked when only partially refunded (net paid > 0)
+    const partialRefundHistory: ApiPayment[] = [
+      refundedDepositHistory[0],
+      { ...refundedDepositHistory[1], amount: 50_000 },
+    ]
+    expect(canRequestDeposit(baseCustomerBooking, partialRefundHistory)).toBe(false)
   })
 })
 
