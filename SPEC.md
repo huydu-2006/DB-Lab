@@ -45,7 +45,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - Free times by date.
 - Booking a pitch with services and a deposit request (with follow-up recovery in "My bookings" if extras or deposit fail).
 - The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, and inspecting payment history.
-- The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a revenue report, top pitches and top customers (ADMIN only).
+- The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, top pitches and top customers (ADMIN only).
 
 **In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, promotions, an occupancy heatmap, invoices and receipts. The API for pitches, prices and maintenance already exists (section 5).
 
