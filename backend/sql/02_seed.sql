@@ -116,7 +116,7 @@ CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6)) AS d(day_of_week)
 WHERE NOT EXISTS (
     SELECT 1 FROM dbo.PRICING_RULES r
     WHERE r.field_id = f.field_id AND r.day_of_week = d.day_of_week
-      AND r.start_time = '06:00'
+      AND r.start_time < '17:00' AND r.end_time > '06:00'
 );
 GO
 INSERT INTO dbo.PRICING_RULES (field_id, day_of_week, start_time, end_time, price_per_hour, label)
@@ -130,7 +130,7 @@ CROSS JOIN (VALUES (0),(1),(2),(3),(4),(5),(6)) AS d(day_of_week)
 WHERE NOT EXISTS (
     SELECT 1 FROM dbo.PRICING_RULES r
     WHERE r.field_id = f.field_id AND r.day_of_week = d.day_of_week
-      AND r.start_time = '17:00'
+      AND r.start_time < f.close_time AND r.end_time > '17:00'
 );
 GO
 
@@ -177,26 +177,44 @@ GO
 -- ----------------------------------------------------------------------------
 -- SAMPLE BOOKINGS — one evening CONFIRMED booking and one upcoming PENDING
 -- booking for the seed customer on a mid-range pitch, plus a 30% DEPOSIT on the
--- confirmed one. Dates are relative to GETDATE() so the demo always has
--- upcoming matches.
+-- confirmed one. Dates are relative to today in Vietnam (UTC+7) so the demo
+-- always has upcoming matches. Prices come from PRICING_RULES, like the backend.
+-- A sample is skipped when its slot is already taken.
 -- ----------------------------------------------------------------------------
+SET NOCOUNT ON;
 DECLARE @ron INT = (SELECT user_id FROM dbo.USERS WHERE email = N'ron@bk88.vn');
 DECLARE @court2 INT = (SELECT field_id FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 2');
 DECLARE @court8 INT = (SELECT field_id FROM dbo.FIELDS WHERE name = N'BK-88 Arena – Court 8');
-DECLARE @in2 DATE = CAST(DATEADD(DAY, 2, GETDATE()) AS DATE);
-DECLARE @in3 DATE = CAST(DATEADD(DAY, 3, GETDATE()) AS DATE);
+DECLARE @now DATETIME2 = DATEADD(HOUR, 7, SYSUTCDATETIME());
+DECLARE @in2 DATE = CAST(DATEADD(DAY, 2, @now) AS DATE);
+DECLARE @in3 DATE = CAST(DATEADD(DAY, 3, @now) AS DATE);
+-- 1900-01-07 was a Sunday, so the remainder is 0 = Sunday whatever DATEFIRST is.
+DECLARE @rate2 DECIMAL(12, 2) = COALESCE(
+    (SELECT TOP 1 price_per_hour FROM dbo.PRICING_RULES
+      WHERE field_id = @court2 AND day_of_week = DATEDIFF(DAY, '19000107', @in2) % 7
+        AND start_time <= '19:00' AND end_time >= '20:30' ORDER BY start_time DESC),
+    (SELECT base_price_per_hour FROM dbo.FIELDS WHERE field_id = @court2));
+DECLARE @rate8 DECIMAL(12, 2) = COALESCE(
+    (SELECT TOP 1 price_per_hour FROM dbo.PRICING_RULES
+      WHERE field_id = @court8 AND day_of_week = DATEDIFF(DAY, '19000107', @in3) % 7
+        AND start_time <= '09:00' AND end_time >= '10:00' ORDER BY start_time DESC),
+    (SELECT base_price_per_hour FROM dbo.FIELDS WHERE field_id = @court8));
 
-IF NOT EXISTS (SELECT 1 FROM dbo.BOOKINGS WHERE user_id = @ron AND field_id = @court2 AND booking_date = @in2)
+IF NOT EXISTS (SELECT 1 FROM dbo.BOOKINGS WHERE field_id = @court2 AND booking_date = @in2
+               AND (user_id = @ron OR (status IN (N'PENDING', N'CONFIRMED')
+                                       AND start_time < '20:30' AND end_time > '19:00')))
 BEGIN
     INSERT INTO dbo.BOOKINGS (user_id, field_id, booking_date, start_time, end_time, status, pitch_amount)
-    VALUES (@ron, @court2, @in2, '19:00', '20:30', N'CONFIRMED', 483000.00);   -- 1.5h * 322000 (prime 420k*1.15)
+    VALUES (@ron, @court2, @in2, '19:00', '20:30', N'CONFIRMED', ROUND(1.5 * @rate2, 0));
 
     DECLARE @b1 INT = SCOPE_IDENTITY();
     INSERT INTO dbo.PAYMENTS (booking_id, amount, payment_type, payment_method, payment_status, paid_at)
-    VALUES (@b1, 144900.00, N'DEPOSIT', N'BANK_TRANSFER', N'PAID', GETDATE());
+    VALUES (@b1, ROUND(0.30 * ROUND(1.5 * @rate2, 0), 0), N'DEPOSIT', N'BANK_TRANSFER', N'PAID', @now);
 END
 
-IF NOT EXISTS (SELECT 1 FROM dbo.BOOKINGS WHERE user_id = @ron AND field_id = @court8 AND booking_date = @in3)
+IF NOT EXISTS (SELECT 1 FROM dbo.BOOKINGS WHERE field_id = @court8 AND booking_date = @in3
+               AND (user_id = @ron OR (status IN (N'PENDING', N'CONFIRMED')
+                                       AND start_time < '10:00' AND end_time > '09:00')))
 INSERT INTO dbo.BOOKINGS (user_id, field_id, booking_date, start_time, end_time, status, pitch_amount)
-VALUES (@ron, @court8, @in3, '09:00', '10:00', N'PENDING', 480000.00);         -- 1h off-peak
+VALUES (@ron, @court8, @in3, '09:00', '10:00', N'PENDING', @rate8);
 GO

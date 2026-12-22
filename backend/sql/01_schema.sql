@@ -41,7 +41,7 @@ CREATE TABLE dbo.USERS (
   auth_provider  NVARCHAR(10)   NOT NULL DEFAULT N'CLERK',
   role           NVARCHAR(10)   NOT NULL DEFAULT N'CUSTOMER',
   team_name      NVARCHAR(150)  NULL,
-  created_at     DATETIME2      NOT NULL DEFAULT GETDATE(),
+  created_at     DATETIME2      NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_USERS PRIMARY KEY (user_id),
   CONSTRAINT UQ_USERS_clerk_id UNIQUE (clerk_user_id),
   CONSTRAINT UQ_USERS_email UNIQUE (email),
@@ -82,7 +82,7 @@ CREATE TABLE dbo.FIELDS (
   open_time           TIME             NOT NULL DEFAULT '06:00',
   close_time          TIME             NOT NULL DEFAULT '22:00',
   status              NVARCHAR(12)     NOT NULL DEFAULT N'ACTIVE',
-  created_at          DATETIME2        NOT NULL DEFAULT GETDATE(),
+  created_at          DATETIME2        NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_FIELDS PRIMARY KEY (field_id),
   CONSTRAINT UQ_FIELDS_name UNIQUE (name),
   CONSTRAINT CHK_FIELDS_type CHECK (field_type IN (N'5v5', N'7v7', N'11v11')),
@@ -140,7 +140,7 @@ CREATE TABLE dbo.SERVICES (
   unit_price     DECIMAL(12, 2) NOT NULL,
   stock_quantity INT             NOT NULL DEFAULT 0,
   is_active      BIT             NOT NULL DEFAULT 1,
-  created_at     DATETIME2       NOT NULL DEFAULT GETDATE(),
+  created_at     DATETIME2       NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_SERVICES PRIMARY KEY (service_id),
   CONSTRAINT UQ_SERVICES_name UNIQUE (name),
   CONSTRAINT CHK_SERVICES_unit CHECK (unit IN (N'BOTTLE', N'MATCH', N'HOUR', N'PIECE')),
@@ -167,7 +167,7 @@ CREATE TABLE dbo.BOOKINGS (
   service_amount DECIMAL(12, 2)   NOT NULL DEFAULT 0,
   total_amount   AS (pitch_amount + service_amount) PERSISTED,
   notes          NVARCHAR(500)    NULL,
-  created_at     DATETIME2       NOT NULL DEFAULT GETDATE(),
+  created_at     DATETIME2       NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_BOOKINGS PRIMARY KEY (booking_id),
   CONSTRAINT FK_BOOKINGS_user FOREIGN KEY (user_id) REFERENCES dbo.USERS (user_id),
   CONSTRAINT FK_BOOKINGS_field FOREIGN KEY (field_id) REFERENCES dbo.FIELDS (field_id),
@@ -201,7 +201,7 @@ CREATE TABLE dbo.BOOKING_SERVICES (
   quantity            INT             NOT NULL,
   unit_price_snapshot DECIMAL(12, 2)  NOT NULL,
   subtotal            AS (quantity * unit_price_snapshot) PERSISTED,
-  created_at          DATETIME2       NOT NULL DEFAULT GETDATE(),
+  created_at          DATETIME2       NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_BOOKING_SERVICES PRIMARY KEY (booking_service_id),
   CONSTRAINT UQ_BOOKING_SERVICE UNIQUE (booking_id, service_id),
   CONSTRAINT FK_BSVCS_booking FOREIGN KEY (booking_id) REFERENCES dbo.BOOKINGS (booking_id)
@@ -225,7 +225,7 @@ CREATE TABLE dbo.PAYMENTS (
   payment_method NVARCHAR(15)     NOT NULL,
   payment_status NVARCHAR(10)     NOT NULL DEFAULT N'PENDING',
   paid_at        DATETIME2        NULL,
-  created_at     DATETIME2       NOT NULL DEFAULT GETDATE(),
+  created_at     DATETIME2       NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_PAYMENTS PRIMARY KEY (payment_id),
   CONSTRAINT FK_PAYMENTS_booking FOREIGN KEY (booking_id) REFERENCES dbo.BOOKINGS (booking_id)
     ON DELETE CASCADE,
@@ -255,7 +255,7 @@ CREATE TABLE dbo.MAINTENANCE_LOGS (
   end_datetime    DATETIME2       NOT NULL,
   description     NVARCHAR(500)   NULL,
   cost            DECIMAL(12, 2)  NOT NULL DEFAULT 0,
-  created_at      DATETIME2       NOT NULL DEFAULT GETDATE(),
+  created_at      DATETIME2       NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_MAINTENANCE_LOGS PRIMARY KEY (maintenance_id),
   CONSTRAINT FK_MAINTENANCE_field FOREIGN KEY (field_id) REFERENCES dbo.FIELDS (field_id)
     ON DELETE CASCADE,
@@ -267,6 +267,21 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MAINTENANCE_field'
                AND object_id = OBJECT_ID(N'dbo.MAINTENANCE_LOGS'))
 CREATE INDEX IX_MAINTENANCE_field
   ON dbo.MAINTENANCE_LOGS (field_id, start_datetime, end_datetime);
+GO
+
+-- ----------------------------------------------------------------------------
+-- created_at defaults use Vietnam time (UTC+7, no DST) whatever the host clock.
+-- Databases created earlier have GETDATE() defaults: swap them once.
+-- ----------------------------------------------------------------------------
+DECLARE @sql NVARCHAR(MAX) = N'';
+SELECT @sql += N'ALTER TABLE dbo.' + QUOTENAME(t.name) + N' DROP CONSTRAINT ' + QUOTENAME(dc.name) + N'; '
+             + N'ALTER TABLE dbo.' + QUOTENAME(t.name)
+             + N' ADD DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()) FOR created_at; '
+FROM sys.default_constraints dc
+JOIN sys.tables t  ON t.object_id = dc.parent_object_id AND t.schema_id = SCHEMA_ID(N'dbo')
+JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+WHERE c.name = N'created_at' AND dc.definition = N'(getdate())';
+EXEC sp_executesql @sql;
 GO
 
 -- ============================================================================
@@ -383,6 +398,30 @@ BEGIN
 END
 GO
 
+-- Reject price windows that overlap for the same pitch and day.
+CREATE OR ALTER TRIGGER dbo.trg_pricing_no_overlap
+ON dbo.PRICING_RULES
+AFTER INSERT, UPDATE
+AS
+BEGIN
+  SET NOCOUNT ON;
+  IF EXISTS (
+    SELECT 1
+    FROM inserted i
+    JOIN dbo.PRICING_RULES r WITH (UPDLOCK, HOLDLOCK)
+      ON r.field_id = i.field_id
+     AND r.day_of_week = i.day_of_week
+     AND r.rule_id <> i.rule_id
+    WHERE i.start_time < r.end_time
+      AND i.end_time > r.start_time
+  )
+  BEGIN
+    ROLLBACK TRANSACTION;
+    THROW 50001, 'Pricing conflict: this pitch already has a price for part of this time window', 1;
+  END
+END
+GO
+
 -- Keep BOOKINGS.service_amount in sync with its line items, so
 -- total_amount (computed) always matches the invoice recalculation rule.
 CREATE OR ALTER TRIGGER dbo.trg_bsvc_recalc_ins
@@ -474,7 +513,8 @@ AS
 SELECT u.user_id,
        u.full_name,
        COUNT(b.booking_id)                                      AS total_bookings,
-       SUM(b.total_amount)                                     AS lifetime_value,
+       SUM(CASE WHEN b.status IN (N'PENDING', N'CONFIRMED', N'COMPLETED')
+                THEN b.total_amount ELSE 0 END)                 AS lifetime_value,
        SUM(CASE WHEN b.status = N'CANCELLED' THEN 1 ELSE 0 END) AS cancellations,
        SUM(CASE WHEN b.status = N'NO_SHOW' THEN 1 ELSE 0 END)    AS no_shows
 FROM dbo.USERS u

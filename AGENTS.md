@@ -12,7 +12,7 @@ Setup is in `README.md` (SQL Server runs in Docker on every OS; SQL Server Expre
 | :--- | :--- | :--- |
 | `backend/` | `python -m uvicorn app.main:app --reload` | API on :8000, docs at `/docs` |
 | `backend/` | `python -m pytest` | Tests |
-| `backend/` | `python -m app.db.init_db` | Apply schema + seed (`--seed-only` skips the schema). The database must already exist |
+| `backend/` | `python -m app.db.init_db` | Create the database if missing, then apply schema + seed (`--seed-only` applies only the seed to an existing database) |
 | `frontend/` | `npm run dev` | App on :5173 |
 | `frontend/` | `npm run test` | Vitest |
 | `frontend/` | `npm run lint` | ESLint |
@@ -38,7 +38,7 @@ Activate `backend/.venv` first. Before finishing, run the tests for the side you
 - No ORM. Use parameterized SQL through `text()` with `:named` params; never interpolate user input.
 - Do writes inside `engine.begin()`. Lock rows you check before writing with `WITH (UPDLOCK, HOLDLOCK)`.
 - The server computes prices. Never trust an amount for a booking sent by the client.
-- "Today" and "now" mean `Asia/Ho_Chi_Minh`. `datetime.now()`, `date.today()` and `GETDATE()` use the host's clock, so do not add new uses that assume the host runs on Vietnam time.
+- "Today" and "now" mean `Asia/Ho_Chi_Minh`. `datetime.now()`, `date.today()` and `GETDATE()` use the host's clock, so do not use them for business time. In Python use `now_vn()`; in SQL use `DATEADD(HOUR, 7, SYSUTCDATETIME())`.
 - Status codes: slot conflict or insufficient stock is 409, invalid slot grid is 422, wrong role or owner is 403.
 
 ## Database rules
