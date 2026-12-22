@@ -108,7 +108,7 @@ function paymentSummary(row: ApiBooking) {
   })
 }
 
-/** Staff/Admin command centre: booking lifecycle, payment ledger + revenue analytics. */
+/** Admin command centre: booking lifecycle, payment ledger + revenue analytics. */
 export function AdminDashboard({
   token,
   role,

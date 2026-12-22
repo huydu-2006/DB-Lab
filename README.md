@@ -161,7 +161,7 @@ To browse the database in SSMS or another client, connect to `localhost,1433` wi
 
 #### Confirm a customer deposit
 
-A deposit request from the booking dialog stays `PENDING` until an admin verifies receipt. In **Staff & revenue**, find the booking, check the amount and method against the receipt, and select **Confirm deposit**. The paid balance updates after confirmation.
+A deposit request from the booking dialog stays `PENDING` until an admin verifies receipt. In **Admin & revenue**, find the booking, check the amount and method against the receipt, and select **Confirm deposit**. The paid balance updates after confirmation.
 
 For API use, authorize an Admin session in `/docs`. Look up the pending request with `GET /api/bookings/{booking_id}/payments`, then call `POST /api/payments` with its `booking_id` and `payment_type: "DEPOSIT"`. Omitting the amount and method uses the stored request. The same payment record becomes `PAID`.
 

@@ -34,7 +34,7 @@ function statusBadge(payment: ApiPayment): {
 }
 
 /**
- * Hairline-ruled payment ledger list shared by Staff/Admin and Customers.
+ * Hairline-ruled payment ledger list shared by Admins and Customers.
  * Covers loading, error, empty, and settled/pending/refunded rows.
  */
 export function PaymentHistoryList({

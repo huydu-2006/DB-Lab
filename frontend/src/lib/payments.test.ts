@@ -127,7 +127,6 @@ describe('payment arithmetic and permissions', () => {
 
     expect(canRefundPayment('ADMIN', 144_900)).toBe(true)
     expect(canRefundPayment('ADMIN', 0)).toBe(false)
-    expect(canRefundPayment('STAFF', 144_900)).toBe(false)
     expect(canRefundPayment('CUSTOMER', 144_900)).toBe(false)
   })
 
@@ -180,12 +179,12 @@ describe('applyOfflinePayment lifecycle', () => {
     )
     expect(repeat.payments).toHaveLength(1)
 
-    // 2. Staff confirms the pending deposit in place
+    // 2. Admin confirms the pending deposit in place
     const step2 = applyOfflinePayment(
       step1.payments,
       baseBooking,
       { payment_type: 'DEPOSIT' },
-      'STAFF',
+      'ADMIN',
       '2026-12-22T09:30:00',
     )
     expect(step2.payments).toHaveLength(1)
@@ -204,31 +203,31 @@ describe('applyOfflinePayment lifecycle', () => {
         step2.payments,
         baseBooking,
         { payment_type: 'DEPOSIT', amount: 144_900, payment_method: 'CASH' },
-        'STAFF',
+        'ADMIN',
       ),
     ).toThrow('already been paid')
 
-    // 3. Staff records remainder to settle in full
+    // 3. Admin records remainder to settle in full
     const step3 = applyOfflinePayment(
       step2.payments,
       { ...baseBooking, status: 'CONFIRMED' },
       { payment_type: 'REMAINDER', amount: 338_100, payment_method: 'CASH' },
-      'STAFF',
+      'ADMIN',
       '2026-12-22T20:30:00',
     )
     expect(step3.payments).toHaveLength(2)
     expect(computePaidAmount(step3.payments)).toBe(483_000)
     expect(computeBalanceDue(baseBooking.total_amount, computePaidAmount(step3.payments))).toBe(0)
 
-    // Staff cannot issue refunds
+    // Customers cannot issue refunds
     expect(() =>
       applyOfflinePayment(
         step3.payments,
         { ...baseBooking, status: 'COMPLETED' },
         { payment_type: 'REFUND', amount: 483_000, payment_method: 'CASH' },
-        'STAFF',
+        'CUSTOMER',
       ),
-    ).toThrow('Only authorized staff')
+    ).toThrow('Only an admin')
 
     // 4. Admin issues full refund (allowed even if booking is CANCELLED)
     const step4 = applyOfflinePayment(
@@ -248,18 +247,18 @@ describe('applyOfflinePayment lifecycle', () => {
     expect(computePaidAmount(step4.payments)).toBe(0)
   })
 
-  it('closes a pending deposit as FAILED when staff collects the full balance directly', () => {
+  it('closes a pending deposit as FAILED when an admin collects the full balance directly', () => {
     const requested = applyOfflinePayment(
       [],
       baseBooking,
-      { payment_type: 'DEPOSIT', payment_method: 'E_WALLET' },
+      { payment_type: 'DEPOSIT', payment_method: 'BANK_TRANSFER' },
       'CUSTOMER',
     )
     const settled = applyOfflinePayment(
       requested.payments,
       baseBooking,
       { payment_type: 'FULL', amount: 483_000, payment_method: 'CASH' },
-      'STAFF',
+      'ADMIN',
       '2026-12-22T18:00:00',
     )
     expect(settled.payments[0].payment_status).toBe('FAILED')

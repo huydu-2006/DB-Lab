@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import Logo from '../Logo'
 import { Field, inputClass, inputErrorClass } from '../components/ui/Field'
 import { buttonClass } from '../components/ui/button'
@@ -55,6 +55,12 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   const [showPassword, setShowPassword] = useState(false)
   const [errors, setErrors] = useState<Errors>({})
   const [submitting, setSubmitting] = useState(false)
+  // The demo account only exists offline, so offer it only when the API is unreachable.
+  const [offline, setOffline] = useState(false)
+
+  useEffect(() => {
+    authApi.health().catch((error) => setOffline(error instanceof ApiUnavailableError))
+  }, [])
 
   const switchMode = (next: Mode) => {
     setMode(next)
@@ -88,6 +94,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
       saveSession(session)
       onLogin(session)
     } catch (error) {
+      setOffline(error instanceof ApiUnavailableError)
       if (error instanceof ApiUnavailableError) {
         // Backend offline: keep the old demo flow usable for offline dev.
         if (
@@ -282,7 +289,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
 
             <p className="text-xs leading-relaxed text-ink-muted">
               {mode === 'signin'
-                ? 'Dev sign-in: the dev API accepts your email without checking a password. Offline demo uses the credentials below.'
+                ? 'Dev sign-in: the dev API accepts your email without checking a password.'
                 : 'Your profile is saved to the stadium database.'}
             </p>
 
@@ -302,22 +309,24 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             </button>
           </div>
 
-          <div className="mt-6 border-t border-line pt-4">
-            <p className="field-label">Demo account</p>
-            <p className="mt-1 text-sm font-semibold text-ink">
-              {DEMO_EMAIL} · {DEMO_PASSWORD}
-            </p>
-            <p className="mt-1 text-xs text-ink-muted">
-              Works when the API backend is not running (offline demo mode).
-            </p>
-              <button
-                type="button"
-                onClick={fillDemo}
-                className={`${buttonClass('link')} mt-1`}
-              >
-                Fill demo credentials
-              </button>
-            </div>
+            {offline && (
+              <div className="mt-6 border-t border-line pt-4">
+                <p className="field-label">Offline demo account</p>
+                <p className="mt-1 text-sm font-semibold text-ink">
+                  {DEMO_EMAIL} · {DEMO_PASSWORD}
+                </p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  The API backend is not running. This account opens the app with sample data.
+                </p>
+                <button
+                  type="button"
+                  onClick={fillDemo}
+                  className={`${buttonClass('link')} mt-1`}
+                >
+                  Fill demo credentials
+                </button>
+              </div>
+            )}
           </form>
         </div>
 

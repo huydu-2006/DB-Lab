@@ -370,7 +370,7 @@ function RefundSection({
 }
 
 /**
- * Staff & Admin payment workbench for a single booking:
+ * Admin payment workbench for a single booking:
  * summary figures, pending deposit verification, history, Record payment, and Admin Refund.
  */
 export function PaymentLedgerModal({

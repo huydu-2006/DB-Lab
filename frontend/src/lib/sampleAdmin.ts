@@ -3,7 +3,7 @@ import { addDays, endTimeOf, toDecimalHours } from './format'
 import type { ApiBooking, ApiReport } from './api'
 import type { Booking, Pitch } from './types'
 
-// Offline stand-in for the staff/admin API, so the demo can show the booking
+// Offline stand-in for the admin API, so the demo can show the booking
 // lifecycle and the revenue report without SQL Server. The UI labels all of it
 // as sample data.
 
