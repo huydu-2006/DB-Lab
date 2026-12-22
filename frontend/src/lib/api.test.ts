@@ -85,11 +85,26 @@ describe('apiBookingToBooking', () => {
       endTime: '19:30',
       durationHours: 1.5,
       pricePerHour: 350_000,
+      pitchAmount: 525_000,
       total: 665_000,
       paidAmount: 157_500,
       services: [
-        { name: 'Ball Rental', quantity: 2, subtotal: 100_000 },
-        { name: 'Bottled Water', quantity: 4, subtotal: 40_000 },
+        {
+          serviceId: 1,
+          name: 'Ball Rental',
+          unit: 'ball',
+          unitPrice: 50_000,
+          quantity: 2,
+          subtotal: 100_000,
+        },
+        {
+          serviceId: 2,
+          name: 'Bottled Water',
+          unit: 'bottle',
+          unitPrice: 10_000,
+          quantity: 4,
+          subtotal: 40_000,
+        },
       ],
     })
   })

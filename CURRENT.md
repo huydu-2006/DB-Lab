@@ -7,7 +7,7 @@ Last checked: 2026-12-22 (after PR #21 `921a5ca`). Read this before starting wor
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 6 triggers, 3 views. Schema and seed are safe to re-run.
 - **Backend:** auth, fields (read-only), bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
-- **Frontend:** Find a pitch, booking dialog, My bookings (with payment history & pending deposits), Staff & revenue (with `PaymentLedgerModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
+- **Frontend:** Find a pitch, booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Staff & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
 Last full check (2026-12-22): backend 54 passed (0 skipped, SQL Server), frontend 92 passed, lint and build clean.
@@ -17,7 +17,7 @@ Last full check (2026-12-22): backend 54 passed (0 skipped, SQL Server), fronten
 1. **Reduce payment methods from 4 to 2 (`CASH` & `BANK_TRANSFER` only):** Remove `E_WALLET` and `CARD` across `01_schema.sql` (`CHK_PAYMENTS_method` + idempotent migration), `payments.py:20`, frontend (`lib/payments.ts`, `lib/types.ts`, `lib/api.ts`, `BookingDialog.tsx`, `PaymentLedgerModal.tsx`), tests, and docs. Keep only **Pay by Cash (`CASH`)** and **Transfer Money (`BANK_TRANSFER`)**.
 2. **Remove `STAFF` role (keep only `ADMIN` and `CUSTOMER`):** Remove `STAFF` across `01_schema.sql` (`CHK_USERS_role` + idempotent migration), `02_seed.sql` (`staff@bk88.vn`), `security.py`, `bookings.py`, `payments.py`, frontend (`lib/api.ts`, `lib/payments.ts`, `Dashboard.tsx`, `AdminDashboard.tsx`, `PaymentLedgerModal.tsx`, `BookingDialog.tsx` — rename `Staff & revenue` / `Staff` to `Admin & revenue` / `Admin`), tests, and docs.
 3. **Pitch management CRUD (`FIELDS`):** No Admin UI or write routes (`POST /api/fields` returns `405`) to add, edit, or deactivate courts.
-4. **Remaining roadmap & spec items (`SPEC.md` §2):** Post-booking extras & late deposit request (PR 2), admin charts (PR 3), maintenance schedule UI (PR 4), walk-in desk booking (PR 5), dynamic pricing rules CRUD, weekly recurring bookings, invoices/receipts.
+4. **Remaining roadmap & spec items (`SPEC.md` §2):** Admin charts (PR 3), maintenance schedule UI (PR 4), walk-in desk booking (PR 5), dynamic pricing rules CRUD, weekly recurring bookings, invoices/receipts.
 
 ## Known issues & bugs
 
@@ -50,6 +50,13 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · Post-booking extras & deposit retry (branch `feat/post-booking-edits`)
+
+- Customer & Staff/Admin: added post-booking extras (`AddServiceForm`, `BookingExtrasModal`, `lib/bookingEdits.ts`) for `PENDING` and `CONFIRMED` bookings, hiding services already attached to the booking so `UQ_BOOKING_SERVICE` duplicates are prevented.
+- Customer deposit retry: added an inline **Request deposit** flow on unpaid `PENDING`/`CONFIRMED` plates in `MyBookings` (30% of `pitchAmount`, matching the server), and surfaced partial post-create extras/deposit warnings on the `BookingDialog` confirmation plate.
+- Offline demo: seeded the 4 matchday services (`sampleServices`) with stock deduction on add and restoration on cancel across `BookingDialog`, `MyBookings`, and `AdminDashboard`.
+- Checked: frontend vitest 100/100, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server API flow and Chrome walkthrough (`1440×900` / `390×844`).
 
 ### 2026-12-22 · Payment management UI (branch `feat/payment-management`, PR #21)
 

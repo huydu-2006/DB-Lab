@@ -75,6 +75,26 @@ describe('sampleAdminBookings', () => {
     expect(rows.at(-1)?.booking_id).toBe(1001)
     expect(rows.filter((row) => row.booking_id === 1001)).toHaveLength(1)
   })
+
+  it('preserves extras and separates pitch_amount from service_amount on demo bookings', () => {
+    const withExtras: Booking = {
+      ...demoBooking,
+      id: 'BK-1002',
+      pitchAmount: 280_000,
+      total: 380_000,
+      services: [
+        { serviceId: 2, name: 'Ball Rental', unit: 'MATCH', unitPrice: 50_000, quantity: 2, subtotal: 100_000 },
+      ],
+    }
+    const rows = sampleAdminBookings(pitches, [withExtras], TODAY, 10)
+    expect(rows.at(-1)).toMatchObject({
+      booking_id: 1002,
+      pitch_amount: 280_000,
+      service_amount: 100_000,
+      total_amount: 380_000,
+    })
+    expect(rows.at(-1)?.services).toHaveLength(1)
+  })
 })
 
 describe('sampleReport', () => {

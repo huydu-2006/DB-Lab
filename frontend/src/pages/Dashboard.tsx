@@ -19,10 +19,20 @@ import {
   paymentsApi,
   servicesApi,
   type ApiBooking,
+  type ApiBookingLineService,
   type ApiPayment,
   type ApiServiceItem,
   type AuthSession,
 } from '../lib/api'
+import {
+  apiLineServicesToBookingServices,
+  applyOfflineAddService,
+  bookingPitchAmount,
+  expectedDepositAmount,
+  restoreOfflineServiceStock,
+  syncApiBookingWithServices,
+  syncBookingWithServices,
+} from '../lib/bookingEdits'
 import {
   DEPOSIT_SHARE,
   applyOfflinePayment,
@@ -48,7 +58,7 @@ import {
   summarizeDayRates,
   type DayAvailability,
 } from '../lib/booking'
-import { pitches } from '../lib/data'
+import { pitches, sampleServices } from '../lib/data'
 import { sampleAdminBookings, sampleReport } from '../lib/sampleAdmin'
 import {
   addDays,
@@ -169,10 +179,16 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [dialogError, setDialogError] = useState<string | null>(null)
   // A confirmed booking: the dialog turns into its recorded plate until closed.
   const [issued, setIssued] = useState<IssuedTicket | null>(null)
-  // Offline demo: keep staff desk status & payment changes across tab/date switches.
-  // Payment overrides are keyed by `${booking_date}:${booking_id}` so different days'
+  // Offline demo: keep staff desk status, extras & payment changes across tab/date switches.
+  // Overrides are keyed by `${booking_date}:${booking_id}` so different days'
   // generated sample serials (BK-2000…) never collide while user bookings persist.
+  const [offlineServices, setOfflineServices] = useState<ApiServiceItem[]>(() =>
+    sampleServices.map((service) => ({ ...service })),
+  )
   const [sampleOverrides, setSampleOverrides] = useState<Record<string, string>>({})
+  const [sampleServiceOverrides, setSampleServiceOverrides] = useState<
+    Record<string, ApiBookingLineService[]>
+  >({})
   const [samplePaymentOverrides, setSamplePaymentOverrides] = useState<
     Record<string, ApiPayment[]>
   >({})
@@ -479,27 +495,51 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
         let latest = created
         let depositAmount = 0
-        let postCreateWarning: string | null = null
-        try {
-          for (const extra of extras) {
-            latest = await bookingsApi.addService(token, created.booking_id, extra.serviceId, extra.quantity)
+        const warnings: string[] = []
+        for (const extra of extras) {
+          try {
+            latest = await bookingsApi.addService(
+              token,
+              created.booking_id,
+              extra.serviceId,
+              extra.quantity,
+            )
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 401) {
+              setDialogBusy(false)
+              onLogout()
+              return
+            }
+            const name =
+              apiServices?.find((item) => item.id === extra.serviceId)?.name ?? 'Extra service'
+            warnings.push(
+              `${name}: ${error instanceof Error ? error.message : 'could not be added'}`,
+            )
           }
-          if (payment.deposit) {
+        }
+        if (payment.deposit) {
+          try {
             const createdDeposit = await paymentsApi.record(token, {
               booking_id: created.booking_id,
               payment_type: 'DEPOSIT',
               payment_method: payment.method,
+              ...(session?.user.role !== 'CUSTOMER'
+                ? { amount: Math.round(created.pitch_amount * DEPOSIT_SHARE) }
+                : {}),
             })
             depositAmount = createdDeposit.amount
+          } catch (error) {
+            if (error instanceof ApiError && error.status === 401) {
+              setDialogBusy(false)
+              onLogout()
+              return
+            }
+            warnings.push(
+              `Deposit: ${error instanceof Error ? error.message : 'could not be requested'}`,
+            )
           }
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 401) {
-            setDialogBusy(false)
-            onLogout()
-            return
-          }
-          postCreateWarning = error instanceof Error ? error.message : 'Extras or deposit failed.'
         }
+        const postCreateWarning = warnings.length > 0 ? warnings.join(' · ') : null
 
         await Promise.all([
           refreshBookings(),
@@ -513,12 +553,13 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           total: latest.total_amount,
           status: latest.status,
           ...(depositAmount > 0 ? { depositAmount } : {}),
+          ...(postCreateWarning ? { warning: postCreateWarning } : {}),
         })
         if (postCreateWarning) {
           pushToast(
             'error',
             `Booking BK-${latest.booking_id} was created`,
-            `${postCreateWarning} Check My bookings to review extras or deposit.`,
+            `${postCreateWarning}. Retry from My bookings.`,
           )
         }
         setDialogBusy(false)
@@ -545,6 +586,30 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       ...bookings.map((item) => Number(item.id.slice(3))).filter(Number.isFinite),
     )
     const nextSerial = lastSerial + 1
+    let nextCatalogue = offlineServices
+    let attachedLines: ApiBookingLineService[] = []
+    const offlineWarnings: string[] = []
+    for (const extra of extras) {
+      try {
+        const applied = applyOfflineAddService(
+          nextCatalogue,
+          {
+            booking_id: nextSerial,
+            status: 'PENDING',
+            pitch_amount: price,
+            services: attachedLines,
+          },
+          extra.serviceId,
+          extra.quantity,
+        )
+        nextCatalogue = applied.catalogue
+        attachedLines = applied.services
+      } catch (error) {
+        offlineWarnings.push(error instanceof Error ? error.message : 'Extra service failed')
+      }
+    }
+    const serviceTotal = attachedLines.reduce((sum, line) => sum + line.subtotal, 0)
+    const grandTotal = price + serviceTotal
     const depositAmount = payment.deposit ? Math.round(price * DEPOSIT_SHARE) : 0
     const booking: Booking = {
       id: `BK-${nextSerial}`,
@@ -558,17 +623,28 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       endTime,
       durationHours,
       pricePerHour: pitch.pricePerHour,
-      total: price,
+      pitchAmount: price,
+      total: grandTotal,
       paidAmount: 0,
       ...(depositAmount > 0
         ? { pendingDepositAmount: depositAmount, pendingDepositMethod: payment.method }
+        : {}),
+      ...(attachedLines.length > 0
+        ? { services: apiLineServicesToBookingServices(attachedLines) }
         : {}),
       // Like the API: a new booking waits for the desk to confirm it.
       status: 'PENDING',
       createdAt: new Date().toISOString(),
     }
 
+    if (nextCatalogue !== offlineServices) setOfflineServices(nextCatalogue)
     setBookings((current) => [...current, booking])
+    if (attachedLines.length > 0) {
+      setSampleServiceOverrides((current) => ({
+        ...current,
+        [`${date}:${nextSerial}`]: attachedLines,
+      }))
+    }
     setSamplePaymentOverrides((current) => ({
       ...current,
       [`${date}:${nextSerial}`]:
@@ -590,9 +666,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       serial: booking.id,
       start,
       durationHours,
-      total: price,
+      total: grandTotal,
       status: 'PENDING',
       ...(depositAmount > 0 ? { depositAmount } : {}),
+      ...(offlineWarnings.length > 0 ? { warning: offlineWarnings.join(' · ') } : {}),
     })
   }
 
@@ -623,6 +700,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       return
     }
     const numericId = bookingNumericId(booking)
+    if (booking.services && booking.services.length > 0) {
+      setOfflineServices((current) => restoreOfflineServiceStock(current, booking.services))
+    }
     setBookings((current) =>
       current.map((item) =>
         item.id === booking.id
@@ -700,8 +780,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const sampleSchedule = useMemo(() => {
     const baseRows = sampleAdminBookings(activePitches, bookings, adminDate, nowHour, today).map(
       (row) => {
-        const statusOverride = sampleOverrides[`${row.booking_date}:${row.booking_id}`]
-        return statusOverride ? { ...row, status: statusOverride } : row
+        const key = `${row.booking_date}:${row.booking_id}`
+        const statusOverride = sampleOverrides[key]
+        const withStatus = statusOverride ? { ...row, status: statusOverride } : row
+        return syncApiBookingWithServices(withStatus, sampleServiceOverrides[key])
       },
     )
     const seeded = seedSamplePayments(baseRows)
@@ -715,7 +797,32 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       syncApiBookingWithPayments(row, paymentsByBooking[row.booking_id]),
     )
     return { rows, paymentsByBooking }
-  }, [activePitches, bookings, adminDate, nowHour, today, sampleOverrides, samplePaymentOverrides])
+  }, [
+    activePitches,
+    bookings,
+    adminDate,
+    nowHour,
+    today,
+    sampleOverrides,
+    sampleServiceOverrides,
+    samplePaymentOverrides,
+  ])
+
+  const activeServices = apiUp ? (apiServices ?? []) : offlineServices
+
+  const addSampleService = (row: ApiBooking, serviceId: number, quantity: number) => {
+    const applied = applyOfflineAddService(offlineServices, row, serviceId, quantity)
+    const key = `${row.booking_date}:${row.booking_id}`
+    setOfflineServices(applied.catalogue)
+    setSampleServiceOverrides((current) => ({ ...current, [key]: applied.services }))
+    setBookings((current) =>
+      current.map((item) =>
+        item.id === `BK-${row.booking_id}`
+          ? syncBookingWithServices(item, applied.services)
+          : item,
+      ),
+    )
+  }
 
   const recordSamplePayment = (
     row: ApiBooking,
@@ -739,6 +846,118 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         item.id === `BK-${row.booking_id}` ? syncBookingWithPayments(item, nextPayments) : item,
       ),
     )
+  }
+
+  const addServiceFromMyBookings = async (
+    booking: Booking,
+    serviceId: number,
+    quantity: number,
+  ) => {
+    if (booking.dbId !== undefined && apiUp && token && token !== 'demo') {
+      try {
+        await bookingsApi.addService(token, booking.dbId, serviceId, quantity)
+        await Promise.all([refreshBookings(), refreshServices()])
+        const serviceName =
+          apiServices?.find((item) => item.id === serviceId)?.name ?? 'Service'
+        pushToast('success', 'Extra added', `${quantity}× ${serviceName} added to ${booking.id}`)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          onLogout()
+          return
+        }
+        void refreshServices().catch(() => undefined)
+        throw error
+      }
+      return
+    }
+
+    const numericId = bookingNumericId(booking)
+    if (numericId === null) throw new Error('Invalid booking reference.')
+    const key = `${booking.date}:${numericId}`
+    const existingLines: ApiBookingLineService[] =
+      sampleServiceOverrides[key] ??
+      (booking.services ?? []).map((line, index) => ({
+        id: numericId * 100 + index + 1,
+        service_id: line.serviceId ?? index + 1,
+        name: line.name,
+        unit: line.unit ?? 'ITEM',
+        quantity: line.quantity,
+        unit_price: line.unitPrice ?? Math.round(line.subtotal / Math.max(line.quantity, 1)),
+        subtotal: line.subtotal,
+      }))
+    const applied = applyOfflineAddService(
+      offlineServices,
+      {
+        booking_id: numericId,
+        status: booking.status ?? 'PENDING',
+        pitch_amount: bookingPitchAmount(booking),
+        services: existingLines,
+      },
+      serviceId,
+      quantity,
+    )
+    setOfflineServices(applied.catalogue)
+    setSampleServiceOverrides((current) => ({ ...current, [key]: applied.services }))
+    setBookings((current) =>
+      current.map((item) =>
+        item.id === booking.id ? syncBookingWithServices(item, applied.services) : item,
+      ),
+    )
+    const serviceName =
+      offlineServices.find((item) => item.id === serviceId)?.name ?? 'Service'
+    pushToast('success', 'Extra added', `${quantity}× ${serviceName} added to ${booking.id}`)
+  }
+
+  const requestDepositFromMyBookings = async (booking: Booking, method: PaymentMethod) => {
+    if (booking.dbId !== undefined && apiUp && token && token !== 'demo') {
+      try {
+        await paymentsApi.record(token, {
+          booking_id: booking.dbId,
+          payment_type: 'DEPOSIT',
+          payment_method: method,
+          ...(session?.user.role !== 'CUSTOMER'
+            ? { amount: expectedDepositAmount(booking) }
+            : {}),
+        })
+        await refreshBookings()
+        pushToast(
+          'success',
+          session?.user.role === 'CUSTOMER' ? 'Deposit request sent' : 'Deposit recorded',
+          `${booking.id} · ${booking.pitchName}`,
+        )
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          onLogout()
+          return
+        }
+        throw error
+      }
+      return
+    }
+
+    const numericId = bookingNumericId(booking)
+    if (numericId === null) throw new Error('Invalid booking reference.')
+    const key = `${booking.date}:${numericId}`
+    const existingPayments = samplePaymentOverrides[key] ?? []
+    const { payments: nextPayments } = applyOfflinePayment(
+      existingPayments,
+      {
+        booking_id: numericId,
+        status: booking.status ?? 'PENDING',
+        pitch_amount: bookingPitchAmount(booking),
+        total_amount: booking.total,
+      },
+      { payment_type: 'DEPOSIT', payment_method: method },
+      // Offline demo acts as a customer request so the desk confirmation flow can be exercised.
+      'CUSTOMER',
+    )
+    setSamplePaymentOverrides((current) => ({ ...current, [key]: nextPayments }))
+    setBookings((current) =>
+      current.map((item) =>
+        item.id === booking.id ? syncBookingWithPayments(item, nextPayments) : item,
+      ),
+    )
+    pushToast('success', 'Deposit request sent', `${booking.id} · awaiting desk verification`)
   }
 
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
@@ -1155,6 +1374,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     token={token}
                     role={session?.user.role ?? 'CUSTOMER'}
                     date={adminDate}
+                    services={activeServices}
                     onStatusChanged={() => {
                       void Promise.all([
                         refreshBookings(),
@@ -1171,9 +1391,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     token={null}
                     role={session?.user.role ?? 'CUSTOMER'}
                     date={adminDate}
+                    services={activeServices}
                     sample={{
                       rows: sampleSchedule.rows,
                       paymentsByBooking: sampleSchedule.paymentsByBooking,
+                      onAddService: addSampleService,
                       onStatusChange: (bookingId, nextStatus) => {
                         const targetRow = sampleSchedule.rows.find(
                           (row) => row.booking_id === bookingId,
@@ -1181,6 +1403,11 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                         const key = `${targetRow?.booking_date ?? adminDate}:${bookingId}`
                         setSampleOverrides((current) => ({ ...current, [key]: nextStatus }))
                         if (nextStatus === 'CANCELLED') {
+                          if (targetRow && targetRow.services.length > 0) {
+                            setOfflineServices((current) =>
+                              restoreOfflineServiceStock(current, targetRow.services),
+                            )
+                          }
                           const existing = sampleSchedule.paymentsByBooking[bookingId]
                           if (existing) {
                             const updatedPayments = failPendingPayments(existing)
@@ -1228,7 +1455,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   onCancel={cancelBooking}
                   onBrowse={() => setTab('pitches')}
                   token={apiUp && token && token !== 'demo' ? token : null}
+                  services={activeServices}
                   offlinePayments={sampleSchedule.paymentsByBooking}
+                  onAddService={addServiceFromMyBookings}
+                  onRequestDeposit={requestDepositFromMyBookings}
                   onUnauthorized={onLogout}
                 />
               </section>
@@ -1251,7 +1481,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
           setDialogSlots(undefined)
           setSlotsReload((count) => count + 1)
         }}
-        services={apiUp ? (apiServices ?? []) : undefined}
+        services={activeServices}
         submitting={dialogBusy}
         apiError={dialogError}
         issued={issued}

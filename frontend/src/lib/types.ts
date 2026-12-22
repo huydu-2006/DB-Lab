@@ -40,7 +40,10 @@ export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED'
 
 export type BookingLineService = {
+  serviceId?: number
   name: string
+  unit?: string
+  unitPrice?: number
   quantity: number
   subtotal: number
 }
@@ -61,6 +64,8 @@ export type Booking = {
   endTime: string
   durationHours: number
   pricePerHour: number
+  /** Pitch fee before add-on extras; deposits are computed as 30% of this amount. */
+  pitchAmount?: number
   total: number
   paidAmount?: number
   pendingDepositAmount?: number

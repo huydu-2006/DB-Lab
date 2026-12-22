@@ -40,6 +40,8 @@ export type IssuedTicket = {
   status: string
   /** Optional deposit requested when creating the booking. */
   depositAmount?: number
+  /** Optional follow-up note when an extra or deposit failed after booking creation. */
+  warning?: string
 }
 
 type BookingDialogProps = {
@@ -228,6 +230,17 @@ export function BookingDialog({
               ? 'The desk confirms it; quote the serial when you arrive.'
               : 'Quote the serial at the desk when you arrive.'}
           </p>
+          {issued.warning && (
+            <p
+              role="alert"
+              className="mt-4 flex items-start gap-2 rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+            >
+              <AlertIcon className="mt-0.5 size-4 shrink-0" />
+              <span>
+                {issued.warning} Open My bookings to add extras or send your deposit request.
+              </span>
+            </p>
+          )}
         </section>
       </Modal>
     )
@@ -533,7 +546,7 @@ export function BookingDialog({
           )}
         </section>
 
-        {live && services && services.length > 0 && (
+        {services && services.length > 0 && (
           <section aria-labelledby="extras-heading">
             <h3 id="extras-heading" className="field-label">
               Matchday extras

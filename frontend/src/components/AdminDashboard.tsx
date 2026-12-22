@@ -8,6 +8,7 @@ import {
   type ApiBooking,
   type ApiPayment,
   type ApiReport,
+  type ApiServiceItem,
 } from '../lib/api'
 import {
   formatCurrency,
@@ -19,8 +20,10 @@ import {
   todayISOIn,
 } from '../lib/format'
 import { APP_TIME_ZONE } from '../lib/booking'
+import { canAddBookingServices } from '../lib/bookingEdits'
 import { describeBookingPayment, paymentMethodLabel } from '../lib/payments'
 import type { PaymentMethod, PaymentType } from '../lib/types'
+import { BookingExtrasModal } from './BookingExtrasModal'
 import { PaymentLedgerModal } from './PaymentLedgerModal'
 import { EmptyState } from './ui/Badge'
 import { Select } from './ui/Field'
@@ -35,7 +38,9 @@ type AdminDashboardProps = {
   role: string
   /** The "Day" date; the bookings table defaults to this day. */
   date: string
-  /** Live mode: called after a booking status or payment update so parent views stay in sync. */
+  /** Active add-on service catalogue (live API or offline sample stock). */
+  services?: readonly ApiServiceItem[]
+  /** Live mode: called after a booking status, service, or payment update so parent views stay in sync. */
   onStatusChanged?: () => void
   /** Live mode: called when the API rejects the token with 401. */
   onUnauthorized?: () => void
@@ -44,6 +49,7 @@ type AdminDashboardProps = {
     paymentsByBooking: Record<number, ApiPayment[]>
     buildReport: (rows: ApiBooking[]) => ApiReport
     onStatusChange?: (bookingId: number, status: string) => void
+    onAddService?: (booking: ApiBooking, serviceId: number, quantity: number) => void
     onRecordPayment?: (
       booking: ApiBooking,
       input: {
@@ -92,6 +98,7 @@ export function AdminDashboard({
   token,
   role,
   date,
+  services = [],
   onStatusChanged,
   onUnauthorized,
   sample,
@@ -103,6 +110,11 @@ export function AdminDashboard({
   const [scope, setScope] = useState<'day' | 'all'>('day')
   const [onlyPending, setOnlyPending] = useState(false)
   const [confirming, setConfirming] = useState<{ id: number; status: string } | null>(null)
+
+  // Extras modal state
+  const [extrasBookingId, setExtrasBookingId] = useState<number | null>(null)
+  const [extrasError, setExtrasError] = useState<string | null>(null)
+  const [extrasSubmitting, setExtrasSubmitting] = useState(false)
 
   // Payments modal state
   const [paymentBookingId, setPaymentBookingId] = useState<number | null>(null)
@@ -211,6 +223,59 @@ export function AdminDashboard({
         : rows.find((row) => row.booking_id === paymentBookingId) ?? null,
     [rows, paymentBookingId],
   )
+
+  const selectedExtrasBooking = useMemo(
+    () =>
+      extrasBookingId === null
+        ? null
+        : rows.find((row) => row.booking_id === extrasBookingId) ?? null,
+    [rows, extrasBookingId],
+  )
+
+  const openExtrasModal = (bookingId: number) => {
+    setExtrasBookingId(bookingId)
+    setExtrasError(null)
+  }
+
+  const closeExtrasModal = () => {
+    setExtrasBookingId(null)
+    setExtrasError(null)
+  }
+
+  const addBookingExtra = async (
+    row: ApiBooking,
+    serviceId: number,
+    quantity: number,
+  ): Promise<boolean> => {
+    if (extrasSubmitting) return false
+    setExtrasError(null)
+    if (!token) {
+      try {
+        sample?.onAddService?.(row, serviceId, quantity)
+        return true
+      } catch (cause) {
+        setExtrasError(cause instanceof Error ? cause.message : 'Could not add service.')
+        return false
+      }
+    }
+    setExtrasSubmitting(true)
+    try {
+      await bookingsApi.addService(token, row.booking_id, serviceId, quantity)
+      await load()
+      onStatusChanged?.()
+      return true
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return false
+      }
+      onStatusChanged?.()
+      setExtrasError(cause instanceof Error ? cause.message : 'Could not add service.')
+      return false
+    } finally {
+      setExtrasSubmitting(false)
+    }
+  }
 
   const selectedPayments = useMemo(() => {
     if (paymentBookingId === null) return undefined
@@ -570,6 +635,14 @@ export function AdminDashboard({
                             {formatTimeRange(booking.startTime, booking.durationHours)}
                           </span>
                         </p>
+                        {raw.services.length > 0 && (
+                          <p className="mt-0.5 truncate text-xs text-ink-muted">
+                            Extras:{' '}
+                            {raw.services
+                              .map((item) => `${item.quantity}× ${item.name}`)
+                              .join(' · ')}
+                          </p>
+                        )}
                       </div>
                       <div className="shrink-0 text-right tabular-nums">
                         <p className="whitespace-nowrap text-sm font-semibold text-ink">
@@ -615,6 +688,16 @@ export function AdminDashboard({
                         >
                           Payments
                         </button>
+                        {canAddBookingServices(raw.status) && services.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openExtrasModal(raw.booking_id)}
+                            aria-label={`Extras for BK-${raw.booking_id}, ${raw.user_name}`}
+                            className={`${buttonClass('secondary', 'sm')} shrink-0`}
+                          >
+                            Extras
+                          </button>
+                        )}
                         {next && (
                           <button
                             type="button"
@@ -679,7 +762,16 @@ export function AdminDashboard({
                           BK-{raw.booking_id}
                         </td>
                         <td className="py-2.5 pr-3 font-medium text-ink">{raw.user_name}</td>
-                        <td className="py-2.5 pr-3 text-ink-muted">{raw.field_name}</td>
+                        <td className="py-2.5 pr-3 text-ink-muted">
+                          <span>{raw.field_name}</span>
+                          {raw.services.length > 0 && (
+                            <span className="mt-0.5 block text-xs text-ink-muted">
+                              {raw.services
+                                .map((item) => `${item.quantity}× ${item.name}`)
+                                .join(' · ')}
+                            </span>
+                          )}
+                        </td>
                         <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums text-ink-muted">
                           {scope === 'all' && <>{formatDate(booking.date)} · </>}
                           {formatTimeRange(booking.startTime, booking.durationHours)}
@@ -700,6 +792,16 @@ export function AdminDashboard({
                             >
                               Payments
                             </button>
+                            {canAddBookingServices(raw.status) && services.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => openExtrasModal(raw.booking_id)}
+                                aria-label={`Extras for BK-${raw.booking_id}, ${raw.user_name}`}
+                                className={buttonClass('secondary', 'sm')}
+                              >
+                                Extras
+                              </button>
+                            )}
                             {raw.pending_deposit_amount && !FINAL.has(raw.status) ? (
                               <button
                                 type="button"
@@ -829,6 +931,15 @@ export function AdminDashboard({
           </div>
         </section>
       )}
+      <BookingExtrasModal
+        booking={selectedExtrasBooking}
+        services={services}
+        submitting={extrasSubmitting}
+        error={extrasError}
+        onAddService={addBookingExtra}
+        onClose={closeExtrasModal}
+      />
+
       <PaymentLedgerModal
         booking={selectedPaymentBooking}
         role={role}

@@ -94,6 +94,17 @@ export function sampleAdminBookings(
     }
   }
   for (const booking of bookings) {
+    const services = (booking.services ?? []).map((line, index) => ({
+      id: index + 1,
+      service_id: line.serviceId ?? index + 1,
+      name: line.name,
+      unit: line.unit ?? 'ITEM',
+      quantity: line.quantity,
+      unit_price: line.unitPrice ?? Math.round(line.subtotal / Math.max(line.quantity, 1)),
+      subtotal: line.subtotal,
+    }))
+    const serviceAmount = services.reduce((sum, line) => sum + line.subtotal, 0)
+    const pitchAmount = booking.pitchAmount ?? Math.max(0, booking.total - serviceAmount)
     rows.push({
       // The desk sees the same serial that is printed on the user's ticket.
       booking_id: Number(booking.id.slice(3)) || 5000 + rows.length,
@@ -105,13 +116,13 @@ export function sampleAdminBookings(
       start_time: booking.startTime,
       end_time: booking.endTime,
       status: booking.status ?? 'CONFIRMED',
-      pitch_amount: booking.total,
-      service_amount: 0,
-      total_amount: booking.total,
+      pitch_amount: pitchAmount,
+      service_amount: serviceAmount,
+      total_amount: pitchAmount + serviceAmount,
       paid_amount: booking.paidAmount ?? 0,
       pending_deposit_amount: booking.pendingDepositAmount ?? 0,
       pending_deposit_method: booking.pendingDepositMethod ?? null,
-      services: [],
+      services,
     })
   }
   return rows
