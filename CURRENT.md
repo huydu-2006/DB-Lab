@@ -7,17 +7,15 @@ Last checked: 2026-12-22 (after PR #21 `921a5ca`). Read this before starting wor
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 7 triggers, 3 views. Schema and seed are safe to re-run.
 - **Backend:** auth, fields and pricing (Admin writes), maintenance, bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
-- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Staff & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
+- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Admin & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
 Last full check (2026-12-22): backend 94 passed (0 skipped, SQL Server); frontend 115 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
-1. **Reduce payment methods to `CASH` & `BANK_TRANSFER`: UI left.** The database and API accept only these two; `E_WALLET` and `CARD` now return 422. Remove them from the frontend (`lib/payments.ts`, `lib/types.ts` and tests).
-2. **Remove the `STAFF` role: UI left.** The database and API know only `ADMIN` and `CUSTOMER`. Remove `STAFF` from the frontend (`lib/api.ts`, `lib/payments.ts`, `Dashboard.tsx`, `AdminDashboard.tsx`, `BookingDialog.tsx`) and rename `Staff & revenue` / `Staff` to `Admin & revenue` / `Admin`.
-3. **Pitch & pricing management UI:** the API exists (`POST`/`PATCH /api/fields`, `PUT /api/fields/{id}/pricing`; see `SPEC.md` §5). No Admin screen uses it yet.
-4. **Remaining UI (`SPEC.md` §2):** walk-in desk booking (PR 5), weekly recurring bookings, invoices/receipts. The API for all of these exists (`SPEC.md` §5).
+1. **Pitch & pricing management UI:** the API exists (`POST`/`PATCH /api/fields`, `PUT /api/fields/{id}/pricing`; see `SPEC.md` §5). No Admin screen uses it yet.
+2. **Remaining UI (`SPEC.md` §2):** walk-in desk booking (PR 5), weekly recurring bookings, invoices/receipts. The API for all of these exists (`SPEC.md` §5).
 
 ## Known issues & bugs
 
@@ -25,14 +23,13 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 **High / Medium**
 
-1. `Login.tsx:305-320` displays offline demo credentials (`manager@bk88.vn · matchday`) and `Fill demo credentials` even when the live API is running (signs into a `CUSTOMER` row or hits `404` on live DB).
-2. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) remains unverified with a real Clerk account (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
-3. PR #21 (`PaymentLedgerModal` & `PaymentHistoryList`) has not yet been verified against live SQL Server or in a browser at `1440×900` / `390×844`.
+1. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) remains unverified with a real Clerk account (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
+2. PR #21 (`PaymentLedgerModal` & `PaymentHistoryList`) has not yet been verified against live SQL Server or in a browser at `1440×900` / `390×844`.
 
 **Low / UI & UX**
 
-4. `Dashboard.tsx` hides the signed-in user's name and role below `lg` (`<1024px`).
-5. Input UX: `BookingDialog.tsx` extras only allow `−/+` clicks (no direct numeric input); `AdminDashboard.tsx` has no search filter by customer or booking serial.
+3. `Dashboard.tsx` hides the signed-in user's name and role below `lg` (`<1024px`).
+4. Input UX: `BookingDialog.tsx` extras only allow `−/+` clicks (no direct numeric input); `AdminDashboard.tsx` has no search filter by customer or booking serial.
 
 **Database design**
 
@@ -45,10 +42,15 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 Newest first.
 
+### 2026-12-22 · Two roles, two payment methods: UI (branch `fix/two-roles-two-methods-ui`)
+
+- Removed `STAFF`, `E_WALLET` and `CARD` from the frontend; the tab is now `Admin & revenue` / `Admin`.
+- The login page shows the offline demo account only when the API is unreachable. In live mode sign in as `admin@bk88.vn` (seeded Admin, any password of 6+ characters in dev auth).
+- Checked: vitest 115/115, lint, build, and Chrome at `1440×900` / `390×844` in live and offline mode (login, admin tab, payment method list). Not checked: submitting a payment in the browser.
+
 ### 2026-12-22 · Two roles, two payment methods: backend (branch `refactor/two-roles-two-methods`)
 
 - `STAFF`, `E_WALLET` and `CARD` are gone from the schema, seed, API, tests and docs. `init_db` migrates existing databases: `STAFF` accounts become `CUSTOMER` (promote to `ADMIN` by hand if needed), and old `E_WALLET`/`CARD` payments become `BANK_TRANSFER`.
-- **Until the UI follows,** choosing E-wallet or Card in live mode returns 422.
 
 ### 2026-12-22 · Maintenance schedule UI & slot reasons (branch `feat/maintenance-schedule`)
 

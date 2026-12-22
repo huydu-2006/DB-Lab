@@ -8,15 +8,11 @@ export const DEPOSIT_SHARE = 0.3
 export const PAYMENT_METHOD_OPTIONS: readonly (readonly [PaymentMethod, string])[] = [
   ['CASH', 'Cash'],
   ['BANK_TRANSFER', 'Bank transfer'],
-  ['E_WALLET', 'E-wallet'],
-  ['CARD', 'Card'],
 ]
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   CASH: 'Cash',
   BANK_TRANSFER: 'Bank transfer',
-  E_WALLET: 'E-wallet',
-  CARD: 'Card',
 }
 
 export const PAYMENT_TYPE_LABELS: Record<PaymentType, string> = {
@@ -138,7 +134,7 @@ export type BookingPaymentSummary = {
   tone: 'pending' | 'paid' | 'partial' | 'unpaid'
 }
 
-/** One-line payment summary shown on staff rows and customer booking plates. */
+/** One-line payment summary shown on admin rows and customer booking plates. */
 export function describeBookingPayment(input: {
   totalAmount: number
   paidAmount: number
@@ -303,7 +299,7 @@ export function applyOfflinePayment(
   const isCustomer = actorRole === 'CUSTOMER'
 
   if ((isCustomer && !isDeposit) || (isRefund && actorRole !== 'ADMIN')) {
-    throw new Error('Only authorized staff can record this payment type')
+    throw new Error('Only an admin can record this payment type')
   }
 
   const allowedStatuses = isCustomer

@@ -17,7 +17,7 @@ type AddServiceFormProps = {
 }
 
 /**
- * Shared add-service control used by both Customers (MyBookings) and Staff/Admin (BookingExtrasModal).
+ * Shared add-service control used by both Customers (MyBookings) and Admins (BookingExtrasModal).
  * Only receives services not yet attached to the booking, preventing duplicate-service 409 conflicts.
  */
 export function AddServiceForm({

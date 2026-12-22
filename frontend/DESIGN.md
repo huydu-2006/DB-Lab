@@ -269,7 +269,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 
 ### Hierarchy
 - **Display** (Source Serif 4, 700, `2.25rem` → `3rem` → `3.75rem`, line-height `1.05`, tracking `-0.02em`): hero statement on the login spread (`Never double-booked.`).
-- **Headline** (Source Serif 4, 700, `1.875rem` → `2.25rem`, line-height `1.12`, tracking `-0.02em`): sentence-case tab titles (`Find a pitch`, `My bookings`, `Staff & revenue`) and login form title (`Sign in`).
+- **Headline** (Source Serif 4, 700, `1.875rem` → `2.25rem`, line-height `1.12`, tracking `-0.02em`): sentence-case tab titles (`Find a pitch`, `My bookings`, `Admin & revenue`) and login form title (`Sign in`).
 - **Title** (Source Serif 4, 700, `1.25rem`, line-height `1.12`, tracking `-0.02em`): pitch names on plates, booking plate titles, ledger panel headings (`Bookings`, `Top customers`), and `My bookings` section headings (`Upcoming`, `Played & cancelled`).
 - **Figure** (Source Serif 4, 700, `1.5rem`–`1.875rem`, `tabular-nums`): hourly rate on pitch plates, `StatStrip` KPIs, booking dates on plate shoulders, and dialog grand total.
 - **Body** (Public Sans, 400–500, `0.875rem`, line-height `1.43`, `tabular-nums`): addresses, descriptions, table cells, inputs, and field values.
@@ -290,7 +290,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 - **Find a pitch (`lg+`):** two-column editorial spread `lg:grid-cols-[252px_1fr]` with `32px` gap. The sticky monochrome left shoulder rail (`border-r`, `24px` right padding) holds `Play on`, `Search`, `Pitch format` index with counts, `Free time` index with counts, `Rate` index, `Sort`, `Reset filters`, and `Plate legend`. On `< lg`, the rail stacks above the plates and secondary filters collapse behind `"More filters: rate, free time, sort"`.
 - **Pitch Plate Grid:** single column below `xl`, two equal-height columns at `xl+` (`gap-5`), each `<li>` carrying `min-w-0` so long Vietnamese addresses truncate cleanly with zero horizontal overflow at `390px`.
 - **My bookings:** single column up to `56rem` (`max-w-4xl`) with its desktop heading rule matched to the same width, opening with a hairline `StatStrip`, optional Search/Sort from 4+ bookings, then `Upcoming` and `Played & cancelled` lists of `BookingPlate` rows.
-- **Staff & revenue:** full container width with `StatStrip` (ADMIN only), bordered `Bookings` ledger panel (stacked hairline rows below `md`, ruled table on `md+`), and `Top customers` hairline list (ADMIN only).
+- **Admin & revenue:** full container width with `StatStrip` (ADMIN only), bordered `Bookings` ledger panel (stacked hairline rows below `md`, ruled table on `md+`), and `Top customers` hairline list (ADMIN only).
 - **Login:** two-column light spread (`md:grid-cols-[1.05fr_1fr]`) divided by a vertical `1px` rule — left panel carries `Logo`, serif hero, short DB-guarantee copy, and flat `SampleBookingPlate`; right panel centres the bordered sign-in plate.
 - **Spacing Rhythm:** `4px` base step; tight `6–8px` in chip/control groups, `14–20px` inside plates, `24–32px` between major columns and sections.
 

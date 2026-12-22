@@ -35,7 +35,7 @@ export type Pitch = {
 
 export type PaymentType = 'DEPOSIT' | 'FULL' | 'REMAINDER' | 'REFUND'
 
-export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER'
 
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED'
 

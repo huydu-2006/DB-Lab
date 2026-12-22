@@ -17,7 +17,7 @@ type BookingExtrasModalProps = {
 }
 
 /**
- * Staff & Admin modal for inspecting attached matchday extras and adding
+ * Admin modal for inspecting attached matchday extras and adding
  * additional services to PENDING or CONFIRMED bookings.
  */
 export function BookingExtrasModal({
@@ -128,7 +128,7 @@ export function BookingExtrasModal({
             </div>
             <div className="mt-3">
               <AddServiceForm
-                idPrefix={`staff-extras-${booking.booking_id}`}
+                idPrefix={`admin-extras-${booking.booking_id}`}
                 availableServices={addable}
                 submitting={submitting}
                 error={error}

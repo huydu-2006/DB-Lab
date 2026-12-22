@@ -126,7 +126,7 @@ let toastId = 0
 
 type DashboardTab = 'pitches' | 'bookings' | 'admin'
 
-const roleLabel: Record<string, string> = { CUSTOMER: 'Customer', STAFF: 'Staff', ADMIN: 'Manager' }
+const roleLabel: Record<string, string> = { CUSTOMER: 'Customer', ADMIN: 'Manager' }
 
 function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthSession | null }) {
   const today = todayISOIn(APP_TIME_ZONE)
@@ -171,7 +171,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
   const token = session?.token
   const isLiveSession = Boolean(token && token !== 'demo')
-  const isAdminLike = session?.user.role === 'STAFF' || session?.user.role === 'ADMIN'
+  const isAdmin = session?.user.role === 'ADMIN'
   const loadedAvailabilityDateRef = useRef<string | null>(null)
 
   // Live API state (falls back to the mock data.ts catalogue when offline)
@@ -196,7 +196,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [dialogError, setDialogError] = useState<string | null>(null)
   // A confirmed booking: the dialog turns into its recorded plate until closed.
   const [issued, setIssued] = useState<IssuedTicket | null>(null)
-  // Offline demo: keep staff desk status, extras & payment changes across tab/date switches.
+  // Offline demo: keep admin desk status, extras & payment changes across tab/date switches.
   // Overrides are keyed by `${booking_date}:${booking_id}` so different days'
   // generated sample serials (BK-2000…) never collide while user bookings persist.
   const [offlineServices, setOfflineServices] = useState<ApiServiceItem[]>(() =>
@@ -781,12 +781,12 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       label: `My bookings${bookingCount}`,
       short: `Bookings${bookingCount}`,
     },
-    ...(isAdminLike
+    ...(isAdmin
       ? [
           {
             value: 'admin' as const,
-            label: 'Staff & revenue',
-            short: 'Staff',
+            label: 'Admin & revenue',
+            short: 'Admin',
           },
         ]
       : []),
@@ -1410,7 +1410,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
               }`}
             >
               <h1 className="font-display text-3xl text-ink sm:text-4xl">
-                {tab === 'admin' ? 'Staff & revenue' : 'My bookings'}
+                {tab === 'admin' ? 'Admin & revenue' : 'My bookings'}
               </h1>
               {tab === 'admin' && (
                 <div className="flex items-center gap-2">
@@ -1438,7 +1438,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             {tab === 'admin' ? (
               <section className="mt-6" aria-labelledby="admin-heading">
                 <h2 id="admin-heading" className="sr-only">
-                  Staff & revenue
+                  Admin & revenue
                 </h2>
                 {apiUp && token && token !== 'demo' ? (
                   <AdminDashboard

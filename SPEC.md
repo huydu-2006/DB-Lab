@@ -36,7 +36,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 
 | Layer | Current State | Key Files |
 | :--- | :--- | :--- |
-| **Frontend (`frontend/`)** | **Implemented** — login, pitch search, booking dialog, My bookings, Staff & revenue | `frontend/src/` |
+| **Frontend (`frontend/`)** | **Implemented** — login, pitch search, booking dialog, My bookings, Admin & revenue | `frontend/src/` |
 | **Backend (`backend/`)** | **Implemented** — auth, fields, pricing, maintenance, bookings, payments and reports API over SQL Server | `backend/app/`, `backend/sql/` |
 
 **Built:**

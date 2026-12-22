@@ -7,7 +7,7 @@ export type AuthUser = {
   email: string
   phone: string | null
   auth_provider: 'CLERK' | 'GOOGLE'
-  role: 'CUSTOMER' | 'STAFF' | 'ADMIN'
+  role: 'CUSTOMER' | 'ADMIN'
   team_name: string | null
 }
 
