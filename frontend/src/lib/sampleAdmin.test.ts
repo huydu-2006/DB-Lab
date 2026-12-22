@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pitches } from './data'
 import { toDecimalHours } from './format'
-import { sampleAdminBookings, sampleReport, slotRuns } from './sampleAdmin'
+import { sampleAdminBookings, samplePeriodReport, sampleReport, slotRuns } from './sampleAdmin'
 import type { Booking } from './types'
 
 const TODAY = '2026-11-07'
@@ -108,5 +108,44 @@ describe('sampleReport', () => {
     const report = sampleReport(withCancel, pitches, TODAY)
     expect(report.total_revenue).toBe(paid - first.paid_amount)
     expect(report.status_counts.CANCELLED).toBe(1)
+  })
+})
+
+describe('samplePeriodReport', () => {
+  it('reconciles daily revenue sums and utilization across 7, 30, and 90-day windows', () => {
+    const anchorRows = sampleAdminBookings(pitches, [], TODAY, 15)
+    const r7 = samplePeriodReport(anchorRows, pitches, TODAY, 7)
+    const r30 = samplePeriodReport(anchorRows, pitches, TODAY, 30)
+    const r90 = samplePeriodReport(anchorRows, pitches, TODAY, 90)
+
+    expect(r7.from_date).toBe('2026-11-01')
+    expect(r7.to_date).toBe(TODAY)
+    expect(r30.from_date).toBe('2026-10-09')
+    expect(r90.from_date).toBe('2026-08-10')
+
+    for (const report of [r7, r30, r90]) {
+      const sumDays = report.revenue_by_day.reduce((sum, entry) => sum + entry.revenue, 0)
+      const sumFields = report.revenue_by_field.reduce((sum, entry) => sum + entry.revenue, 0)
+      expect(report.total_revenue).toBe(sumDays)
+      expect(report.total_revenue).toBe(sumFields)
+      expect(report.utilization.length).toBeGreaterThan(0)
+      for (const court of report.utilization) {
+        expect(court.avg_utilization_pct).toBeGreaterThan(0)
+        expect(court.avg_utilization_pct).toBeLessThanOrEqual(100)
+        expect(court.booked_hours).toBeGreaterThan(0)
+      }
+    }
+    expect(r90.total_revenue).toBeGreaterThan(r30.total_revenue)
+    expect(r30.total_revenue).toBeGreaterThan(r7.total_revenue)
+  })
+
+  it('reflects live offline payment mutations on the anchor date immediately', () => {
+    const anchorRows = sampleAdminBookings(pitches, [], TODAY, 10)
+    const before = samplePeriodReport(anchorRows, pitches, TODAY, 7)
+    const boosted = anchorRows.map((row, index) =>
+      index === 0 ? { ...row, paid_amount: row.paid_amount + 200_000 } : row,
+    )
+    const after = samplePeriodReport(boosted, pitches, TODAY, 7)
+    expect(after.total_revenue - before.total_revenue).toBe(200_000)
   })
 })
