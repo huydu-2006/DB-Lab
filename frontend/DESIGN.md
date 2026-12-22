@@ -268,7 +268,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 **Character:** Editorial authority paired with crisp utility legibility. **Source Serif 4** (`font-display`) carries page titles, pitch names, booking dates, and monetary figures with tight negative tracking (`-0.02em`), while **Public Sans** handles navigation, shoulder filters, forms, tables, and tabular numeric columns (`tabular-nums` set on `body`). Both include the full Vietnamese subset so pitch names (`Thống Nhất`, `Phan Đăng Lưu`, `Cửu Long`, `Rạch Miễu`, `Sân Kỳ Hòa`) and the `₫` currency symbol render natively with zero fallback.
 
 ### Hierarchy
-- **Display** (Source Serif 4, 700, `2.25rem` → `3rem` → `3.75rem`, line-height `1.05`, tracking `-0.02em`): hero statement on the login spread (`Pick your kick-off.`).
+- **Display** (Source Serif 4, 700, `2.25rem` → `3rem` → `3.75rem`, line-height `1.05`, tracking `-0.02em`): hero statement on the login spread (`Bring the team. We’ve got the pitch.`).
 - **Headline** (Source Serif 4, 700, `1.875rem` → `2.25rem`, line-height `1.12`, tracking `-0.02em`): sentence-case tab titles (`Find a pitch`, `My bookings`, `Admin & revenue`) and login form title (`Sign in`).
 - **Title** (Source Serif 4, 700, `1.25rem`, line-height `1.12`, tracking `-0.02em`): pitch names on plates, booking plate titles, ledger panel headings (`Bookings`, `Top customers`), and `My bookings` section headings (`Upcoming`, `Played & cancelled`).
 - **Figure** (Source Serif 4, 700, `1.5rem`–`1.875rem`, `tabular-nums`): hourly rate on pitch plates, `StatStrip` KPIs, booking dates on plate shoulders, and dialog grand total.

@@ -322,7 +322,7 @@ Product and copy decisions follow this section.
 ### 8.2 Brand and Voice
 - Product name: **BK-88 Stadium**. The venue is **BK-88 Arena**, one pitch complex at one address. Every pitch is named by its code, "BK-88 Arena – Court N" (N = 1, 2, 3, ...). There are no pitches from other venues.
 - There is a logo (`frontend/src/Logo.tsx`) and a favicon (`frontend/public/favicon.svg`).
-- UI text stays in **English**, short and direct, for example "Pick your kick-off." Pitch names, addresses and VND amounts (`₫`) keep their Vietnamese form.
+- UI text stays in **English**, short and direct, for example "Bring the team. We’ve got the pitch." Pitch names, addresses and VND amounts (`₫`) keep their Vietnamese form.
 
 ### 8.3 Evidence on Hand
 - The project's real seed data (`backend/sql/02_seed.sql`): 8 courts (`BK-88 Arena – Court 1` to `Court 8`) at the venue's address and GPS coordinates, 112 pricing rules, 4 services, 3 sample accounts and a few sample bookings.

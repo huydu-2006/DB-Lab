@@ -135,10 +135,10 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
         <Logo />
 
         <div className="my-auto">
-          <p className="font-display text-4xl leading-[1.05] text-ink sm:text-5xl xl:text-6xl">
-            Pick your <span className="whitespace-nowrap">kick-off.</span>
+          <p className="font-display text-4xl leading-[1.05] text-ink lg:text-5xl 2xl:text-6xl">
+            Bring the team. <span className="block">We’ve got the pitch.</span>
           </p>
-          <p className="mt-4 max-w-lg text-base leading-relaxed text-ink-muted">
+          <p className="mt-4 text-base leading-relaxed text-ink-muted">
             Book any of our eight courts by the half hour. Once a slot is yours, nobody else can
             take it. Open 06:00–23:00 at{' '}
             <MapLink
@@ -149,7 +149,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
             </MapLink>
             .
           </p>
-          <div className="mt-8 hidden md:block">
+          <div className="mt-6 hidden md:block">
             <GroundPlan />
           </div>
         </div>
