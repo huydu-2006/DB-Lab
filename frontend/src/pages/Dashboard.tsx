@@ -1145,13 +1145,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 {formatRelativeDate(date)} · Open 06:00–23:00
               </span>
             )}
-            <span className={apiUp ? 'text-ink' : 'text-ink-muted'}>
-              {apiUp
-                ? tab === 'pitches' && 'Live availability'
-                : apiConnecting
-                  ? 'Connecting…'
-                  : 'Demo mode · sample data'}
-            </span>
+            {!apiUp && <span>{apiConnecting ? 'Connecting…' : 'Demo mode · sample data'}</span>}
           </div>
         </div>
       </header>

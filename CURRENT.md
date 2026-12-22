@@ -43,7 +43,8 @@ Newest first.
 
 ### 2026-12-22 · Header bar copy (branch `fix/header-bar-copy`)
 
-- The bar under the header now speaks to players: courts with free time, next match, opening hours. `Live DB lock`, court ranges and serial ranges are gone.
+- The bar under the header now speaks to players: courts with free time, next match, opening hours. `Live DB lock`, court ranges and serial ranges are gone; the right side only speaks up while connecting or in demo mode.
+- Fixed a stray `0` under bookings without a pending deposit in the Admin table.
 
 ### 2026-12-22 · Login left panel (branch `feat/login-ground-plan`)
 
