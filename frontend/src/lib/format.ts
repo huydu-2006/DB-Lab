@@ -118,3 +118,8 @@ export function formatTimeRange(startTime: string, durationHours: number): strin
 export function endTimeOf(startTime: string, durationHours: number): string {
   return fromDecimalHours(toDecimalHours(startTime) + durationHours)
 }
+
+/** "BK-88 Arena – Court 1" -> "Court 1", for places where the venue is already clear. */
+export function shortCourtName(name: string): string {
+  return name.replace('BK-88 Arena – ', '')
+}

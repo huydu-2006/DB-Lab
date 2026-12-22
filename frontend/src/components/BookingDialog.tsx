@@ -6,6 +6,7 @@ import {
   SLOT_MINUTES,
   getSlotStates,
   APP_TIME_ZONE,
+  isFreeAt,
   isPrimeTime,
   priceWindow,
   sampleTakenSlots,
@@ -15,18 +16,20 @@ import {
   formatDate,
   formatDuration,
   formatTimeRange,
+  shortCourtName,
   todayISOIn,
 } from '../lib/format'
 import { DEPOSIT_SHARE, PAYMENT_METHOD_OPTIONS } from '../lib/payments'
 import { summarizeMaintenanceSlots } from '../lib/maintenance'
 import type { Booking, PaymentMethod, Pitch } from '../lib/types'
-import type { Slot } from '../lib/booking'
+import type { DayAvailability, Slot } from '../lib/booking'
 import type { ApiMaintenance, ApiServiceItem } from '../lib/api'
 import { AlertIcon } from './ui/Icons'
 import { StatusMark } from './ui/StatusMark'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
 import { Select } from './ui/Field'
 import { Modal } from './ui/Modal'
+import { QuantityInput } from './ui/QuantityInput'
 import { buttonClass } from './ui/button'
 
 export type BookingExtra = { serviceId: number; quantity: number }
@@ -47,6 +50,11 @@ export type IssuedTicket = {
 
 type BookingDialogProps = {
   pitch: Pitch | null
+  /** Every court, so the user can compare and switch without closing the dialog. */
+  courts: readonly Pitch[]
+  /** Free slots per court on `date`; a court without an entry is still loading. */
+  availability: ReadonlyMap<number, DayAvailability>
+  onSwitchCourt: (pitch: Pitch) => void
   date: string
   bookings: Booking[]
   nowHour: number
@@ -120,6 +128,9 @@ function slotGroups(slots: Slot[]) {
 
 export function BookingDialog({
   pitch,
+  courts,
+  availability,
+  onSwitchCourt,
   date,
   bookings,
   nowHour,
@@ -332,16 +343,6 @@ export function BookingDialog({
     if (start !== null && !fits(start, hours)) setStart(null)
   }
 
-  const adjustQuantity = (serviceId: number, delta: number, maxStock = 99) => {
-    setQuantities((current) => {
-      const next = Math.max(
-        0,
-        Math.min(maxStock, (current[serviceId] ?? 0) + delta),
-      )
-      return { ...current, [serviceId]: next }
-    })
-  }
-
   const submit = () => {
     if (!canConfirm || start === null) {
       setShowErrors(true)
@@ -419,6 +420,78 @@ export function BookingDialog({
       }
     >
       <div className="flex flex-col gap-4">
+        <section aria-labelledby="court-heading">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="court-heading" className="field-label">
+              Court
+            </h3>
+            <p className="text-xs text-ink-muted">
+              {start === null
+                ? 'Free time on this day'
+                : `Free for ${formatTimeRange(start, durationHours)}?`}
+            </p>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {courts.map((court) => {
+              const active = court.id === pitch.id
+              const entry = availability.get(court.id)
+              const free =
+                entry !== undefined &&
+                (start === null
+                  ? entry.free > 0
+                  : isFreeAt(court, entry.states, start, durationHours))
+              const label = !entry
+                ? 'Checking…'
+                : entry.free === 0
+                  ? 'Fully booked'
+                  : start === null
+                    ? `${formatDuration((entry.free * SLOT_MINUTES) / 60)} free`
+                    : free
+                      ? 'Free'
+                      : 'Not free'
+              return (
+                <button
+                  key={court.id}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={submitting || (!active && entry?.free === 0)}
+                  onClick={() => {
+                    if (!active) onSwitchCourt(court)
+                  }}
+                  className={`flex min-h-14 flex-col justify-center rounded-[2px] border px-2.5 py-1.5 text-left transition disabled:cursor-not-allowed ${
+                    active
+                      ? 'border-ink bg-ink text-white'
+                      : 'border-line-strong bg-surface text-ink enabled:hover:border-ink disabled:border-line disabled:bg-surface-muted'
+                  }`}
+                >
+                  <span className="text-sm font-semibold">
+                    {shortCourtName(court.name)}
+                    <span className={`font-normal ${active ? 'text-white/80' : 'text-ink-muted'}`}>
+                      {' '}
+                      · {court.type}
+                    </span>
+                  </span>
+                  <span
+                    className={`flex items-center gap-1.5 text-xs ${
+                      active
+                        ? 'text-white'
+                        : free
+                          ? 'font-semibold text-brand-strong'
+                          : 'text-ink-muted'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`size-2 shrink-0 rounded-[1px] ${!free ? 'bg-line-strong' : active ? 'bg-brand-line' : 'bg-brand'}`}
+                    />
+                    {label}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
         <section aria-labelledby="duration-heading">
           <h3 id="duration-heading" className="field-label">
             Duration
@@ -612,33 +685,17 @@ export function BookingDialog({
                         {service.stock} in stock
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => adjustQuantity(service.id, -1, service.stock)}
-                        aria-label={`Remove one ${service.name}`}
-                        disabled={quantity === 0 || submitting}
-                        className="size-11 rounded-[2px] border border-line-strong text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-8"
-                      >
-                        −
-                      </button>
-                      <output
-                        aria-live="polite"
-                        aria-label={`${quantity} ${service.name}`}
-                        className="w-6 text-center text-sm font-semibold tabular-nums"
-                      >
-                        {quantity}
-                      </output>
-                      <button
-                        type="button"
-                        onClick={() => adjustQuantity(service.id, 1, service.stock)}
-                        aria-label={`Add one ${service.name}`}
-                        disabled={quantity >= service.stock || submitting}
-                        className="size-11 rounded-[2px] border border-line-strong text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-8"
-                      >
-                        +
-                      </button>
-                    </div>
+                    <QuantityInput
+                      id={`booking-extra-${service.id}`}
+                      itemName={service.name}
+                      value={quantity}
+                      min={0}
+                      max={service.stock}
+                      disabled={submitting}
+                      onChange={(next) =>
+                        setQuantities((current) => ({ ...current, [service.id]: next }))
+                      }
+                    />
                   </li>
                 )
               })}

@@ -353,6 +353,8 @@ Appears on `MyBookings` and `BookingDialog` post-create confirmation (`issued`).
 
 ### Booking Dialog & Slot Grid (`BookingDialog`)
 - `Modal` with `1px solid ink` border, `2px` desktop radius (`rounded-t-md` bottom sheet on mobile), `ink` header rule, `canvas/70` footer.
+- **Court picker:** first section, every court as a `2px`-radius button (`grid-cols-2`, `sm:grid-cols-4`): `Court n · format` over a square mark and its free hours that day, or `Free` / `Not free` for the chosen time once a start is picked. Active is `ink` fill, free is `brand-strong` text with a `brand` mark, fully booked is `surface-muted` and disabled. Switching keeps the time, duration and extras.
+- Extras use `QuantityInput` (`components/ui/`): a `56px` number field between `−` and `+`, limited to the stock. `AddServiceForm` uses the same control.
 - Duration toggles: monochrome `ink` active / `line-strong` hairline inactive (`2px` radius).
 - **Quarantined Slot Grid Frame** (`bg-plate-tint border border-line rounded-[2px] p-3`): slots grouped into `Morning`, `Afternoon`, `Evening · prime time` with rate stated once per group.
   - **Free (standard):** `surface` fill, `brand-line` border, `brand-strong` text.
@@ -389,7 +391,7 @@ Appears on `MyBookings` and `BookingDialog` post-create confirmation (`issued`).
 - **Do** derive surcharge labels from data, never hardcoded percentages: the server's `price_per_hour` in live mode (weekend rates differ), `PRIME_SURCHARGE` (`+15%`) offline.
 - **Do** add `min-w-0` to grid and flex children holding truncating Vietnamese names or addresses so `390px` viewports stay overflow-free.
 - **Do** give every interactive control below `sm` a `44px` minimum height (`min-h-11` / `h-11`).
-- **Do** reuse `Badge`, `StatusPill`, `EmptyState`, `Field`, `Select`, `Modal`, `Toast`, `StatStrip`, `BookingPlate`, `StatusMark`, `DayStrip`, and `buttonClass()` before creating new primitives.
+- **Do** reuse `Badge`, `StatusPill`, `EmptyState`, `Field`, `Select`, `Modal`, `Toast`, `StatStrip`, `BookingPlate`, `StatusMark`, `DayStrip`, `QuantityInput`, and `buttonClass()` before creating new primitives.
 
 ### Don't:
 - **Don't** add dark mode or restore the former navy/ultramarine/salmon `Matchday Ticket` tokens or `guilloche` pattern.

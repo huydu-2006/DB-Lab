@@ -10,6 +10,7 @@ import {
   freeSlotCount,
   getSlotStates,
   hasAvailability,
+  isFreeAt,
   isPast,
   quickStartOptions,
   sampleTakenSlots,
@@ -436,5 +437,21 @@ describe('quickStartOptions', () => {
       { start: '09:00', durationHours: 1 },
       { start: '09:30', durationHours: 0.5 },
     ])
+  })
+})
+
+describe('isFreeAt', () => {
+  const states = buildSlots(court1).map<SlotState>((start) => (start === '11:00' ? 'taken' : 'free'))
+
+  it('needs every slot of the booking to be free', () => {
+    expect(isFreeAt(court1, states, '10:00', 1)).toBe(true)
+    expect(isFreeAt(court1, states, '10:00', 1.5)).toBe(false)
+    expect(isFreeAt(court1, states, '11:00', 0.5)).toBe(false)
+  })
+
+  it('rejects bookings outside opening hours', () => {
+    expect(isFreeAt(court1, states, '22:30', 0.5)).toBe(true)
+    expect(isFreeAt(court1, states, '22:30', 1)).toBe(false)
+    expect(isFreeAt(court1, states, '05:00', 1)).toBe(false)
   })
 })

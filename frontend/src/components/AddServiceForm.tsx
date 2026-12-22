@@ -4,6 +4,7 @@ import { validateServiceAddition } from '../lib/bookingEdits'
 import { formatCurrency } from '../lib/format'
 import { Field, Select } from './ui/Field'
 import { AlertIcon } from './ui/Icons'
+import { QuantityInput } from './ui/QuantityInput'
 import { buttonClass } from './ui/button'
 
 type AddServiceFormProps = {
@@ -95,48 +96,20 @@ export function AddServiceForm({
           </Select>
         </Field>
 
-        <div className="flex flex-col gap-1.5">
-          <span id={`${idPrefix}-qty-label`} className="text-sm font-medium text-ink">
-            Quantity
-          </span>
-          <div
-            role="group"
-            aria-labelledby={`${idPrefix}-qty-label`}
-            className="flex items-center gap-2"
-          >
-            <button
-              type="button"
-              disabled={!inStock || quantity <= 1 || submitting}
-              aria-label={`Decrease quantity of ${selected.name}`}
-              onClick={() => {
-                setRawQuantity((current) => Math.max(1, current - 1))
-                setFieldError(null)
-              }}
-              className="size-11 rounded-[2px] border border-line-strong bg-surface text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-10"
-            >
-              −
-            </button>
-            <output
-              aria-live="polite"
-              aria-label={`${quantity} ${selected.name}`}
-              className="min-w-8 text-center text-sm font-semibold tabular-nums text-ink"
-            >
-              {inStock ? quantity : 0}
-            </output>
-            <button
-              type="button"
-              disabled={!inStock || quantity >= selected.stock || submitting}
-              aria-label={`Increase quantity of ${selected.name}`}
-              onClick={() => {
-                setRawQuantity((current) => Math.min(selected.stock, current + 1))
-                setFieldError(null)
-              }}
-              className="size-11 rounded-[2px] border border-line-strong bg-surface text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-10"
-            >
-              +
-            </button>
-          </div>
-        </div>
+        <Field label="Quantity" htmlFor={`${idPrefix}-quantity`}>
+          <QuantityInput
+            id={`${idPrefix}-quantity`}
+            itemName={selected.name}
+            value={inStock ? quantity : 0}
+            min={1}
+            max={selected.stock}
+            disabled={!inStock || submitting}
+            onChange={(next) => {
+              setRawQuantity(next)
+              setFieldError(null)
+            }}
+          />
+        </Field>
       </div>
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-2.5 text-sm">

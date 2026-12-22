@@ -180,6 +180,19 @@ export function summarizeDay(pitch: Pitch, states: SlotState[]): DaySummary {
   }
 }
 
+/** Whether every slot from `start` for `durationHours` is free. States are in buildSlots order. */
+export function isFreeAt(
+  pitch: Pitch,
+  states: SlotState[],
+  start: string,
+  durationHours: number,
+): boolean {
+  const first = buildSlots(pitch).indexOf(start)
+  const needed = Math.round((durationHours * 60) / SLOT_MINUTES)
+  const slots = first < 0 ? [] : states.slice(first, first + needed)
+  return slots.length === needed && slots.every((state) => state === 'free')
+}
+
 export function isPrimeTime(start: string): boolean {
   return toDecimalHours(start) >= PRIME_START_HOUR
 }
