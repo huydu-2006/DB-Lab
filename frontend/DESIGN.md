@@ -215,7 +215,7 @@ The system explicitly replaces the former **Matchday Ticket** look (navy header,
 
 **Key Characteristics:**
 - Strictly monochrome chrome (`canvas`, `ink`, `ink-muted`, hairline rules) paired with colour quarantined inside inlaid availability bands, slot grids, and state marks.
-- Zero-echo **Guide-Words Bar** beneath the header names the court span (`BK-88 Arena – Court 1 — BK-88 Arena – Court 8`), booking serial span (`BK-1001 — BK-1002`), or desk schedule (`06:00–23:00 (ICT)`), plus DB-lock / offline-demo mode.
+- **Guide-Words Bar** beneath the header tells the user one useful thing per tab: how many courts have free time, their next match, or the opening hours. Plain words only, never database terms or serial ranges.
 - Sticky **Left Shoulder Filter Rail** (`252px` on `lg+`) uses hairline-underlined index rows (bold `2px` ink underline when active, zero black blocks on desktop) with live tabular counts.
 - Paired self-hosted variable typography: **Source Serif 4** upright (`600–700`, `font-display`) for headings, pitch names, and key figures, **Source Serif 4 italic** (`400–600`) for pitch taxonomy and quiet editorial notes, and **Public Sans** for UI controls, body copy, and tabular data.
 - Double-hairline lexicon plate borders (`plate-frame` / `plate-frame-muted`, `2px` radius), flat paper elevation (no card hover lifts), unboxed engraved `Logo` (`BK-88 | STADIUM`), unboxed square-mark `StatusPill`, and `44px` minimum mobile touch targets below `sm`.
@@ -286,7 +286,7 @@ Engraving black on warm uncoated lexicon paper carries the entire frame, while t
 ## Layout
 
 - Centered container up to `80rem` (`max-w-7xl`) with `24px` horizontal padding (`px-6`).
-- **Sticky Monochrome Header:** top bar (`Logo`, underline text tabs, signed-in user/role, secondary `Sign out` button) plus a `1px`-ruled **Guide-Words Bar** naming the visible court span, date/timezone (`ICT`), and `Live DB lock` / `Offline demo · sample data`. Bottom rule is `2px solid ink`.
+- **Sticky Monochrome Header:** top bar (`Logo`, underline text tabs, signed-in user/role, secondary `Sign out` button) plus a `1px`-ruled **Guide-Words Bar** with that line on the left, the chosen day and opening hours in the middle (`Find a pitch`, `md+`), and `Live availability` (`Find a pitch` only), `Connecting…` or `Demo mode · sample data` on the right. Bottom rule is `2px solid ink`.
 - **Find a pitch (`lg+`):** two-column editorial spread `lg:grid-cols-[252px_1fr]` with `32px` gap. The sticky monochrome left shoulder rail (`border-r`, `24px` right padding) holds `Play on`, `Search`, `Pitch format` index with counts, `Free time` index with counts, `Rate` index, `Sort`, `Reset filters`, and `Plate legend`. On `< lg`, the rail stacks above the plates and secondary filters collapse behind `"More filters: rate, free time, sort"`.
 - **Pitch Plate Grid:** single column below `xl`, two equal-height columns at `xl+` (`gap-5`), each `<li>` carrying `min-w-0` so long Vietnamese addresses truncate cleanly with zero horizontal overflow at `390px`.
 - **My bookings:** single column up to `56rem` (`max-w-4xl`) with its desktop heading rule matched to the same width, opening with a hairline `StatStrip`, optional Search/Sort from 4+ bookings, then `Upcoming` and `Played & cancelled` lists of `BookingPlate` rows.
@@ -397,7 +397,7 @@ Appears on `MyBookings` and `BookingDialog` post-create confirmation (`issued`).
 - **Don't** hardcode hex values or raw Tailwind colors in TSX.
 - **Don't** use drop shadows or hover lifts on resting plates, cards, inputs, or buttons.
 - **Don't** add decorative rotated rubber stamps (`ISSUED` / `VOID`); use `StatusMark` and clean vermilion strikethroughs for cancelled/no-show plates.
-- **Don't** repeat the offline demo badge inside tab headers when the Guide-Words bar already displays `OFFLINE DEMO · SAMPLE DATA`.
+- **Don't** repeat the offline demo badge inside tab headers when the Guide-Words bar already displays `DEMO MODE · SAMPLE DATA`.
 - **Don't** add icons to header nav tabs or `Book` buttons.
 
 ## Checking UI work

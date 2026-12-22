@@ -823,25 +823,21 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
       : []),
   ]
 
-  // Running guide words in the monochrome head rule name the span in view without echoing the tab title.
-  const bookingSerials = useMemo(
-    () => bookings.map((item) => item.id).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
-    [bookings],
-  )
-  const guideSpan =
+  // The bar under the header answers one question per tab: what is free, when do I play, when are we open.
+  // Open to extras means pending or confirmed and not over yet, which is what "upcoming" means here.
+  const nextMatch = bookings
+    .filter((item) => canCustomerAddBookingServices(item, today, nowHour))
+    .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`))[0]
+  const guideText =
     tab === 'pitches'
-      ? visiblePitches.length === 0
-        ? 'No matching pitches'
-        : visiblePitches.length === 1
-          ? visiblePitches[0].name
-          : `${visiblePitches[0].name} — ${visiblePitches[visiblePitches.length - 1].name}`
+      ? availability.size === 0
+        ? 'Checking free times…'
+        : `${statusCounts.available} of ${activePitches.length} courts have free time`
       : tab === 'bookings'
-        ? bookingSerials.length === 0
-          ? 'No records yet'
-          : bookingSerials.length === 1
-            ? bookingSerials[0]
-            : `${bookingSerials[0]} — ${bookingSerials[bookingSerials.length - 1]}`
-        : 'Desk schedule · 06:00–23:00 (ICT)'
+        ? nextMatch
+          ? `Next match: ${formatRelativeDate(nextMatch.date)}, ${nextMatch.startTime} · ${nextMatch.pitchName.replace('BK-88 Arena – ', '')}`
+          : 'No upcoming matches'
+        : 'Open daily 06:00–23:00'
 
   const sampleSchedule = useMemo(() => {
     const baseRows = sampleAdminBookings(
@@ -1143,18 +1139,18 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         </div>
         <div className="border-t border-line">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-2 text-xs font-semibold uppercase tracking-[0.07em] text-ink-muted">
-            <span className="truncate">{guideSpan}</span>
+            <span className="truncate">{guideText}</span>
             {tab === 'pitches' && (
               <span className="hidden md:inline">
-                {formatRelativeDate(date)} · 06:00–23:00 (ICT)
+                {formatRelativeDate(date)} · Open 06:00–23:00
               </span>
             )}
             <span className={apiUp ? 'text-ink' : 'text-ink-muted'}>
               {apiUp
-                ? 'Live DB lock'
+                ? tab === 'pitches' && 'Live availability'
                 : apiConnecting
                   ? 'Connecting…'
-                  : 'Offline demo · sample data'}
+                  : 'Demo mode · sample data'}
             </span>
           </div>
         </div>
