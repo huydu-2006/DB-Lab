@@ -1,90 +1,71 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-21. Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-22 (on `main` `2b94ee5`). Read this before starting work. Older notes are in git history and PRs.
 
 ## State
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 6 triggers, 3 views. Schema and seed are safe to re-run.
-- **Backend:** auth, fields, bookings, payments, services and reports. Auth requires Clerk configuration or an explicit local dev opt-in.
-- **Frontend:** Find a pitch, booking dialog, My bookings, Staff & revenue. The current look is "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
-- **Not built:** see "In this spec but not in the UI yet" in `SPEC.md` section 2.
-- **No CI.** The checks in `AGENTS.md` only run if you run them.
+- **Backend:** auth, fields (read-only), bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
+- **Frontend:** Find a pitch, booking dialog, My bookings, Staff & revenue ("Grounds Lexicon & Plate", `frontend/DESIGN.md`).
+- **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22, SQL Server in Docker): backend 54 passed with 0 skipped, frontend 80 passed, lint and build clean.
+Last full check (2026-12-22, SQL Server in Docker): backend 54 passed (0 skipped), frontend 80 passed, lint and build clean.
 
-## Known issues
+## Incomplete features & agreed scope changes (To Do)
 
-Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Remove a line when you fix it.
+1. **Complete the Payments UI (`AdminDashboard`, `MyBookings`):** Backend `POST /api/payments` and `GET /api/bookings/{id}/payments` already support `DEPOSIT`, `REMAINDER`, `FULL`, `REFUND` and transaction history, but `AdminDashboard` only exposes a `Confirm deposit` button for pending deposits. Still missing in UI:
+   - Recording `REMAINDER` (70% + extras), `FULL` settlement, direct walk-in `DEPOSIT`, and `REFUND` (including on cancelled paid bookings) in live and offline demo modes.
+   - Viewing a booking's payment history (`paymentsApi.listForBooking` is unused).
+   - Showing pending deposits (`pending_deposit_amount` / `pending_deposit_method` not mapped in `apiBookingToBooking`) and allowing late 30% deposit requests in `MyBookings`.
+2. **Reduce payment methods from 4 to 2 (`CASH` & `BANK_TRANSFER` only):** Remove `E_WALLET` and `CARD` across `01_schema.sql` (`CHK_PAYMENTS_method` + idempotent migration), `payments.py:20`, frontend (`BookingDialog.tsx`, `AdminDashboard.tsx`, `api.ts`, `Dashboard.tsx`), tests, and docs. Keep only **Pay by Cash (`CASH`)** and **Transfer Money (`BANK_TRANSFER`)**.
+3. **Remove `STAFF` role (keep only `ADMIN` and `CUSTOMER`):** Remove `STAFF` across `01_schema.sql` (`CHK_USERS_role` + idempotent migration), `02_seed.sql` (`staff@bk88.vn`), `security.py`, `bookings.py`, `payments.py`, frontend (`api.ts`, `Dashboard.tsx`, `AdminDashboard.tsx`, `BookingDialog.tsx` — rename `Staff & revenue` / `Staff` to `Admin & revenue` / `Admin`), tests, and docs.
+4. **Pitch management CRUD (`FIELDS`):** No Admin UI or write routes (`POST /api/fields` returns `405`) to add, edit, or deactivate courts.
+5. **Remaining spec items (`SPEC.md` §2):** Dynamic pricing rules CRUD, maintenance schedule UI, weekly recurring bookings, invoices/receipts, occupancy heatmap.
 
-1. `PRICING_RULES` accepts overlapping time windows for the same pitch and day.
+## Known issues & bugs
 
-**Low**
+Reproduced against live SQL Server (`main` `2b94ee5`). Remove a line when you fix it.
 
-2. `vw_customer_stats.lifetime_value` counts cancelled bookings.
-3. The seeded 1.5-hour booking is priced 483,000 ₫; the pricing rules give 724,500 ₫ on a weekday.
-4. `init_db` does not create the database. `ensure_database()` in `session.py` does, but nothing calls it.
-5. SQL seed dates and legacy SQL timestamp defaults still follow the database host clock.
+**High / Medium**
+
+1. `PRICING_RULES` accepts overlapping time windows for the same pitch and day (`01_schema.sql`).
+2. `vw_customer_stats.lifetime_value` counts `CANCELLED` and `NO_SHOW` bookings (`01_schema.sql:477`).
+3. `Login.tsx:305-320` displays offline demo credentials (`manager@bk88.vn · matchday`) and `Fill demo credentials` even when the live API is running (signs into a `CUSTOMER` row or hits `404` on live DB).
+4. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) remains unverified; local dev-fallback skips password verification by design.
+
+**Low / UI & UX**
+
+5. `AdminDashboard.tsx:265` (`Top pitches by revenue`) is missing `shrink-0 whitespace-nowrap`, wrapping `₫` onto a second line on narrower viewports.
+6. `Dashboard.tsx:661` hides the signed-in user's name and role below `lg` (`<1024px`).
+7. Input UX: `BookingDialog.tsx:557-583` extras only allow `−/+` clicks (no direct numeric input); `AdminDashboard.tsx` has no search filter by customer or booking serial.
+8. The seeded 1.5-hour booking is priced `483,000 ₫`; the pricing rules give `724,500 ₫` on a weekday (`02_seed.sql:192`).
+9. `init_db` does not create the database (`ensure_database()` in `session.py` is unused by it).
+10. SQL seed dates and legacy `GETDATE()` defaults follow the database host clock instead of `Asia/Ho_Chi_Minh`.
 
 **Database design**
 
-- `FIELDS` is not in 3NF: `address` determines `district` and the coordinates, and all 8 courts repeat the same venue values. `amenities` is a comma-separated list. `backend/sql/DESIGN.md` §1 explains why; the draw.io ERD on Google Drive still says 3NF/BCNF.
-- `rating` and `review_count` have no source table.
-- Status changes are not recorded anywhere; only the latest status is kept.
-- Deleting a booking also deletes its payments.
+- `FIELDS` is not in 3NF: `address` determines `district` and coordinates, and all 8 courts repeat venue fields; `amenities` is comma-separated (`backend/sql/DESIGN.md` §1).
+- `rating` and `review_count` in `FIELDS` have no source table and are unused in the business spec.
+- Booking status changes are not audited; only the latest status is stored.
+- Deleting a booking cascades to delete its `PAYMENTS` rows.
 
 ## Recent work
 
 Newest first.
 
+### 2026-12-22 · Live QA audit & open backlog refresh
+
+- Audited all 12 feature flows against live SQL Server and reconciled remaining gaps against `main` (`2b94ee5`, after PR #16 and PR #17).
+- Documented incomplete payment UI (`REMAINDER`/`FULL`/`REFUND`/history/pending deposit display), agreed scope reductions (2 payment methods: `CASH` & `BANK_TRANSFER`; 2 roles: `ADMIN` & `CUSTOMER`), missing `FIELDS` CRUD, and verified UI/DB bugs in `CURRENT.md` (and `report.docx`).
+- Not changed: no application code or schema modified in this update.
+
 ### 2026-12-22 · Staff deposit confirmation and SQL Server verification
 
-- Staff can verify receipt and confirm pending deposits from the dashboard. Confirmation updates the existing payment and its booking balance.
-- Direct SQL tests cover booking inserts and updates against maintenance and maintenance inserts and updates against bookings.
-- Live Clerk sign-in remains unverified.
-- Merged with `fix/frontend-bugs`: Clerk tokens are fetched per request (`setSessionTokenProvider`), which replaces that branch's 45-second refresh (`ClerkSessionBridge`).
+- Added `Confirm deposit` on the dashboard (updates existing `PENDING` deposit to `PAID` and recalculates booking balance) and direct SQL trigger tests for booking/maintenance overlaps.
+- Merged `fix/frontend-bugs`: live weekend/prime pricing on pitch cards, `refreshServices()` stock sync, `MyBookings` payment/extras display, start-time cancellation cutoff, and per-request Clerk token provider (`setSessionTokenProvider`). Live Clerk sign-in still unverified.
 
-### 2026-12-21 · Authentication, booking integrity, and payments
+### 2026-12-21 · Single venue: BK-88 Arena Courts 1–8 & docs consolidation
 
-- Local dev authentication is opt-in. Registration creates customer accounts and Clerk-backed requests use refreshed session tokens.
-- Booking and maintenance now check full time intervals. The API enforces the Vietnam booking window and lifecycle. Cancellation returns stock and closes pending deposits.
-- Customer deposit requests stay pending until staff verifies receipt and confirms them from the Staff dashboard or through the API. Follow the deposit confirmation steps in [README.md](README.md#confirm-a-customer-deposit). Refunds reduce balances and revenue. Manual refunds require an administrator.
-- The review follow-up adds the Windows time zone dependency, clarifies disabled local sign-in, and aligns the frontend slot grid and cancellation cutoff with the API.
-- Reapply `01_schema.sql` on existing databases. Live Clerk sign-in, SQL Server regressions, and concurrent database behavior still need verification. Review existing overlaps and historical payments before release.
-
-### 2026-12-21 · Frontend bug fixes & live pricing (branch `fix/frontend-bugs`)
-
-- Live weekend & prime pricing: `GET /api/fields/availability` now returns per-slot `prices`, so `PitchCard`, `BookingDialog`, filters, and sorting use the server's `price_per_hour` in live mode instead of weekday constants / hardcoded `+15%` (resolves Known Issue #7).
-- `Jump to` & `BookingDialog`: isolated 30-minute quick-start gaps default to `0.5h`, and loading live slots no longer flashes `"Selection cannot be booked"` or a conflict banner.
-- Live state sync & auth: initial dashboard fetch loads in parallel with no duplicate availability call or offline-demo flash, `401` signs out cleanly, booking/cancelling/admin status changes refresh bookings, availability, and service stock, and Clerk auth now uses `routing="hash"`, avoids a sync retry loop, refreshes JWTs, and signs out cleanly.
-- Single-venue & `My bookings` polish: shared BK-88 Arena `MapLink` shown once under `Find a pitch`, search covers court/surface/amenity, `My bookings` shows payment/deposit, extras, and GPS `MapLink`, post-cancel focus waits until commit, `AdminDashboard` labels live top customers `(all time)`, and `Login` copy updated.
-- Checked: backend pytest 36/36 (0 skipped), frontend vitest 72/72, ESLint, Vite build, tokens-only grep, and live browser walkthrough at `1440×900` & `390×844`. Not checked: live Clerk OAuth flow (no `VITE_CLERK_PUBLISHABLE_KEY` set locally; build and lazy chunk split verified).
-
-### 2026-12-21 · Single venue: BK-88 Arena Courts 1–8 (branch `chore/single-venue-spec`)
-
-- `SPEC.md` now describes one venue, BK-88 Arena, with every pitch coded `BK-88 Arena – Court N`.
-- `02_seed.sql` and `data.ts`: the six outside pitches became Courts 3–8 (same field_id, type, price and hours) at 88 Phan Đăng Lưu. The seed renames them in place on databases seeded earlier, so their bookings and pricing rules stay attached. Checked on SQL Server: an upgrade from the old seed, a re-run, and a fresh seed all end with 8 courts, 112 rules and 1 address.
-
-### 2026-12-21 · PRODUCT.md merged into SPEC.md (branch `chore/merge-product-into-spec`)
-
-- `project_specification.md` renamed to `SPEC.md`, matching the other upper-case root documents.
-- `PRODUCT.md` deleted. Its content moved into `SPEC.md`: judging context and positioning (1.3, 1.4), what is built and operating context (2), role details (3.1), and principles, brand, voice and evidence rules (8).
-- References updated in `AGENTS.md`, `README.md`, `CURRENT.md` and `backend/sql/DESIGN.md`. Older entries below still name the old files.
-
-### 2026-12-21 · Impeccable dropped (branch `chore/drop-impeccable`)
-
-- The repo no longer uses the Impeccable skill. Deleted `frontend/.impeccable/design.json` and the Impeccable marker in `PRODUCT.md`; `.gitignore` now ignores any leftover `.impeccable/` folder.
-- `AGENTS.md` "UI design" no longer needs a tool: `frontend/DESIGN.md` stays the visual source of truth, kept in sync with `index.css` by hand.
-- `frontend/DESIGN.md` gained "How to use this document" and a "Checking UI work" checklist that replaces the detector.
-- Deleted `docs/history.md`: the old log was mostly obsolete (MySQL, past designs) and git history keeps it. The one decision not recorded elsewhere, why `FIELDS` stores coordinates, moved to `backend/sql/DESIGN.md`.
-- Deleted `PLAN.md`: its scope was finished and is covered by `project_specification.md` and `PRODUCT.md`. References in docs and code comments removed.
-
-### 2026-12-20 · Agent instructions refreshed (branch `chore/refresh-agent-instructions`)
-
-- `CURRENT.md` rewritten as a short state page; the old log moved to `docs/history.md` (since deleted).
-- `README.md`: added SQL Server in Docker for macOS and Linux. `AGENTS.md`: added time zone, weekend pricing, live design check and handoff rules.
-- `project_specification.md`: removed dark-mode claims and the "backend pending" status. Links to a local `D:` drive fixed there and in `PLAN.md` (since deleted).
-- Checked every document against the code and the live schema, and fixed what disagreed: the spec's ERD (now all 74 columns) and API list, the normalization and audit claims in `backend/sql/DESIGN.md`, radii, borders and colour usage in `frontend/DESIGN.md`, and the Node.js version in `README.md`.
-- `PRODUCT.md` translated from Vietnamese to English, so all project documents are in one language.
-- Removed `skills/`: generic Postgres/Prisma advice that contradicted the fixed stack.
-- Not checked: the ODBC Driver 18 install on macOS. The checks above ran through `pymssql` instead.
+- Unified all 8 courts under BK-88 Arena (`88 Phan Đăng Lưu, Bình Thạnh`) in `02_seed.sql`, `data.ts`, and `SPEC.md` (merged `PRODUCT.md` into `SPEC.md`).
+- Dropped Impeccable skill; `frontend/DESIGN.md` is the standalone visual source of truth.
