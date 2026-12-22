@@ -89,7 +89,7 @@ async def revenue_report(
             for r in conn.execute(
                 text(
                     "SELECT TOP 10 * FROM vw_customer_stats "
-                    "WHERE lifetime_value IS NOT NULL "
+                    "WHERE total_bookings > 0 "
                     "ORDER BY lifetime_value DESC"
                 )
             ).mappings()

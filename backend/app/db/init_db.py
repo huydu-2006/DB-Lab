@@ -1,4 +1,4 @@
-"""Apply the DDL schema and seed data to the configured database.
+"""Create the configured database if needed, then apply the DDL schema and seed data.
 
 Usage (from backend/):
     python -m app.db.init_db           # schema + seed
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from app.db.session import engine
+from app.db.session import engine, ensure_database
 
 SQL_DIR = Path(__file__).resolve().parents[2] / "sql"
 
@@ -28,7 +28,7 @@ def run_script(engine, sql_path: Path) -> None:
         if not code:
             continue
         if re.match(r"(?is)^IF DB_ID\s*\(.*CREATE DATABASE", code):
-            continue  # assume the database exists in future CREATEs
+            continue  # main() already created the configured database
         if re.match(r"(?is)^USE\s", code):
             continue  # already connected to the target database
         with engine.begin() as conn:
@@ -38,6 +38,7 @@ def run_script(engine, sql_path: Path) -> None:
 def main() -> None:
     seed_only = "--seed-only" in sys.argv
     if not seed_only:
+        ensure_database()
         print("Applying sql/01_schema.sql ...")
         run_script(engine, SQL_DIR / "01_schema.sql")
     print("Applying sql/02_seed.sql ...")

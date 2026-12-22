@@ -27,7 +27,7 @@ The schema follows 3NF, with these deliberate exceptions:
 Elsewhere:
 
 - Other derived values cannot drift: invoice totals are **computed columns PERSISTED**, subtotals derive from `quantity × unit_price_snapshot`, and the amount actually billed per service is snapshotted (a historical fact), not duplicated from `SERVICES`.
-- `PRICING_RULES` holds one row per `(field_id, day_of_week, time window)` by convention (nothing in the database stops two windows overlapping), so weekday/weekend and peak/off-peak price tiers never repeat across booking rows.
+- `PRICING_RULES` holds one row per `(field_id, day_of_week, time window)` (`trg_pricing_no_overlap` rejects overlapping windows), so weekday/weekend and peak/off-peak price tiers never repeat across booking rows.
 - M:N between bookings and services resolves through the `BOOKING_SERVICES` junction (with `UNIQUE(booking_id, service_id)` — one consolidated line item per service per booking).
 
 ## 2. Table Notes
@@ -36,14 +36,14 @@ Elsewhere:
 |---|---|
 | `USERS` | Sync target of Clerk. Natural keys (`clerk_user_id`, `email`, `phone`) are unique; `phone` is nullable, so its uniqueness is a filtered index (`WHERE phone IS NOT NULL`): a SQL Server UNIQUE constraint would allow only one NULL. Roles (`CUSTOMER/STAFF/ADMIN`) and providers (`CLERK/GOOGLE`) are CHECK-constrained domains. |
 | `FIELDS` | Enriched beyond the spec's minimal ERD to serve the frontend `Pitch` card: `address`, `district`, `rating`, `review_count`, `open_time`/`close_time`, `amenities` (a comma-separated token list — display-only, fixed domain; a junction table would be over-engineering, a character-class CHECK limits it). `base_price_per_hour` is the fallback when no `PRICING_RULES` row covers a slot. `latitude`/`longitude` are nullable WGS-84 `DECIMAL(9,6)` rather than a Google Maps URL or place ID, so any map provider can use them; links are built only in `frontend/src/lib/maps.ts`, which falls back to the address text when coordinates are missing. |
-| `PRICING_RULES` | Time-local windows per field per `day_of_week` (0=Sun..6=Sat), matching the frontend's prime-time concept (≥17:00 → `PEAK`). `CHECK (end_time > start_time)` guards window sanity. |
+| `PRICING_RULES` | Time-local windows per field per `day_of_week` (0=Sun..6=Sat), matching the frontend's prime-time concept (≥17:00 → `PEAK`). `CHECK (end_time > start_time)` guards window sanity and `trg_pricing_no_overlap` rejects overlapping windows (`THROW 50001`). |
 | `BOOKINGS` | Central integrity point. `total_amount` = **computed `(pitch_amount + service_amount) PERSISTED`** — desynchronization is structurally impossible. Lifecycle: `PENDING → CONFIRMED → COMPLETED` / `CANCELLED` / `NO_SHOW`. |
 | `SERVICES` | Catalogue + on-site stock (`stock_quantity >= 0` via CHECK; deducted inside the booking transaction). |
 | `BOOKING_SERVICES` | `unit_price_snapshot` preserves historical pricing; `subtotal` is computed. Invoice recalculation (spec §3.2-D) happens automatically via triggers. |
 | `PAYMENTS` | Deposit (30%), full, remainder, refund flows. `recorded_by` → `USERS` (SET NULL on delete) identifies the staff member who processed it. `REFUND` rows are positive amounts with type `REFUND`. |
 | `MAINTENANCE_LOGS` | Datetime windows (not date+time) because maintenance routinely crosses midnight. Drives the "unavailable" state in the admin UI and availability queries. |
 
-**Note on `updated_at`:** MySQL's `ON UPDATE CURRENT_TIMESTAMP` has no SQL Server equivalent as a column default, so the only audit column is `created_at`. Status changes overwrite the old value; no history is stored. Every table except `PRICING_RULES` carries `created_at DATETIME2 DEFAULT GETDATE()`; `updated_at` was removed rather than left untrustworthy.
+**Note on `updated_at`:** MySQL's `ON UPDATE CURRENT_TIMESTAMP` has no SQL Server equivalent as a column default, so the only audit column is `created_at`. Status changes overwrite the old value; no history is stored. Every table except `PRICING_RULES` carries `created_at DATETIME2`, defaulting to Vietnam time; `updated_at` was removed rather than left untrustworthy.
 
 ## 3. Integrity Strategy (defense in depth)
 
@@ -87,7 +87,7 @@ All UNIQUE keys are backed by indexes automatically; CHECK-constrained `NVARCHAR
 
 - **VND amounts:** `DECIMAL(12,2)` — exact arithmetic, no float drift. Amounts are whole-VND at the application layer.
 - **Encoding:** `NVARCHAR` (UTF-16) for Vietnamese names/addresses (`Phan Đăng Lưu`, `Bình Thạnh`); string comparisons follow the database's case-insensitive collation (emails are matched case-insensitively — the dev-register duplicate test relies on it).
-- **Time:** `DATE` + `TIME` for bookings (matches frontend slot grid), `DATETIME2` for payments/maintenance. App business timezone is `Asia/Ho_Chi_Minh` (frontend `APP_TIME_ZONE`); the DB stores wall-clock times. `GETDATE()` follows the server clock, so run SQL Server on Vietnam time (`TZ` in the README's Docker command).
+- **Time:** `DATE` + `TIME` for bookings (matches frontend slot grid), `DATETIME2` for payments/maintenance. App business timezone is `Asia/Ho_Chi_Minh` (frontend `APP_TIME_ZONE`); the DB stores wall-clock times. Defaults and seed dates use `DATEADD(HOUR, 7, SYSUTCDATETIME())` (Vietnam is UTC+7 without DST), so the host's time zone does not matter.
 
 ## 6. Analytical Read Models (spec §3.2-F)
 
@@ -95,7 +95,7 @@ All UNIQUE keys are backed by indexes automatically; CHECK-constrained `NVARCHAR
 |---|---|
 | `vw_revenue_daily` | Revenue by date/pitch/field type (PAID payments only). |
 | `vw_field_utilization` | Occupancy % — booked hours ÷ opening hours per field per day. |
-| `vw_customer_stats` | Top customers, lifetime value, cancellation & no-show counts. |
+| `vw_customer_stats` | Top customers, lifetime value (excludes `CANCELLED` and `NO_SHOW`), cancellation & no-show counts. |
 
 Views are pure aggregate read models with no security/ownership filtering — the backend's Admin RBAC guards `GET /api/reports/*` access.
 
