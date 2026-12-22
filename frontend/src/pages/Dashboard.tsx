@@ -20,10 +20,16 @@ import {
   servicesApi,
   type ApiBooking,
   type ApiBookingLineService,
+  type ApiMaintenance,
   type ApiPayment,
   type ApiServiceItem,
   type AuthSession,
 } from '../lib/api'
+import {
+  applyOfflineCreateMaintenance,
+  applyOfflineDeleteMaintenance,
+  seedSampleMaintenance,
+} from '../lib/maintenance'
 import {
   apiLineServicesToBookingServices,
   applyOfflineAddService,
@@ -85,6 +91,9 @@ const fieldClass =
 /** Plain words for the API's refusals; the 409 is the database's no-overlap guarantee at work. */
 function bookingErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 409) {
+    if (error.detail.toLowerCase().includes('maintenance')) {
+      return `${error.detail}. The stadium database blocked the overlap, so nothing was booked. Pick another start time.`
+    }
     return 'Another team just took part of that time. The stadium database blocked the overlap, so nothing was booked. Pick another start time.'
   }
   if (error instanceof ApiError && error.status === 422) {
@@ -171,7 +180,15 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   const [apiConnecting, setApiConnecting] = useState(isLiveSession)
   const [apiFree, setApiFree] = useState<Map<number, DayAvailability>>(new Map())
   const [dialogSlots, setDialogSlots] = useState<
-    { start: string; end: string; state: 'free' | 'taken' | 'past'; price: number }[] | null | undefined
+    | {
+        start: string
+        end: string
+        state: 'free' | 'taken' | 'maintenance' | 'past'
+        price: number
+        reason?: string
+      }[]
+    | null
+    | undefined
   >(undefined)
   const [apiServices, setApiServices] = useState<ApiServiceItem[] | null>(null)
   const [slotsReload, setSlotsReload] = useState(0)
@@ -184,6 +201,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
   // generated sample serials (BK-2000…) never collide while user bookings persist.
   const [offlineServices, setOfflineServices] = useState<ApiServiceItem[]>(() =>
     sampleServices.map((service) => ({ ...service })),
+  )
+  const [offlineMaintenance, setOfflineMaintenance] = useState<ApiMaintenance[]>(() =>
+    seedSampleMaintenance(pitches, today),
   )
   const [sampleOverrides, setSampleOverrides] = useState<Record<string, string>>({})
   const [sampleServiceOverrides, setSampleServiceOverrides] = useState<
@@ -339,6 +359,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
             end: slot.end.slice(0, 5),
             state: slot.state,
             price: slot.price_per_hour,
+            ...(slot.reason ? { reason: slot.reason } : {}),
           })),
         )
       } catch {
@@ -367,7 +388,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     if (apiUp || apiConnecting) return apiFree
     return new Map<number, DayAvailability>(
       activePitches.map((pitch) => {
-        const slots = getSlotStates(pitch, date, bookings, nowHour, sampleTakenSlots(pitch, date, today))
+        const slots = getSlotStates(
+          pitch,
+          date,
+          bookings,
+          nowHour,
+          sampleTakenSlots(pitch, date, today),
+          offlineMaintenance,
+        )
         return [
           pitch.id,
           {
@@ -378,7 +406,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         ]
       }),
     )
-  }, [apiUp, apiConnecting, apiFree, activePitches, date, bookings, nowHour, today])
+  }, [apiUp, apiConnecting, apiFree, activePitches, date, bookings, nowHour, today, offlineMaintenance])
 
   const formatCounts = useMemo(() => {
     const counts: Record<PitchType | 'all', number> = {
@@ -569,12 +597,19 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
 
     // ----- offline demo path: priced exactly like the dialog's quote -----
     const quote = priceWindow(
-      getSlotStates(pitch, date, bookings, nowHour, sampleTakenSlots(pitch, date, today)),
+      getSlotStates(
+        pitch,
+        date,
+        bookings,
+        nowHour,
+        sampleTakenSlots(pitch, date, today),
+        offlineMaintenance,
+      ),
       start,
       durationHours,
     )
     if (!quote) {
-      setDialogError('That time is no longer free. Pick another start time.')
+      setDialogError('That time is no longer free (booked or under maintenance). Pick another start time.')
       return
     }
     const endTime = quote.slots[quote.slots.length - 1].end
@@ -960,6 +995,35 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
     pushToast('success', 'Deposit request sent', `${booking.id} · awaiting desk verification`)
   }
 
+  const createSampleMaintenance = (input: {
+    field_id: number
+    start_datetime: string
+    end_datetime: string
+    description: string | null
+    cost: number
+  }) => {
+    const pitch = activePitches.find((item) => item.id === input.field_id)
+    if (!pitch) throw new Error('Pitch not found')
+    const targetDate = input.start_datetime.slice(0, 10)
+    const dayRows = sampleAdminBookings(activePitches, bookings, targetDate, nowHour, today).map(
+      (row) => {
+        const override = sampleOverrides[`${row.booking_date}:${row.booking_id}`]
+        return override ? { ...row, status: override } : row
+      },
+    )
+    const { windows } = applyOfflineCreateMaintenance(offlineMaintenance, dayRows, {
+      ...input,
+      field_name: pitch.name,
+    })
+    setOfflineMaintenance(windows)
+    pushToast('success', 'Maintenance scheduled', `${pitch.name} · ${targetDate}`)
+  }
+
+  const deleteSampleMaintenance = (maintenanceId: number) => {
+    setOfflineMaintenance((current) => applyOfflineDeleteMaintenance(current, maintenanceId))
+    pushToast('info', 'Maintenance removed', 'Slots in that window are now bookable again.')
+  }
+
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
 
   return (
@@ -1242,6 +1306,10 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-ink" />
                     Booked / locked
                   </li>
+                  <li className="flex items-center gap-2">
+                    <span aria-hidden="true" className="h-2.5 w-3.5 shrink-0 rounded-[1px] bg-danger" />
+                    Maintenance
+                  </li>
                 </ul>
               </div>
             </aside>
@@ -1282,6 +1350,9 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-ink" /> Booked
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className="h-2.5 w-3 rounded-[1px] bg-danger" /> Maintenance
                 </span>
               </div>
 
@@ -1374,6 +1445,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     token={token}
                     role={session?.user.role ?? 'CUSTOMER'}
                     date={adminDate}
+                    pitches={activePitches}
                     services={activeServices}
                     onStatusChanged={() => {
                       void Promise.all([
@@ -1391,10 +1463,14 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                     token={null}
                     role={session?.user.role ?? 'CUSTOMER'}
                     date={adminDate}
+                    pitches={activePitches}
                     services={activeServices}
                     sample={{
                       rows: sampleSchedule.rows,
                       paymentsByBooking: sampleSchedule.paymentsByBooking,
+                      maintenance: offlineMaintenance,
+                      onCreateMaintenance: createSampleMaintenance,
+                      onDeleteMaintenance: deleteSampleMaintenance,
                       onAddService: addSampleService,
                       onStatusChange: (bookingId, nextStatus) => {
                         const targetRow = sampleSchedule.rows.find(
@@ -1473,6 +1549,7 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
         initialDuration={dialogInitialDuration}
         live={apiUp}
         liveSlots={dialogSlots}
+        maintenanceWindows={offlineMaintenance}
         onRetrySlots={() => {
           setDialogSlots(undefined)
           setSlotsReload((count) => count + 1)

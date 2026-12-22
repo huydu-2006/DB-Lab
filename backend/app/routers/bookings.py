@@ -24,8 +24,8 @@ from app.db.scheduling import (
     SLOT_MINUTES,
     build_slot_starts,
     fetch_field,
+    matching_maintenance,
     minutes_of,
-    overlaps_maintenance,
     price_window,
 )
 from app.db.session import engine
@@ -180,10 +180,13 @@ def _insert_booking(conn, payload: BookingCreateIn, day: date, user: dict) -> di
             422,
             detail=f"The booking would run past closing time ({field['close_time']}).",
         )
-    if overlaps_maintenance(conn, payload.field_id, day, payload.start_time, end_hhmm):
+    maint = matching_maintenance(conn, payload.field_id, day, payload.start_time, end_hhmm)
+    if maint is not None:
+        reason = (maint["description"] or "").strip()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            detail="Slot conflict: the pitch is under maintenance in this window",
+            detail="Slot conflict: the pitch is under maintenance in this window"
+                   + (f" ({reason})" if reason else ""),
         )
 
     # serialize the range check against concurrent bookings
