@@ -1,5 +1,5 @@
 import { SLOT_MINUTES, sampleTakenSlots, slotPrice } from './booking'
-import { endTimeOf, toDecimalHours } from './format'
+import { addDays, endTimeOf, toDecimalHours } from './format'
 import type { ApiBooking, ApiReport } from './api'
 import type { Booking, Pitch } from './types'
 
@@ -189,6 +189,143 @@ export function sampleReport(rows: ApiBooking[], pitches: Pitch[], today: string
         booked_hours: hours,
       }
     }),
+    top_customers: [...byCustomer.values()]
+      .sort((a, b) => b.lifetime_value - a.lifetime_value)
+      .slice(0, 5),
+    status_counts: statusCounts,
+  }
+}
+
+/**
+ * Multi-day offline stand-in for GET /api/reports/revenue?days=7|30|90.
+ * Synthesizes deterministic historical days from the sample pitch schedules
+ * while keeping `anchorDate` driven by the live-mutated `anchorRows` so status
+ * and payment updates in offline mode immediately update the report.
+ */
+export function samplePeriodReport(
+  anchorRows: ApiBooking[],
+  pitches: Pitch[],
+  anchorDate: string,
+  days: number,
+): ApiReport {
+  const span = Math.max(1, Math.floor(days))
+  const fromDate = addDays(anchorDate, -(span - 1))
+  const pitchOpenHours = new Map(
+    pitches.map((pitch) => [
+      pitch.id,
+      Math.max(0.5, toDecimalHours(pitch.closeAt) - toDecimalHours(pitch.openAt)),
+    ]),
+  )
+
+  const revenueByDay: { date: string; revenue: number }[] = []
+  const byField = new Map<number, { revenue: number; paid: number }>()
+  const utilByField = new Map<number, { pctSum: number; activeDays: number; bookedHours: number }>()
+  const byCustomer = new Map<number, ApiReport['top_customers'][number]>()
+  const statusCounts: Record<string, number> = {}
+  let totalRevenue = 0
+
+  for (let offset = span - 1; offset >= 0; offset -= 1) {
+    const day = addDays(anchorDate, -offset)
+    const dayRows =
+      day === anchorDate
+        ? anchorRows.filter((row) => row.booking_date === anchorDate)
+        : sampleAdminBookings(pitches, [], day, 23.5, anchorDate)
+
+    // Deterministic day-of-week demand multiplier for historical days so charts show realistic ebb/flow.
+    const [year, month, dayNum] = day.split('-').map(Number)
+    const dayOfWeek = new Date(year, month - 1, dayNum).getDay()
+    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6
+    const dayHoursByField = new Map<number, number>()
+    let dayRevenue = 0
+
+    for (const row of dayRows) {
+      statusCounts[row.status] = (statusCounts[row.status] ?? 0) + 1
+
+      // Mirror vw_customer_stats (counts across the sampled window).
+      const customer = byCustomer.get(row.user_id) ?? {
+        user_id: row.user_id,
+        full_name: row.user_name,
+        total_bookings: 0,
+        lifetime_value: 0,
+        cancellations: 0,
+        no_shows: 0,
+      }
+      customer.total_bookings += 1
+      if (row.status === 'CANCELLED') customer.cancellations += 1
+      else customer.lifetime_value += row.paid_amount
+      if (row.status === 'NO_SHOW') customer.no_shows += 1
+      byCustomer.set(row.user_id, customer)
+
+      // Mirror vw_revenue_daily: settled inflows (excluding cancelled rows in sample data).
+      if (row.status !== 'CANCELLED' && row.paid_amount > 0) {
+        const adjusted =
+          day === anchorDate
+            ? row.paid_amount
+            : Math.round(row.paid_amount * (isWeekend ? 1.15 : 0.85 + ((row.field_id + offset) % 4) * 0.08))
+        dayRevenue += adjusted
+        const fieldEntry = byField.get(row.field_id) ?? { revenue: 0, paid: 0 }
+        fieldEntry.revenue += adjusted
+        fieldEntry.paid += 1
+        byField.set(row.field_id, fieldEntry)
+      }
+
+      // Mirror vw_field_utilization: CONFIRMED and COMPLETED bookings only.
+      if (row.status === 'CONFIRMED' || row.status === 'COMPLETED') {
+        const hours = Math.max(
+          0,
+          toDecimalHours(row.end_time.slice(0, 5)) - toDecimalHours(row.start_time.slice(0, 5)),
+        )
+        dayHoursByField.set(row.field_id, (dayHoursByField.get(row.field_id) ?? 0) + hours)
+      }
+    }
+
+    if (dayRevenue !== 0) {
+      revenueByDay.push({ date: day, revenue: dayRevenue })
+      totalRevenue += dayRevenue
+    }
+
+    for (const [fieldId, hours] of dayHoursByField) {
+      const openHours = pitchOpenHours.get(fieldId) ?? 16
+      const pct = Math.min(100, (hours / openHours) * 100)
+      const entry = utilByField.get(fieldId) ?? { pctSum: 0, activeDays: 0, bookedHours: 0 }
+      entry.pctSum += pct
+      entry.activeDays += 1
+      entry.bookedHours += hours
+      utilByField.set(fieldId, entry)
+    }
+  }
+
+  return {
+    from_date: fromDate,
+    to_date: anchorDate,
+    total_revenue: totalRevenue,
+    revenue_by_day: revenueByDay,
+    revenue_by_field: pitches
+      .map((pitch) => ({
+        field_id: pitch.id,
+        name: pitch.name,
+        field_type: pitch.type,
+        revenue: byField.get(pitch.id)?.revenue ?? 0,
+        paid_bookings: byField.get(pitch.id)?.paid ?? 0,
+      }))
+      .filter((field) => field.revenue > 0)
+      .sort((a, b) => b.revenue - a.revenue),
+    utilization: pitches
+      .map((pitch) => {
+        const stats = utilByField.get(pitch.id)
+        const avgPct =
+          stats && stats.activeDays > 0
+            ? Math.round((stats.pctSum / stats.activeDays) * 100) / 100
+            : 0
+        return {
+          field_id: pitch.id,
+          name: pitch.name,
+          avg_utilization_pct: avgPct,
+          booked_hours: Math.round((stats?.bookedHours ?? 0) * 10) / 10,
+        }
+      })
+      .filter((entry) => entry.booked_hours > 0)
+      .sort((a, b) => b.avg_utilization_pct - a.avg_utilization_pct),
     top_customers: [...byCustomer.values()]
       .sort((a, b) => b.lifetime_value - a.lifetime_value)
       .slice(0, 5),
