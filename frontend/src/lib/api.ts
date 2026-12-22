@@ -276,6 +276,7 @@ export function apiBookingToBooking(
     endTime: end,
     durationHours,
     pricePerHour: Math.round(booking.pitch_amount / Math.max(durationHours, 0.5)),
+    pitchAmount: booking.pitch_amount,
     total: booking.total_amount,
     paidAmount: booking.paid_amount,
     ...(booking.pending_deposit_amount && booking.pending_deposit_amount > 0
@@ -285,7 +286,10 @@ export function apiBookingToBooking(
         }
       : {}),
     services: booking.services.map((line) => ({
+      serviceId: line.service_id,
       name: line.name,
+      unit: line.unit,
+      unitPrice: line.unit_price,
       quantity: line.quantity,
       subtotal: line.subtotal,
     })),

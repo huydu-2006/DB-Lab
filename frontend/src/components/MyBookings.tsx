@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, paymentsApi, type ApiPayment } from '../lib/api'
+import { ApiError, paymentsApi, type ApiPayment, type ApiServiceItem } from '../lib/api'
 import { APP_TIME_ZONE, canCancelBooking } from '../lib/booking'
+import {
+  availableServicesForBooking,
+  canAddBookingServices,
+  canRequestDeposit,
+  expectedDepositAmount,
+} from '../lib/bookingEdits'
 import {
   formatCurrency,
   formatDate,
@@ -11,16 +17,19 @@ import {
   todayISOIn,
 } from '../lib/format'
 import {
+  DEPOSIT_SHARE,
+  PAYMENT_METHOD_OPTIONS,
   bookingNumericId,
   computeBalanceDue,
   describeBookingPayment,
 } from '../lib/payments'
-import type { Booking } from '../lib/types'
+import type { Booking, PaymentMethod } from '../lib/types'
+import { AddServiceForm } from './AddServiceForm'
 import { PaymentHistoryList } from './PaymentHistoryList'
 import { EmptyState } from './ui/Badge'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
-import { Select } from './ui/Field'
-import { CalendarIcon, SearchIcon } from './ui/Icons'
+import { Field, Select } from './ui/Field'
+import { AlertIcon, CalendarIcon, SearchIcon } from './ui/Icons'
 import { MapLink } from './MapLink'
 import { buttonClass } from './ui/button'
 import { StatStrip } from './ui/StatStrip'
@@ -32,8 +41,14 @@ type MyBookingsProps = {
   onBrowse: () => void
   /** Live API token (null when running in offline demo mode). */
   token?: string | null
+  /** Active add-on service catalogue (live API or offline sample stock). */
+  services?: readonly ApiServiceItem[]
   /** Offline demo payment records keyed by numeric booking id. */
   offlinePayments?: Record<number, ApiPayment[]>
+  /** Add an extra service to a PENDING or CONFIRMED booking. */
+  onAddService?: (booking: Booking, serviceId: number, quantity: number) => Promise<void>
+  /** Send or retry a 30% deposit request for an unpaid PENDING or CONFIRMED booking. */
+  onRequestDeposit?: (booking: Booking, method: PaymentMethod) => Promise<void>
   /** Live mode: called when the API rejects the token with 401. */
   onUnauthorized?: () => void
 }
@@ -67,7 +82,10 @@ export function MyBookings({
   onCancel,
   onBrowse,
   token = null,
+  services = [],
   offlinePayments,
+  onAddService,
+  onRequestDeposit,
   onUnauthorized,
 }: MyBookingsProps) {
   const [query, setQuery] = useState('')
@@ -77,6 +95,15 @@ export function MyBookings({
   const [livePayments, setLivePayments] = useState<Record<number, ApiPayment[]>>({})
   const [loadingPayments, setLoadingPayments] = useState<Record<number, boolean>>({})
   const [paymentErrors, setPaymentErrors] = useState<Record<number, string | null>>({})
+
+  // Post-booking edit panels (Add extras / Request deposit) keyed by booking.id
+  const [openExtrasId, setOpenExtrasId] = useState<string | null>(null)
+  const [extrasBusyId, setExtrasBusyId] = useState<string | null>(null)
+  const [extrasError, setExtrasError] = useState<Record<string, string | null>>({})
+  const [openDepositId, setOpenDepositId] = useState<string | null>(null)
+  const [depositMethods, setDepositMethods] = useState<Record<string, PaymentMethod>>({})
+  const [depositBusyId, setDepositBusyId] = useState<string | null>(null)
+  const [depositError, setDepositError] = useState<Record<string, string | null>>({})
   // Focus targets for the cancel flow, so keyboard users never drop to <body>.
   const [returnFocusId, setReturnFocusId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -114,6 +141,50 @@ export function MyBookings({
     setExpandedPayments((current) => ({ ...current, [booking.id]: willOpen }))
     if (willOpen && token && booking.dbId !== undefined) {
       void fetchBookingPayments(booking.dbId)
+    }
+  }
+
+  const handleAddService = async (
+    booking: Booking,
+    serviceId: number,
+    quantity: number,
+  ): Promise<boolean> => {
+    if (!onAddService || extrasBusyId !== null) return false
+    setExtrasBusyId(booking.id)
+    setExtrasError((current) => ({ ...current, [booking.id]: null }))
+    try {
+      await onAddService(booking, serviceId, quantity)
+      return true
+    } catch (cause) {
+      setExtrasError((current) => ({
+        ...current,
+        [booking.id]: cause instanceof Error ? cause.message : 'Could not add service.',
+      }))
+      return false
+    } finally {
+      setExtrasBusyId(null)
+    }
+  }
+
+  const handleRequestDeposit = async (booking: Booking) => {
+    if (!onRequestDeposit || depositBusyId !== null) return
+    const method = depositMethods[booking.id] ?? 'BANK_TRANSFER'
+    setDepositBusyId(booking.id)
+    setDepositError((current) => ({ ...current, [booking.id]: null }))
+    try {
+      await onRequestDeposit(booking, method)
+      setOpenDepositId((current) => (current === booking.id ? null : current))
+      if (expandedPayments[booking.id] && token && booking.dbId !== undefined) {
+        void fetchBookingPayments(booking.dbId)
+      }
+    } catch (cause) {
+      setDepositError((current) => ({
+        ...current,
+        [booking.id]:
+          cause instanceof Error ? cause.message : 'Could not send deposit request.',
+      }))
+    } finally {
+      setDepositBusyId(null)
     }
   }
 
@@ -200,6 +271,18 @@ export function MyBookings({
     const historyError = isLiveBooking ? (paymentErrors[booking.dbId!] ?? null) : null
     const paidAmount = booking.paidAmount ?? 0
     const balanceDue = computeBalanceDue(booking.total, paidAmount)
+    const addableServices = availableServicesForBooking(services, booking.services)
+    const canEditExtras =
+      Boolean(onAddService) &&
+      canAddBookingServices(booking.status) &&
+      services.length > 0
+    const extrasOpen = openExtrasId === booking.id && canEditExtras
+    const showExtrasToggle = canEditExtras && (addableServices.length > 0 || extrasOpen)
+    const showDepositToggle =
+      Boolean(onRequestDeposit) && canRequestDeposit(booking, historyItems)
+    const depositOpen = openDepositId === booking.id && showDepositToggle
+    const depositAmount = expectedDepositAmount(booking)
+    const depositMethod = depositMethods[booking.id] ?? 'BANK_TRANSFER'
     const [weekday, ...dayMonth] = formatDate(booking.date).split(' ')
     return (
       <li key={booking.id}>
@@ -274,6 +357,8 @@ export function MyBookings({
                       onClick={() => {
                         cancelledIdRef.current = booking.id
                         setExpandedPayments((current) => ({ ...current, [booking.id]: false }))
+                        setOpenExtrasId((current) => (current === booking.id ? null : current))
+                        setOpenDepositId((current) => (current === booking.id ? null : current))
                         onCancel(booking)
                         setPendingCancel(null)
                         setCancelledOne(true)
@@ -311,15 +396,150 @@ export function MyBookings({
           </div>
 
           <div className="mt-3 border-t border-line pt-2.5">
-            <button
-              type="button"
-              aria-expanded={historyOpen}
-              aria-controls={`payment-history-${booking.id}`}
-              onClick={() => togglePaymentHistory(booking)}
-              className={buttonClass('link')}
-            >
-              {historyOpen ? 'Hide payment history' : 'Payment history'}
-            </button>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              <button
+                type="button"
+                aria-expanded={historyOpen}
+                aria-controls={`payment-history-${booking.id}`}
+                onClick={() => togglePaymentHistory(booking)}
+                className={buttonClass('link')}
+              >
+                {historyOpen ? 'Hide payment history' : 'Payment history'}
+              </button>
+
+              {showExtrasToggle && (
+                <button
+                  type="button"
+                  aria-expanded={extrasOpen}
+                  aria-controls={`add-extras-${booking.id}`}
+                  onClick={() => {
+                    setOpenExtrasId((current) => (current === booking.id ? null : booking.id))
+                    setOpenDepositId((current) => (current === booking.id ? null : current))
+                    setExtrasError((current) => ({ ...current, [booking.id]: null }))
+                  }}
+                  className={buttonClass('link')}
+                >
+                  {extrasOpen ? 'Close extras' : 'Add extras'}
+                </button>
+              )}
+
+              {showDepositToggle && (
+                <button
+                  type="button"
+                  aria-expanded={depositOpen}
+                  aria-controls={`request-deposit-${booking.id}`}
+                  onClick={() => {
+                    setOpenDepositId((current) => (current === booking.id ? null : booking.id))
+                    setOpenExtrasId((current) => (current === booking.id ? null : current))
+                    setDepositError((current) => ({ ...current, [booking.id]: null }))
+                  }}
+                  className={buttonClass('link')}
+                >
+                  {depositOpen ? 'Close deposit' : 'Request deposit'}
+                </button>
+              )}
+            </div>
+
+            {extrasOpen && (
+              <div
+                id={`add-extras-${booking.id}`}
+                className="mt-2.5 rounded-[2px] border border-line bg-plate-tint p-3.5"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="field-label">Add matchday extra</h3>
+                  {addableServices.length > 0 && addableServices.length < services.length && (
+                    <span className="text-xs text-ink-muted">
+                      Services already on this booking are hidden
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2.5">
+                  <AddServiceForm
+                    idPrefix={`customer-extras-${booking.id}`}
+                    availableServices={addableServices}
+                    submitting={extrasBusyId === booking.id}
+                    error={extrasError[booking.id] ?? null}
+                    onSubmit={(serviceId, quantity) =>
+                      handleAddService(booking, serviceId, quantity)
+                    }
+                    onCancel={() => setOpenExtrasId(null)}
+                  />
+                </div>
+              </div>
+            )}
+
+            {depositOpen && (
+              <form
+                id={`request-deposit-${booking.id}`}
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void handleRequestDeposit(booking)
+                }}
+                className="mt-2.5 flex flex-col gap-3 rounded-[2px] border border-line bg-plate-tint p-3.5"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="field-label">Request deposit</h3>
+                  <span className="text-sm font-semibold tabular-nums text-ink">
+                    {formatCurrency(depositAmount)}
+                  </span>
+                </div>
+                <p className="text-xs text-ink-muted">
+                  {Math.round(DEPOSIT_SHARE * 100)}% of the pitch fee. Your request stays pending
+                  until the desk verifies receipt.
+                </p>
+
+                <Field label="Payment method" htmlFor={`deposit-method-${booking.id}`}>
+                  <Select
+                    id={`deposit-method-${booking.id}`}
+                    name={`depositMethod-${booking.id}`}
+                    value={depositMethod}
+                    disabled={depositBusyId === booking.id}
+                    onChange={(event) =>
+                      setDepositMethods((current) => ({
+                        ...current,
+                        [booking.id]: event.target.value as PaymentMethod,
+                      }))
+                    }
+                    className="sm:max-w-xs"
+                  >
+                    {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+
+                {depositError[booking.id] && (
+                  <p
+                    role="alert"
+                    className="flex items-start gap-2 rounded-[2px] bg-danger-soft px-3 py-2 text-sm font-medium text-danger"
+                  >
+                    <AlertIcon className="mt-0.5 size-4 shrink-0" />
+                    {depositError[booking.id]}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={depositBusyId === booking.id}
+                    onClick={() => setOpenDepositId(null)}
+                    className={buttonClass('secondary', 'sm')}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={depositBusyId === booking.id}
+                    className={buttonClass('primary', 'sm')}
+                  >
+                    {depositBusyId === booking.id ? 'Sending…' : 'Send deposit request'}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {historyOpen && (
               <div

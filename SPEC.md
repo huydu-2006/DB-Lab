@@ -43,9 +43,9 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - Sign-in: dev-fallback; Clerk is not switched on yet.
 - Browsing pitches, with filters for price and for pitches that still have free slots.
 - Free times by date.
-- Booking a pitch with services and a deposit request.
-- The "My bookings" list: cancelling a booking, seeing `Deposit pending` / paid status, and inspecting payment history.
-- The admin tab: a booking table with status changes and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a revenue report, top pitches and top customers (ADMIN only).
+- Booking a pitch with services and a deposit request (with follow-up recovery in "My bookings" if extras or deposit fail).
+- The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, and inspecting payment history.
+- The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a revenue report, top pitches and top customers (ADMIN only).
 
 **In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, staff management, promotions, an occupancy heatmap, invoices and receipts.
 
