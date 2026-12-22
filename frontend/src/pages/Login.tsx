@@ -136,7 +136,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
 
         <div className="my-auto">
           <p className="font-display text-4xl leading-[1.05] text-ink sm:text-5xl xl:text-6xl">
-            Never <span className="whitespace-nowrap">double-booked.</span>
+            Pick your <span className="whitespace-nowrap">kick-off.</span>
           </p>
           <p className="mt-4 max-w-lg text-base leading-relaxed text-ink-muted">
             Book any of our eight courts by the half hour. Once a slot is yours, nobody else can
