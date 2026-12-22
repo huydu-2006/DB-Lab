@@ -41,6 +41,11 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 Newest first.
 
+### 2026-12-22 · Header bar copy (branch `fix/header-bar-copy`)
+
+- The bar under the header now speaks to players: courts with free time, next match, opening hours. `Live DB lock`, court ranges and serial ranges are gone; the right side only speaks up while connecting or in demo mode.
+- Fixed a stray `0` under bookings without a pending deposit in the Admin table.
+
 ### 2026-12-22 · Login left panel (branch `feat/login-ground-plan`)
 
 - Replaced the spec table and sample booking plate with plain copy for players, the venue map link and `GroundPlan` (SVG of the eight courts, layout is illustrative and hard-coded). Only the local login form has this panel; the Clerk screen is unchanged.

@@ -1062,7 +1062,7 @@ export function AdminDashboard({
                               </button>
                             ) : null}
                           </div>
-                          {raw.pending_deposit_amount &&
+                          {!!raw.pending_deposit_amount &&
                             !FINAL.has(raw.status) &&
                             raw.pending_deposit_method && (
                               <span className="mt-1 block text-xs text-ink-muted">
