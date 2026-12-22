@@ -49,6 +49,7 @@ type PaymentLedgerModalProps = {
       payment_method: PaymentMethod
     },
   ) => Promise<boolean>
+  onViewInvoice?: (bookingId: number) => void
   onClose: () => void
 }
 
@@ -385,6 +386,7 @@ export function PaymentLedgerModal({
   onConfirmDeposit,
   onRecordPayment,
   onRefund,
+  onViewInvoice,
   onClose,
 }: PaymentLedgerModalProps) {
   if (!booking) return null
@@ -430,14 +432,26 @@ export function PaymentLedgerModal({
               {summary.label}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className={buttonClass('secondary', 'md')}
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-2">
+            {onViewInvoice && (
+              <button
+                type="button"
+                onClick={() => onViewInvoice(booking.booking_id)}
+                disabled={submitting}
+                className={buttonClass('secondary', 'md')}
+              >
+                Invoice
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className={buttonClass('secondary', 'md')}
+            >
+              Close
+            </button>
+          </div>
         </div>
       }
     >

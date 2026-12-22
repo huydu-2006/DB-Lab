@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, paymentsApi, type ApiPayment, type ApiServiceItem } from '../lib/api'
+import {
+  ApiError,
+  bookingsApi,
+  paymentsApi,
+  type ApiInvoice,
+  type ApiPayment,
+  type ApiServiceItem,
+} from '../lib/api'
 import { APP_TIME_ZONE, canCancelBooking } from '../lib/booking'
 import {
   availableServicesForBooking,
@@ -16,6 +23,7 @@ import {
   toDecimalHours,
   todayISOIn,
 } from '../lib/format'
+import { buildOfflineInvoiceFromBooking } from '../lib/invoice'
 import {
   DEPOSIT_SHARE,
   PAYMENT_METHOD_OPTIONS,
@@ -25,6 +33,7 @@ import {
 } from '../lib/payments'
 import type { Booking, PaymentMethod } from '../lib/types'
 import { AddServiceForm } from './AddServiceForm'
+import { InvoiceModal } from './InvoiceModal'
 import { PaymentHistoryList } from './PaymentHistoryList'
 import { EmptyState } from './ui/Badge'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
@@ -45,6 +54,9 @@ type MyBookingsProps = {
   services?: readonly ApiServiceItem[]
   /** Offline demo payment records keyed by numeric booking id. */
   offlinePayments?: Record<number, ApiPayment[]>
+  /** Customer contact info shown on offline invoices (live mode fetches from the API). */
+  customerName?: string
+  customerPhone?: string | null
   /** Add an extra service to a PENDING or CONFIRMED booking. */
   onAddService?: (booking: Booking, serviceId: number, quantity: number) => Promise<void>
   /** Send or retry a 30% deposit request for an unpaid PENDING or CONFIRMED booking. */
@@ -84,6 +96,8 @@ export function MyBookings({
   token = null,
   services = [],
   offlinePayments,
+  customerName = 'Demo player',
+  customerPhone = null,
   onAddService,
   onRequestDeposit,
   onUnauthorized,
@@ -104,6 +118,14 @@ export function MyBookings({
   const [depositMethods, setDepositMethods] = useState<Record<string, PaymentMethod>>({})
   const [depositBusyId, setDepositBusyId] = useState<string | null>(null)
   const [depositError, setDepositError] = useState<Record<string, string | null>>({})
+
+  // Printable invoice modal state
+  const [invoiceBookingId, setInvoiceBookingId] = useState<string | null>(null)
+  const [liveInvoice, setLiveInvoice] = useState<{ dbId: number; data: ApiInvoice } | null>(null)
+  const [invoiceLoading, setInvoiceLoading] = useState(false)
+  const [invoiceError, setInvoiceError] = useState<string | null>(null)
+  const invoiceRequestSeq = useRef(0)
+
   // Focus targets for the cancel flow, so keyboard users never drop to <body>.
   const [returnFocusId, setReturnFocusId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -142,6 +164,45 @@ export function MyBookings({
     if (willOpen && token && booking.dbId !== undefined) {
       void fetchBookingPayments(booking.dbId)
     }
+  }
+
+  const fetchBookingInvoice = useCallback(
+    async (dbId: number) => {
+      if (!token) return
+      const seq = ++invoiceRequestSeq.current
+      setInvoiceLoading(true)
+      setInvoiceError(null)
+      try {
+        const data = await bookingsApi.invoice(token, dbId)
+        if (invoiceRequestSeq.current !== seq) return
+        setLiveInvoice({ dbId, data })
+      } catch (cause) {
+        if (invoiceRequestSeq.current !== seq) return
+        if (cause instanceof ApiError && cause.status === 401) {
+          onUnauthorized?.()
+          return
+        }
+        setInvoiceError(cause instanceof Error ? cause.message : 'Could not load invoice.')
+      } finally {
+        if (invoiceRequestSeq.current === seq) setInvoiceLoading(false)
+      }
+    },
+    [token, onUnauthorized],
+  )
+
+  const openInvoice = (booking: Booking) => {
+    setInvoiceBookingId(booking.id)
+    setInvoiceError(null)
+    if (token && booking.dbId !== undefined) {
+      void fetchBookingInvoice(booking.dbId)
+    }
+  }
+
+  const closeInvoice = () => {
+    invoiceRequestSeq.current += 1
+    setInvoiceBookingId(null)
+    setInvoiceError(null)
+    setInvoiceLoading(false)
   }
 
   const handleAddService = async (
@@ -224,6 +285,29 @@ export function MyBookings({
   const kept = bookings.filter((booking) => !isVoid(booking))
   const upcomingHours = active.reduce((sum, booking) => sum + booking.durationHours, 0)
   const totalSpend = kept.reduce((sum, booking) => sum + booking.total, 0)
+
+  const selectedInvoiceBooking = useMemo(
+    () =>
+      invoiceBookingId === null
+        ? null
+        : bookings.find((item) => item.id === invoiceBookingId) ?? null,
+    [bookings, invoiceBookingId],
+  )
+
+  const selectedInvoice = useMemo<ApiInvoice | null>(() => {
+    if (!selectedInvoiceBooking) return null
+    if (token && selectedInvoiceBooking.dbId !== undefined) {
+      return liveInvoice?.dbId === selectedInvoiceBooking.dbId ? liveInvoice.data : null
+    }
+    const numericId = bookingNumericId(selectedInvoiceBooking)
+    const payments = numericId !== null ? (offlinePayments?.[numericId] ?? []) : []
+    return buildOfflineInvoiceFromBooking(
+      selectedInvoiceBooking,
+      payments,
+      customerName,
+      customerPhone,
+    )
+  }, [selectedInvoiceBooking, token, liveInvoice, offlinePayments, customerName, customerPhone])
 
   // Move focus only after the cancelled booking leaves the Upcoming list (including async live cancels).
   useEffect(() => {
@@ -405,6 +489,15 @@ export function MyBookings({
                 className={buttonClass('link')}
               >
                 {historyOpen ? 'Hide payment history' : 'Payment history'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openInvoice(booking)}
+                aria-label={`View invoice for ${booking.id}`}
+                className={buttonClass('link')}
+              >
+                Invoice
               </button>
 
               {showExtrasToggle && (
@@ -670,6 +763,21 @@ export function MyBookings({
           )}
         </>
       )}
+
+      <InvoiceModal
+        open={selectedInvoiceBooking !== null}
+        invoice={selectedInvoice}
+        loading={
+          Boolean(token && selectedInvoiceBooking?.dbId !== undefined) && invoiceLoading
+        }
+        error={token && selectedInvoiceBooking?.dbId !== undefined ? invoiceError : null}
+        onRetry={
+          selectedInvoiceBooking?.dbId !== undefined
+            ? () => void fetchBookingInvoice(selectedInvoiceBooking.dbId!)
+            : undefined
+        }
+        onClose={closeInvoice}
+      />
     </div>
   )
 }

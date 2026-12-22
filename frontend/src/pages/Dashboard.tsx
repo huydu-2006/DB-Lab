@@ -1561,6 +1561,8 @@ function Dashboard({ onLogout, session }: { onLogout: () => void; session: AuthS
                   token={apiUp && token && token !== 'demo' ? token : null}
                   services={activeServices}
                   offlinePayments={sampleSchedule.paymentsByBooking}
+                  customerName={session?.user.full_name}
+                  customerPhone={session?.user.phone ?? null}
                   onAddService={addServiceFromMyBookings}
                   onRequestDeposit={requestDepositFromMyBookings}
                   onUnauthorized={onLogout}

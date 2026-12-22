@@ -7,6 +7,7 @@ import {
   paymentsApi,
   reportsApi,
   type ApiBooking,
+  type ApiInvoice,
   type ApiMaintenance,
   type ApiPayment,
   type ApiReport,
@@ -29,10 +30,12 @@ import {
   matchesAdminBookingQuery,
   type ValidatedWalkInPayload,
 } from '../lib/desk'
+import { buildOfflineInvoiceFromApiBooking } from '../lib/invoice'
 import { describeBookingPayment, paymentMethodLabel } from '../lib/payments'
 import type { Booking, PaymentMethod, PaymentType, Pitch } from '../lib/types'
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel'
 import { BookingExtrasModal } from './BookingExtrasModal'
+import { InvoiceModal } from './InvoiceModal'
 import { MaintenancePanel } from './MaintenancePanel'
 import { PaymentLedgerModal } from './PaymentLedgerModal'
 import { WalkInBookingModal } from './WalkInBookingModal'
@@ -165,6 +168,16 @@ export function AdminDashboard({
   const [paymentActionError, setPaymentActionError] = useState<string | null>(null)
   const [paymentSubmitting, setPaymentSubmitting] = useState(false)
   const paymentRequestSeq = useRef(0)
+
+  // Printable invoice modal state
+  const [invoiceBookingId, setInvoiceBookingId] = useState<number | null>(null)
+  const [liveInvoice, setLiveInvoice] = useState<{
+    bookingId: number
+    data: ApiInvoice
+  } | null>(null)
+  const [invoiceLoading, setInvoiceLoading] = useState(false)
+  const [invoiceError, setInvoiceError] = useState<string | null>(null)
+  const invoiceRequestSeq = useRef(0)
 
   const rows = sample ? sample.rows : liveRows
   const isAdmin = role === 'ADMIN'
@@ -303,6 +316,45 @@ export function AdminDashboard({
     setPaymentLoading(false)
   }
 
+  const loadInvoice = useCallback(
+    async (bookingId: number) => {
+      if (!token) return
+      const seq = ++invoiceRequestSeq.current
+      setInvoiceLoading(true)
+      setInvoiceError(null)
+      try {
+        const data = await bookingsApi.invoice(token, bookingId)
+        if (invoiceRequestSeq.current !== seq) return
+        setLiveInvoice({ bookingId, data })
+      } catch (cause) {
+        if (invoiceRequestSeq.current !== seq) return
+        if (cause instanceof ApiError && cause.status === 401) {
+          onUnauthorized?.()
+          return
+        }
+        setInvoiceError(cause instanceof Error ? cause.message : 'Could not load invoice.')
+      } finally {
+        if (invoiceRequestSeq.current === seq) setInvoiceLoading(false)
+      }
+    },
+    [token, onUnauthorized],
+  )
+
+  const openInvoiceModal = (bookingId: number) => {
+    setInvoiceBookingId(bookingId)
+    setInvoiceError(null)
+    if (token) {
+      void loadInvoice(bookingId)
+    }
+  }
+
+  const closeInvoiceModal = () => {
+    invoiceRequestSeq.current += 1
+    setInvoiceBookingId(null)
+    setInvoiceError(null)
+    setInvoiceLoading(false)
+  }
+
   const maintenanceWindows = sample ? sample.maintenance : liveMaintenance
 
   const createMaintenance = async (input: {
@@ -424,6 +476,22 @@ export function AdminDashboard({
     if (sample) return sample.paymentsByBooking[paymentBookingId] ?? []
     return paymentHistory?.bookingId === paymentBookingId ? paymentHistory.items : undefined
   }, [paymentBookingId, sample, paymentHistory])
+
+  const selectedInvoice = useMemo<ApiInvoice | null>(() => {
+    if (invoiceBookingId === null) return null
+    if (sample) {
+      const row = rows.find((item) => item.booking_id === invoiceBookingId)
+      if (!row) return null
+      const address =
+        pitches.find((pitch) => pitch.id === row.field_id)?.address ?? pitches[0]?.address ?? ''
+      return buildOfflineInvoiceFromApiBooking(
+        row,
+        sample.paymentsByBooking[invoiceBookingId] ?? [],
+        address,
+      )
+    }
+    return liveInvoice?.bookingId === invoiceBookingId ? liveInvoice.data : null
+  }, [invoiceBookingId, sample, rows, pitches, liveInvoice])
 
   const confirmDeposit = async (row: ApiBooking) => {
     if (busyId !== null || paymentSubmitting) return
@@ -926,6 +994,14 @@ export function AdminDashboard({
                         >
                           Payments
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => openInvoiceModal(raw.booking_id)}
+                          aria-label={`Invoice for BK-${raw.booking_id}, ${raw.user_name}`}
+                          className={`${buttonClass('secondary', 'sm')} shrink-0`}
+                        >
+                          Invoice
+                        </button>
                         {canAddBookingServices(raw.status) && services.length > 0 && (
                           <button
                             type="button"
@@ -1039,6 +1115,14 @@ export function AdminDashboard({
                               className={buttonClass('secondary', 'sm')}
                             >
                               Payments
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openInvoiceModal(raw.booking_id)}
+                              aria-label={`Invoice for BK-${raw.booking_id}, ${raw.user_name}`}
+                              className={buttonClass('secondary', 'sm')}
+                            >
+                              Invoice
                             </button>
                             {canAddBookingServices(raw.status) && services.length > 0 && (
                               <button
@@ -1240,7 +1324,22 @@ export function AdminDashboard({
         onConfirmDeposit={confirmDeposit}
         onRecordPayment={recordSettlement}
         onRefund={issueRefund}
+        onViewInvoice={(bookingId) => {
+          closePaymentsModal()
+          openInvoiceModal(bookingId)
+        }}
         onClose={closePaymentsModal}
+      />
+
+      <InvoiceModal
+        open={invoiceBookingId !== null}
+        invoice={selectedInvoice}
+        loading={Boolean(token) && invoiceLoading}
+        error={token ? invoiceError : null}
+        onRetry={
+          invoiceBookingId !== null ? () => void loadInvoice(invoiceBookingId) : undefined
+        }
+        onClose={closeInvoiceModal}
       />
     </div>
   )

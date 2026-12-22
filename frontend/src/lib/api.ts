@@ -220,6 +220,34 @@ export type ApiPayment = {
   paid_at: string | null
 }
 
+export type ApiInvoicePayment = {
+  id: number
+  amount: number
+  payment_type: string
+  payment_method: string
+  paid_at: string
+}
+
+export type ApiInvoice = {
+  invoice_no: string
+  issued_at: string
+  booking_status: string
+  customer_name: string
+  customer_phone: string | null
+  pitch: string
+  address: string
+  booking_date: string
+  start_time: string
+  end_time: string
+  pitch_amount: number
+  services: ApiBookingLineService[]
+  service_amount: number
+  total_amount: number
+  payments: ApiInvoicePayment[]
+  paid_amount: number
+  balance_due: number
+}
+
 export type ApiReport = {
   from_date: string
   to_date: string
@@ -365,6 +393,9 @@ export const bookingsApi = {
       body: { service_id: serviceId, quantity },
       token,
     }),
+
+  invoice: (token: string, bookingId: number) =>
+    apiFetch<ApiInvoice>(`/api/bookings/${bookingId}/invoice`, { token }),
 }
 
 export const paymentsApi = {
