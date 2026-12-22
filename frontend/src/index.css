@@ -195,3 +195,18 @@
     inset 0 0 0 3px var(--color-plate-tint),
     inset 0 0 0 4px var(--color-line);
 }
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body.invoice-print-mode {
+    background: var(--color-surface);
+    overflow: visible !important;
+  }
+
+  body.invoice-print-mode > #root {
+    display: none !important;
+  }
+}

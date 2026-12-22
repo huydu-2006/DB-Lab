@@ -1,21 +1,21 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-22 (branch `fix/pr1-pr4-followups`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-22 (branch `feat/printable-invoice`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 7 triggers, 3 views. Schema and seed are safe to re-run.
 - **Backend:** auth, fields and pricing (Admin writes), maintenance, bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
-- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
+- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 96 passed (0 skipped, SQL Server); frontend 135 passed, lint and build clean.
+Last full check (2026-12-22): backend 96 passed (0 skipped, SQL Server); frontend 140 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
 1. **Pitch & pricing management UI:** the API exists (`POST`/`PATCH /api/fields`, `PUT /api/fields/{id}/pricing`; see `SPEC.md` §5). No Admin screen uses it yet.
-2. **Remaining UI (`SPEC.md` §2):** weekly recurring bookings, invoices/receipts. The API for these exists (`SPEC.md` §5).
+2. **Remaining UI (`SPEC.md` §2):** weekly recurring bookings. The API exists (`SPEC.md` §5).
 
 ## Known issues & bugs
 
@@ -39,6 +39,11 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · Printable invoices & receipts (branch `feat/printable-invoice`)
+
+- Frontend: added `bookingsApi.invoice` (`lib/api.ts`), pure invoice helpers & offline builders (`lib/invoice.ts`), `InvoiceModal` / `InvoiceSheet` (reusing PR 1 payment ledger data, classifying `Receipt` / `Invoice` / `Voided record`, with a portal-based `@media print` stylesheet in `index.css` so printing hides the app chrome), and wired `Invoice` buttons into `MyBookings`, `AdminDashboard` (desktop + mobile), and `PaymentLedgerModal`'s footer.
+- Checked: frontend vitest 140/140, ESLint, Vite build, `DESIGN.md` tokens-only check, and live Chrome walkthrough at `1440×900` & `390×844` against SQL Server (customer `My bookings`, Admin `PaymentLedgerModal` handoff, voided/refunded `BK-22` with vermilion refund line, mobile bottom-sheet stacked charges). Not checked: native browser print preview / `@media print` emulation (unsupported by DevTools MCP) and offline demo mode in the browser (covered by `invoice.test.ts`).
 
 ### 2026-12-22 · Any quarter-hour start (branch `feat/flexible-times`)
 
@@ -88,10 +93,3 @@ Newest first.
 - Backend: separated slot state `"maintenance"` (with optional `reason`) from `"taken"` in `scheduling.py`, included the maintenance reason in `409` booking refusals (`bookings.py`), and wired against the Admin `/api/maintenance` endpoints merged in PR #25.
 - Frontend: added `MaintenancePanel` in `AdminDashboard` (Admin only, create/filter/remove with confirmation), separated `maintenance` bars in `DayStrip` / `PitchCard`, and added a clear maintenance reason notice box + slot cells in `BookingDialog` (live + offline via `lib/maintenance.ts`).
 - Checked after merging `main`: backend pytest 91 passed / 0 skipped on SQL Server, frontend vitest 115/115, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: Chrome walkthrough (`1440×900` / `390×844`).
-
-### 2026-12-22 · Walk-in, weekly bookings and invoice API (branch `feat/desk-recurring-invoice`)
-
-- Walk-in: `walk_in: {name, phone}` on a booking (Admin only) stores the guest in two new `BOOKINGS` columns, confirms at once, may take the running slot, and stays out of customer stats and the desk user's own list.
-- Weekly: `POST /api/bookings/recurring`, all weeks or none. Admin up to 12 weeks; customers stay inside the 14-day window (2 weeks).
-- Invoice: `GET /api/bookings/{id}/invoice` returns everything a printed invoice needs. Nothing is stored, so it follows the live booking.
-- Existing databases need one `python -m app.db.init_db` **before** running this backend. Not done: UI.
