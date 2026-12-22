@@ -353,13 +353,13 @@ Appears on `MyBookings` and `BookingDialog` post-create confirmation (`issued`).
 
 ### Booking Dialog & Slot Grid (`BookingDialog`)
 - `Modal` with `1px solid ink` border, `2px` desktop radius (`rounded-t-md` bottom sheet on mobile), `ink` header rule, `canvas/70` footer.
-- Duration toggles: monochrome `ink` active / `line-strong` hairline inactive (`2px` radius).
+- Extras use `QuantityInput` (`components/ui/`): a `56px` number field between `−` and `+`, limited to the stock. `AddServiceForm` uses the same control.
+- `DurationPicker` sits below the slot grid: pick a start first, then how long. Monochrome `ink` active / `line-strong` hairline inactive (`2px` radius, `48px` tall), each with its end time (`until 21:00`) once a start is chosen. Lengths that do not fit are `surface-muted` and disabled, with the reason beside the heading. Every free slot can be a start; a length that does not fit is shortened, and the chosen start is never cleared. `WalkInBookingModal` uses the same control.
 - **Quarantined Slot Grid Frame** (`bg-plate-tint border border-line rounded-[2px] p-3`): slots grouped into `Morning`, `Afternoon`, `Evening · prime time` with rate stated once per group.
   - **Free (standard):** `surface` fill, `brand-line` border, `brand-strong` text.
   - **Free (prime):** `prime-soft/75` fill, `prime-line` border, `prime-ink` text (prime time is signaled by the group marker and unselected amber border/tint — no one-sided bar inside the button).
   - **Start:** solid `brand-strong` fill, white text.
   - **Range:** `brand-soft` fill, `brand` border, `brand-strong` text.
-  - **Too short:** dashed `line` border, `ink-muted`, disabled.
   - **Taken:** `surface-muted`, `ink-muted` (full contrast), line-through, disabled.
   - **Maintenance:** `danger-soft` fill, `danger/40` border, `danger` text, disabled, paired with a bordered maintenance notice listing each downtime window and its reason.
 - Sticky footer holds the single authoritative computed grand total (`text-xl font-display`) and standard/prime split (plus deposit when enabled) alongside Cancel and Confirm. While composing, a clean hairline-ruled itemized `<dl>` sits below the slot grid (zero duplicate total or redundant `BookingPlate`); once confirmed (`issued`), the dialog presents the authoritative double-ruled `BookingPlate`. Confirmation reads `"Booking recorded"` when status is `PENDING` and `"Booking confirmed"` when already confirmed.
@@ -389,7 +389,7 @@ Appears on `MyBookings` and `BookingDialog` post-create confirmation (`issued`).
 - **Do** derive surcharge labels from data, never hardcoded percentages: the server's `price_per_hour` in live mode (weekend rates differ), `PRIME_SURCHARGE` (`+15%`) offline.
 - **Do** add `min-w-0` to grid and flex children holding truncating Vietnamese names or addresses so `390px` viewports stay overflow-free.
 - **Do** give every interactive control below `sm` a `44px` minimum height (`min-h-11` / `h-11`).
-- **Do** reuse `Badge`, `StatusPill`, `EmptyState`, `Field`, `Select`, `Modal`, `Toast`, `StatStrip`, `BookingPlate`, `StatusMark`, `DayStrip`, and `buttonClass()` before creating new primitives.
+- **Do** reuse `Badge`, `StatusPill`, `EmptyState`, `Field`, `Select`, `Modal`, `Toast`, `StatStrip`, `BookingPlate`, `StatusMark`, `DayStrip`, `QuantityInput`, and `buttonClass()` before creating new primitives.
 
 ### Don't:
 - **Don't** add dark mode or restore the former navy/ultramarine/salmon `Matchday Ticket` tokens or `guilloche` pattern.

@@ -429,3 +429,27 @@ export function bookingDates(today = todayISOIn(APP_TIME_ZONE)): string[] {
     addDays(today, index),
   )
 }
+
+/** The longest offered duration (up to `wanted`) that is free from `start`, or null when `start` itself is not free. */
+export function longestFit(
+  slots: Slot[],
+  start: string,
+  wanted: number = DURATION_OPTIONS[DURATION_OPTIONS.length - 1],
+): number | null {
+  const fitting = DURATION_OPTIONS.filter(
+    (hours) => hours <= wanted && priceWindow(slots, start, hours) !== null,
+  )
+  return fitting.length > 0 ? fitting[fitting.length - 1] : null
+}
+
+/** What stops play from `start` before the longest offered duration, or null when nothing does. */
+export function durationLimit(slots: Slot[], start: string): string | null {
+  const startIndex = slots.findIndex((slot) => slot.start === start)
+  const needed = (DURATION_OPTIONS[DURATION_OPTIONS.length - 1] * 60) / SLOT_MINUTES
+  const window = slots.slice(startIndex, startIndex + needed)
+  const blocked = window.find((slot) => slot.state !== 'free')
+  if (blocked) {
+    return `${blocked.state === 'maintenance' ? 'Maintenance' : 'Booked'} from ${blocked.start}`
+  }
+  return window.length < needed ? `Court closes at ${slots[slots.length - 1].end}` : null
+}

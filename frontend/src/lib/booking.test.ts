@@ -6,11 +6,13 @@ import {
   bookingDates,
   buildSlots,
   canCancelBooking,
+  durationLimit,
   findConflict,
   freeSlotCount,
   getSlotStates,
   hasAvailability,
   isPast,
+  longestFit,
   quickStartOptions,
   sampleTakenSlots,
   summarizeDay,
@@ -436,5 +438,37 @@ describe('quickStartOptions', () => {
       { start: '09:00', durationHours: 1 },
       { start: '09:30', durationHours: 0.5 },
     ])
+  })
+})
+
+describe('longestFit and durationLimit', () => {
+  const grid = (blocked: Record<string, SlotState>) =>
+    buildSlots(court1).map((start, index, starts) => ({
+      start,
+      end: starts[index + 1] ?? court1.closeAt,
+      state: blocked[start] ?? ('free' as SlotState),
+      price: 280_000,
+    }))
+
+  it('shortens to the time left before the next booking', () => {
+    const slots = grid({ '18:00': 'taken' })
+    expect(longestFit(slots, '17:00', 2)).toBe(1)
+    expect(longestFit(slots, '17:30', 1)).toBe(0.5)
+    expect(durationLimit(slots, '17:30')).toBe('Booked from 18:00')
+  })
+
+  it('keeps the wanted length when it fits', () => {
+    const slots = grid({})
+    expect(longestFit(slots, '10:00', 1)).toBe(1)
+    expect(longestFit(slots, '10:00')).toBe(3)
+    expect(durationLimit(slots, '10:00')).toBeNull()
+  })
+
+  it('stops at maintenance and closing time, and rejects a start that is taken', () => {
+    const slots = grid({ '12:00': 'maintenance', '18:00': 'taken' })
+    expect(durationLimit(slots, '11:00')).toBe('Maintenance from 12:00')
+    expect(longestFit(slots, '22:30')).toBe(0.5)
+    expect(durationLimit(slots, '22:30')).toBe('Court closes at 23:00')
+    expect(longestFit(slots, '18:00')).toBeNull()
   })
 })

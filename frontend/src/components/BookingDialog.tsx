@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import {
-  DURATION_OPTIONS,
   PRIME_START_HOUR,
   PRIME_SURCHARGE,
   SLOT_MINUTES,
   getSlotStates,
   APP_TIME_ZONE,
   isPrimeTime,
+  longestFit,
   priceWindow,
   sampleTakenSlots,
 } from '../lib/booking'
@@ -22,11 +22,13 @@ import { summarizeMaintenanceSlots } from '../lib/maintenance'
 import type { Booking, PaymentMethod, Pitch } from '../lib/types'
 import type { Slot } from '../lib/booking'
 import type { ApiMaintenance, ApiServiceItem } from '../lib/api'
+import { DurationPicker } from './DurationPicker'
 import { AlertIcon } from './ui/Icons'
 import { StatusMark } from './ui/StatusMark'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
 import { Select } from './ui/Field'
 import { Modal } from './ui/Modal'
+import { QuantityInput } from './ui/QuantityInput'
 import { buttonClass } from './ui/button'
 
 export type BookingExtra = { serviceId: number; quantity: number }
@@ -78,13 +80,12 @@ type BookingDialogProps = {
   ) => void
 }
 
-type CellKind = 'start' | 'range' | 'free' | 'short' | 'taken' | 'maintenance'
+type CellKind = 'start' | 'range' | 'free' | 'taken' | 'maintenance'
 
 const cellStyles: Record<CellKind, string> = {
   start: 'border-brand-strong bg-brand-strong font-semibold text-white',
   range: 'border-brand bg-brand-soft font-semibold text-brand-strong',
   free: 'border-brand-line bg-surface text-brand-strong hover:bg-brand-soft',
-  short: 'cursor-not-allowed border-dashed border-line bg-surface text-ink-muted',
   taken: 'cursor-not-allowed border-line/70 bg-surface-muted text-ink-muted line-through',
   maintenance: 'cursor-not-allowed border-danger/40 bg-danger-soft text-danger',
 }
@@ -138,7 +139,7 @@ export function BookingDialog({
   onConfirm,
 }: BookingDialogProps) {
   const [start, setStart] = useState<string | null>(initialStart ?? null)
-  const [durationHours, setDurationHours] = useState<number>(initialDuration)
+  const [wantedHours, setWantedHours] = useState<number>(initialDuration)
   const [showErrors, setShowErrors] = useState(false)
   const [quantities, setQuantities] = useState<Record<number, number>>({})
   const [payDeposit, setPayDeposit] = useState(true)
@@ -252,6 +253,9 @@ export function BookingDialog({
     )
   }
 
+  // Shortened to what fits from this start; the wanted length returns when another start has room for it.
+  const durationHours =
+    (start === null ? null : longestFit(slots, start, wantedHours)) ?? wantedHours
   const quote = start === null ? null : priceWindow(slots, start, durationHours)
   const primeSlotRate = quote?.slots.find((slot) => isPrimeTime(slot.start))?.price
 
@@ -298,11 +302,6 @@ export function BookingDialog({
   const freeCount = bookable.filter((slot) => slot.state === 'free').length
   const maintenanceSummary = summarizeMaintenanceSlots(bookable)
   const rangeStarts = new Set(quote?.slots.map((slot) => slot.start) ?? [])
-  const fits = (slotStart: string, hours = durationHours) =>
-    priceWindow(slots, slotStart, hours) !== null
-  const hasShortSlots = bookable.some(
-    (slot) => slot.state === 'free' && !fits(slot.start),
-  )
   const canConfirm = quote !== null && !submitting && !slotsLoading && !slotsFailed
 
   const cellKind = (slot: Slot): CellKind => {
@@ -310,7 +309,7 @@ export function BookingDialog({
     if (rangeStarts.has(slot.start)) return 'range'
     if (slot.state === 'maintenance') return 'maintenance'
     if (slot.state !== 'free') return 'taken'
-    return fits(slot.start) ? 'free' : 'short'
+    return 'free'
   }
 
   const cellLabel = (slot: Slot, kind: CellKind) => {
@@ -321,25 +320,7 @@ export function BookingDialog({
         ? `${slot.start}, under maintenance: ${slot.reason}`
         : `${slot.start}, under maintenance`
     if (kind === 'taken') return `${slot.start}, already booked`
-    if (kind === 'short')
-      return `${slot.start}, not enough time for ${formatDuration(durationHours)}`
     return `${slot.start}, available${isPrimeTime(slot.start) ? ', prime time' : ''}, ${formatCurrency(slot.price)} per hour`
-  }
-
-  const chooseDuration = (hours: number) => {
-    setDurationHours(hours)
-    // A start that no longer fits would leave a selection that cannot be booked.
-    if (start !== null && !fits(start, hours)) setStart(null)
-  }
-
-  const adjustQuantity = (serviceId: number, delta: number, maxStock = 99) => {
-    setQuantities((current) => {
-      const next = Math.max(
-        0,
-        Math.min(maxStock, (current[serviceId] ?? 0) + delta),
-      )
-      return { ...current, [serviceId]: next }
-    })
   }
 
   const submit = () => {
@@ -419,32 +400,6 @@ export function BookingDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        <section aria-labelledby="duration-heading">
-          <h3 id="duration-heading" className="field-label">
-            Duration
-          </h3>
-          <div className="mt-2 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
-            {DURATION_OPTIONS.map((option) => {
-              const active = option === durationHours
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => chooseDuration(option)}
-                  className={
-                    active
-                      ? 'h-11 rounded-[2px] bg-ink px-3.5 text-sm font-semibold text-white transition sm:h-9'
-                      : 'h-11 rounded-[2px] border border-line-strong bg-surface px-3.5 text-sm font-medium text-ink-muted transition hover:border-ink hover:text-ink sm:h-9'
-                  }
-                >
-                  {formatDuration(option)}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-
         <section aria-labelledby="slots-heading" aria-busy={slotsLoading}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 id="slots-heading" className="field-label">
@@ -581,16 +536,19 @@ export function BookingDialog({
                     Maintenance
                   </span>
                 )}
-                {hasShortSlots && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-2.5 rounded-[2px] border border-dashed border-line bg-surface" />{' '}
-                    Too short for {formatDuration(durationHours)}
-                  </span>
-                )}
               </div>
             </div>
           )}
         </section>
+
+        <DurationPicker
+          id="duration-heading"
+          slots={slots}
+          start={start}
+          value={durationHours}
+          disabled={submitting}
+          onChange={setWantedHours}
+        />
 
         {services && services.length > 0 && (
           <section aria-labelledby="extras-heading">
@@ -612,33 +570,17 @@ export function BookingDialog({
                         {service.stock} in stock
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => adjustQuantity(service.id, -1, service.stock)}
-                        aria-label={`Remove one ${service.name}`}
-                        disabled={quantity === 0 || submitting}
-                        className="size-11 rounded-[2px] border border-line-strong text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-8"
-                      >
-                        −
-                      </button>
-                      <output
-                        aria-live="polite"
-                        aria-label={`${quantity} ${service.name}`}
-                        className="w-6 text-center text-sm font-semibold tabular-nums"
-                      >
-                        {quantity}
-                      </output>
-                      <button
-                        type="button"
-                        onClick={() => adjustQuantity(service.id, 1, service.stock)}
-                        aria-label={`Add one ${service.name}`}
-                        disabled={quantity >= service.stock || submitting}
-                        className="size-11 rounded-[2px] border border-line-strong text-ink-muted transition hover:border-ink hover:bg-surface-muted disabled:opacity-40 sm:size-8"
-                      >
-                        +
-                      </button>
-                    </div>
+                    <QuantityInput
+                      id={`booking-extra-${service.id}`}
+                      itemName={service.name}
+                      value={quantity}
+                      min={0}
+                      max={service.stock}
+                      disabled={submitting}
+                      onChange={(next) =>
+                        setQuantities((current) => ({ ...current, [service.id]: next }))
+                      }
+                    />
                   </li>
                 )
               })}

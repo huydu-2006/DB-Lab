@@ -28,7 +28,6 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 **Low / UI & UX**
 
 2. `Dashboard.tsx` hides the signed-in user's name and role below `lg` (`<1024px`).
-3. Input UX: `BookingDialog.tsx` extras only allow `−/+` clicks (no direct numeric input).
 
 **Database design**
 
@@ -40,6 +39,11 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · Start first, then duration; typed quantities (branch `feat/dialog-court-picker`)
+
+- `BookingDialog` and `WalkInBookingModal`: any free slot can be picked, then `DurationPicker` offers the lengths that fit from it and says why longer ones do not. Changing the duration no longer clears the chosen start.
+- Matchday extras quantities can be typed (`ui/QuantityInput`), in the dialog and in `AddServiceForm`.
 
 ### 2026-12-22 · Header bar copy (branch `fix/header-bar-copy`)
 
@@ -92,10 +96,3 @@ Newest first.
 - Re-running the seed no longer adds rules to pitches that already have some, so edited prices survive.
 - Tests refuse to clear any database other than the test one. Keep DB test files in `backend/tests/`: a file run from elsewhere can import `app` first and use the real `DATABASE_URL`.
 - Not done: UI for pitch/pricing management.
-
-### 2026-12-22 · Admin revenue & utilization charts (branch `feat/admin-analytics-charts`, PR #24)
-
-- Admin analytics (`AdminAnalyticsPanel`, `lib/analytics.ts`): added a 7 / 30 / 90-day period switcher calling `GET /api/reports/revenue?days=7|30|90`, a pure-SVG daily net revenue bar chart (`vw_revenue_daily`, densifying quiet days to 0 and supporting hover/keyboard inspection and negative refund days), and CSS court utilization bars (`vw_field_utilization`, showing `avg_utilization_pct` and `booked_hours`), with zero chart libraries.
-- Fixed `Top pitches by revenue` amount wrapping (`shrink-0 whitespace-nowrap`).
-- Offline demo: added `samplePeriodReport` (`lib/sampleAdmin.ts`) so 7 / 30 / 90-day reports reconcile daily/field revenue and court utilization while reflecting live offline payment mutations on the active day.
-- Checked: frontend vitest 109/109, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server API flow and Chrome walkthrough (`1440×900` / `390×844`).
