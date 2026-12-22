@@ -45,9 +45,9 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - Free times by date.
 - Booking a pitch with services and a deposit request (with follow-up recovery in "My bookings" if extras or deposit fail).
 - The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, and inspecting payment history.
-- The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, maintenance schedule management (blocking bookings in both directions and showing reasons to players), top pitches and top customers (ADMIN only).
+- The admin tab: a booking table with status changes, search by guest/phone/serial/court, any-date lookup (including past dates), walk-in desk booking (`New walk-in`, immediately confirmed and allowing the running slot), post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, maintenance schedule management (blocking bookings in both directions and showing reasons to players), top pitches and top customers (ADMIN only).
 
-**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, promotions, an occupancy heatmap, invoices and receipts. The API for weekly and walk-in bookings, invoices, pitches and prices already exists (section 5).
+**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, promotions, an occupancy heatmap, invoices and receipts. The API for weekly bookings, invoices, pitches and prices already exists (section 5).
 
 ### 2.1 Operating Context
 - Slots are on a 30-minute grid. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
@@ -258,7 +258,7 @@ flowchart LR
 | `POST` | `/api/auth/dev/register`, `/api/auth/dev/login` | Sign up / sign in without Clerk. Only mounted in dev-fallback mode | Public |
 | `GET` | `/api/fields` | List all pitches with filtering by type/status | Public |
 | `GET` | `/api/fields/availability?date=` | Free/total slot counts for every active pitch on a date | Public |
-| `GET` | `/api/fields/{id}/availability?date=` | Slot grid with states and prices for one pitch on a date | Public |
+| `GET` | `/api/fields/{id}/availability?date=&include_running=` | Slot grid with states and prices for one pitch on a date (`include_running=true` exposes the slot in progress for walk-ins) | Public |
 | `POST` | `/api/fields` | Add a pitch with the venue address and standard price tiers | Admin |
 | `PATCH` | `/api/fields/{id}` | Edit or deactivate a pitch. A new base price scales its price rules. 409 while upcoming bookings conflict | Admin |
 | `GET` | `/api/fields/{id}/pricing` | Weekly price windows of one pitch | Public |

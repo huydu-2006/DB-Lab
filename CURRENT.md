@@ -1,21 +1,21 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-22 (after PR #21 `921a5ca`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-22 (branch `feat/admin-desk-walkin`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 7 triggers, 3 views. Schema and seed are safe to re-run.
 - **Backend:** auth, fields and pricing (Admin writes), maintenance, bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
-- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Admin & revenue (`PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
+- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras & deposit retry), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 94 passed (0 skipped, SQL Server); frontend 115 passed, lint and build clean.
+Last full check (2026-12-22): backend 95 passed (0 skipped, SQL Server); frontend 126 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
 1. **Pitch & pricing management UI:** the API exists (`POST`/`PATCH /api/fields`, `PUT /api/fields/{id}/pricing`; see `SPEC.md` §5). No Admin screen uses it yet.
-2. **Remaining UI (`SPEC.md` §2):** walk-in desk booking (PR 5), weekly recurring bookings, invoices/receipts. The API for all of these exists (`SPEC.md` §5).
+2. **Remaining UI (`SPEC.md` §2):** weekly recurring bookings, invoices/receipts. The API for these exists (`SPEC.md` §5).
 
 ## Known issues & bugs
 
@@ -29,7 +29,7 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 **Low / UI & UX**
 
 3. `Dashboard.tsx` hides the signed-in user's name and role below `lg` (`<1024px`).
-4. Input UX: `BookingDialog.tsx` extras only allow `−/+` clicks (no direct numeric input); `AdminDashboard.tsx` has no search filter by customer or booking serial.
+4. Input UX: `BookingDialog.tsx` extras only allow `−/+` clicks (no direct numeric input).
 
 **Database design**
 
@@ -41,6 +41,12 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · Admin desk search, past dates & walk-in booking (branch `feat/admin-desk-walkin`)
+
+- Backend: added optional `include_running=true` on `GET /api/fields/{id}/availability` (`scheduling.py`, `fields.py`) so walk-in desk booking exposes the slot currently in progress (matching `POST /api/bookings` walk-in rules).
+- Frontend: replaced the Admin 14-day dropdown with a native `<input type="date">` + `Today` reset so past dates can be inspected; added desk search (guest name, phone digits, `BK-xxxx` serial, court, date) with cross-date `Show all dates` hint; built `WalkInBookingModal` (`New walk-in`, immediately confirmed, `Walk-in` badge + phone on rows, shortcuts to `Record payment` / `Add extras`) plus offline support in `lib/desk.ts` and `lib/sampleAdmin.ts` (excluding walk-ins from `top_customers`).
+- Checked: backend pytest 95/95 (0 skipped, SQL Server), frontend vitest 126/126, ESLint, Vite build, `DESIGN.md` tokens-only check, and live Chrome walkthrough at `1440×900` & `390×844` (past dates, walk-in create + running slot + payment shortcut, search, isolation from `My bookings`, mobile layout). Not checked: offline demo mode in the browser (covered by unit tests).
 
 ### 2026-12-22 · Two roles, two payment methods: UI (branch `fix/two-roles-two-methods-ui`)
 
@@ -86,10 +92,3 @@ Newest first.
 - Setup: `init_db` creates the database itself. Seeded bookings are priced from `PRICING_RULES`, and re-running the seed no longer fails when another customer holds a sample slot.
 - Existing databases need one `python -m app.db.init_db`. Sample bookings already seeded at `483,000 ₫` are left as they are.
 - Checked: backend tests, upgrade of an old-schema database, and creation from nothing. Not checked: SQL Server Express on Windows, frontend (no frontend change).
-
-### 2026-12-22 · Post-booking extras & deposit retry (branch `feat/post-booking-edits`, PR #22)
-
-- Customer & Staff/Admin: added post-booking extras (`AddServiceForm`, `BookingExtrasModal`, `lib/bookingEdits.ts`) for `PENDING` and `CONFIRMED` bookings, hiding services already attached to the booking so `UQ_BOOKING_SERVICE` duplicates are prevented.
-- Customer deposit retry: added an inline **Request deposit** flow on unpaid `PENDING`/`CONFIRMED` plates in `MyBookings` (30% of `pitchAmount`, matching the server), and surfaced partial post-create extras/deposit warnings on the `BookingDialog` confirmation plate.
-- Offline demo: seeded the 4 matchday services (`sampleServices`) with stock deduction on add and restoration on cancel across `BookingDialog`, `MyBookings`, and `AdminDashboard`.
-- Checked: frontend vitest 100/100, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: live SQL Server API flow and Chrome walkthrough (`1440×900` / `390×844`).
