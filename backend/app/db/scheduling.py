@@ -86,7 +86,7 @@ def slot_price_per_hour(conn: Connection, field_id: int, day: date, slot_start: 
 
 def occupied_intervals(
     conn: Connection, field_id: int, day: date
-) -> tuple[list[tuple[datetime, datetime]], list[tuple[datetime, datetime]]]:
+) -> tuple[list[tuple[datetime, datetime]], list[tuple[datetime, datetime, str | None]]]:
     """Return booking and maintenance intervals overlapping the date."""
     day_start = datetime.combine(day, datetime.min.time())
     day_end = day_start + timedelta(days=1)
@@ -100,22 +100,24 @@ def occupied_intervals(
     ).mappings().all()
     maintenance = conn.execute(
         text(
-            "SELECT start_datetime, end_datetime FROM MAINTENANCE_LOGS "
-            "WHERE field_id = :fid AND start_datetime < :day_end AND end_datetime > :day_start"
+            "SELECT start_datetime, end_datetime, description FROM MAINTENANCE_LOGS "
+            "WHERE field_id = :fid AND start_datetime < :day_end AND end_datetime > :day_start "
+            "ORDER BY start_datetime"
         ),
         {"fid": field_id, "day_start": day_start, "day_end": day_end},
     ).mappings().all()
     return (
         [(datetime.combine(day, row["start_time"]), datetime.combine(day, row["end_time"]))
          for row in bookings],
-        [(row["start_datetime"], row["end_datetime"]) for row in maintenance],
+        [(row["start_datetime"], row["end_datetime"], row.get("description"))
+         for row in maintenance],
     )
 
 
 def slot_states(
     conn: Connection, field_id: int, day: date
 ) -> list[dict]:
-    """Every 30-minute slot with its state and per-hour price."""
+    """Every 30-minute slot with its state, optional maintenance reason, and per-hour price."""
     field = fetch_field(conn, field_id)
     if field is None:
         return []
@@ -126,22 +128,41 @@ def slot_states(
     slots = []
     for minute in build_slot_starts(field["open_time"], field["close_time"]):
         state = "free"
+        reason: str | None = None
         slot_start = day_start + timedelta(minutes=minute)
         slot_end = slot_start + timedelta(minutes=SLOT_MINUTES)
         if slot_start < now:
             state = "past"
-        elif field["status"] != "ACTIVE" or any(
-            slot_start < end and slot_end > start for start, end in taken + maintenance
-        ):
-            state = "taken"
-        slots.append(
-            {
-                "start": hhmm(minute),
-                "end": hhmm(minute + SLOT_MINUTES),
-                "state": state,
-                "price_per_hour": slot_price_per_hour(conn, field_id, day, hhmm(minute)),
-            }
-        )
+        elif field["status"] == "MAINTENANCE":
+            state = "maintenance"
+            reason = "Pitch closed for maintenance"
+        else:
+            maint_hit = next(
+                (
+                    entry
+                    for entry in maintenance
+                    if slot_start < entry[1] and slot_end > entry[0]
+                ),
+                None,
+            )
+            if maint_hit is not None:
+                state = "maintenance"
+                desc = (maint_hit[2] or "").strip() if maint_hit[2] else ""
+                reason = desc or None
+            elif field["status"] != "ACTIVE" or any(
+                slot_start < end and slot_end > start for start, end in taken
+            ):
+                state = "taken"
+
+        slot_payload = {
+            "start": hhmm(minute),
+            "end": hhmm(minute + SLOT_MINUTES),
+            "state": state,
+            "price_per_hour": slot_price_per_hour(conn, field_id, day, hhmm(minute)),
+        }
+        if state == "maintenance" and reason:
+            slot_payload["reason"] = reason
+        slots.append(slot_payload)
     return slots
 
 
@@ -157,14 +178,16 @@ def price_window(
     return round(total)
 
 
-def overlaps_maintenance(
+def matching_maintenance(
     conn: Connection, field_id: int, day: date, start_hhmm: str, end_hhmm: str
-) -> bool:
+) -> dict | None:
     day_start = datetime.combine(day, datetime.min.time())
-    collision = conn.execute(
-        text("SELECT COUNT(1) FROM MAINTENANCE_LOGS WITH (UPDLOCK, HOLDLOCK) "
+    row = conn.execute(
+        text("SELECT TOP 1 maintenance_id, start_datetime, end_datetime, description "
+             "FROM MAINTENANCE_LOGS WITH (UPDLOCK, HOLDLOCK) "
              "WHERE field_id = :fid AND start_datetime < :day_end AND end_datetime > :day_start "
-             "  AND start_datetime < :win_end AND end_datetime > :win_start"),
+             "  AND start_datetime < :win_end AND end_datetime > :win_start "
+             "ORDER BY start_datetime"),
         {
             "fid": field_id,
             "day_start": day_start,
@@ -172,5 +195,5 @@ def overlaps_maintenance(
             "win_start": datetime.combine(day, datetime.strptime(start_hhmm, "%H:%M").time()),
             "win_end": datetime.combine(day, datetime.strptime(end_hhmm, "%H:%M").time()),
         },
-    ).scalar()
-    return bool(collision)
+    ).mappings().first()
+    return dict(row) if row is not None else None

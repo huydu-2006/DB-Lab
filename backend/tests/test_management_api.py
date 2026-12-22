@@ -129,9 +129,10 @@ def test_maintenance_blocks_slots_and_respects_bookings(client, admin, player, s
 
     def eight_am():
         slots = client.get(f"/api/fields/{fid}/availability?date={TOMORROW}").json()["slots"]
-        return next(s["state"] for s in slots if s["start"] == "08:00")
+        return next(s for s in slots if s["start"] == "08:00")
 
-    assert eight_am() == "taken"
+    assert eight_am()["state"] == "maintenance"
+    assert eight_am()["reason"] == "Lưới mới"
     clash = client.post("/api/maintenance", headers=admin, json={**window, "end_datetime": f"{TOMORROW}T18:30"})
     assert clash.status_code == 409
     for bad in ({"end_datetime": window["start_datetime"]}, {"start_datetime": f"{TOMORROW}T08:00Z"}):
@@ -142,7 +143,7 @@ def test_maintenance_blocks_slots_and_respects_bookings(client, admin, player, s
     path = f"/api/maintenance/{created.json()['id']}"
     assert client.delete(path, headers=admin).status_code == 204
     assert client.delete(path, headers=admin).status_code == 404
-    assert eight_am() == "free"
+    assert eight_am()["state"] == "free"
 
 
 def test_only_admin_adds_services_after_the_match(client, admin, player, seeded):  # noqa: F811

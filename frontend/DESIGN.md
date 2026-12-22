@@ -345,7 +345,7 @@ Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), an
 - Cancelled and no-show plates use `plate-frame-muted bg-plate-tint` with a `bg-surface-muted/60` shoulder while keeping all text and marks at full opacity (`>=4.5:1`), pairing vermilion-tinted strikethroughs (`line-through decoration-danger/70`) on pitch name and time range with no rotated stamp overlays.
 
 ### Day Strip (`DayStrip`)
-- One `14px`-tall bar per 30-minute slot (`gap-px`, `1px` radius): **Standard free** `brand`, **Prime free (`17:00+`)** `prime-strong`, **Booked** `ink`, **Past** `surface-muted`, underlined by a `2px` `prime-strong` bar across prime columns.
+- One `14px`-tall bar per 30-minute slot (`gap-px`, `1px` radius): **Standard free** `brand`, **Prime free (`17:00+`)** `prime-strong`, **Booked** `ink`, **Maintenance** `danger`, **Past** `surface-muted`, underlined by a `2px` `prime-strong` bar across prime columns.
 - Axis labels: opening time, `17:00` in bold `prime-ink` when room permits, closing time. Wrapped in `role="img"` with full plain-English `aria-label`.
 
 ### Booking Dialog & Slot Grid (`BookingDialog`)
@@ -358,6 +358,7 @@ Appears on `MyBookings`, `BookingDialog` post-create confirmation (`issued`), an
   - **Range:** `brand-soft` fill, `brand` border, `brand-strong` text.
   - **Too short:** dashed `line` border, `ink-muted`, disabled.
   - **Taken:** `surface-muted`, `ink-muted` (full contrast), line-through, disabled.
+  - **Maintenance:** `danger-soft` fill, `danger/40` border, `danger` text, disabled, paired with a bordered maintenance notice listing each downtime window and its reason.
 - Sticky footer holds the single authoritative computed grand total (`text-xl font-display`) and standard/prime split (plus deposit when enabled) alongside Cancel and Confirm. While composing, a clean hairline-ruled itemized `<dl>` sits below the slot grid (zero duplicate total or redundant `BookingPlate`); once confirmed (`issued`), the dialog presents the authoritative double-ruled `BookingPlate`. Confirmation reads `"Booking recorded"` when status is `PENDING` and `"Booking confirmed"` when already confirmed.
 
 ### Inputs & Shoulder Filters

@@ -18,9 +18,10 @@ import {
   todayISOIn,
 } from '../lib/format'
 import { DEPOSIT_SHARE, PAYMENT_METHOD_OPTIONS } from '../lib/payments'
+import { summarizeMaintenanceSlots } from '../lib/maintenance'
 import type { Booking, PaymentMethod, Pitch } from '../lib/types'
 import type { Slot } from '../lib/booking'
-import type { ApiServiceItem } from '../lib/api'
+import type { ApiMaintenance, ApiServiceItem } from '../lib/api'
 import { AlertIcon } from './ui/Icons'
 import { StatusMark } from './ui/StatusMark'
 import { BookingPlate, PlateField } from './ui/BookingPlate'
@@ -57,6 +58,8 @@ type BookingDialogProps = {
   live?: boolean
   /** Live API slot grid: undefined while loading, null when the fetch failed. */
   liveSlots?: Slot[] | null
+  /** Offline mode: scheduled maintenance windows blocking slots with reasons. */
+  maintenanceWindows?: readonly ApiMaintenance[]
   onRetrySlots?: () => void
   /** Add-on services (live mode only). */
   services?: ApiServiceItem[]
@@ -75,7 +78,7 @@ type BookingDialogProps = {
   ) => void
 }
 
-type CellKind = 'start' | 'range' | 'free' | 'short' | 'taken'
+type CellKind = 'start' | 'range' | 'free' | 'short' | 'taken' | 'maintenance'
 
 const cellStyles: Record<CellKind, string> = {
   start: 'border-brand-strong bg-brand-strong font-semibold text-white',
@@ -83,6 +86,7 @@ const cellStyles: Record<CellKind, string> = {
   free: 'border-brand-line bg-surface text-brand-strong hover:bg-brand-soft',
   short: 'cursor-not-allowed border-dashed border-line bg-surface text-ink-muted',
   taken: 'cursor-not-allowed border-line/70 bg-surface-muted text-ink-muted line-through',
+  maintenance: 'cursor-not-allowed border-danger/40 bg-danger-soft text-danger',
 }
 
 const primeFreeStyle = 'border-prime-line bg-prime-soft/75 text-prime-ink hover:bg-prime-soft'
@@ -123,6 +127,7 @@ export function BookingDialog({
   initialDuration = 1,
   live = false,
   liveSlots,
+  maintenanceWindows = [],
   onRetrySlots,
   services,
   submitting = false,
@@ -152,9 +157,10 @@ export function BookingDialog({
               bookings,
               nowHour,
               sampleTakenSlots(pitch, date, todayISOIn(APP_TIME_ZONE)),
+              maintenanceWindows,
             )
           : [],
-    [live, liveSlots, pitch, date, bookings, nowHour],
+    [live, liveSlots, pitch, date, bookings, nowHour, maintenanceWindows],
   )
 
   if (!pitch) return null
@@ -261,6 +267,10 @@ export function BookingDialog({
       const blocked = windowSlots.find((slot) => slot.state !== 'free')
       if (blocked?.state === 'past') {
         conflictMessage = 'That slot has already started today.'
+      } else if (blocked?.state === 'maintenance') {
+        conflictMessage = blocked.reason
+          ? `Slot ${blocked.start} is closed for maintenance (${blocked.reason}). Pick another start time.`
+          : `Slot ${blocked.start} is closed for maintenance. Pick another start time.`
       } else if (blocked?.state === 'taken') {
         conflictMessage = `Slot ${blocked.start} is already booked. Pick another start time.`
       } else {
@@ -286,6 +296,7 @@ export function BookingDialog({
   const bookable = slots.filter((slot) => slot.state !== 'past')
   const pastCount = slots.length - bookable.length
   const freeCount = bookable.filter((slot) => slot.state === 'free').length
+  const maintenanceSummary = summarizeMaintenanceSlots(bookable)
   const rangeStarts = new Set(quote?.slots.map((slot) => slot.start) ?? [])
   const fits = (slotStart: string, hours = durationHours) =>
     priceWindow(slots, slotStart, hours) !== null
@@ -297,6 +308,7 @@ export function BookingDialog({
   const cellKind = (slot: Slot): CellKind => {
     if (slot.start === start && quote) return 'start'
     if (rangeStarts.has(slot.start)) return 'range'
+    if (slot.state === 'maintenance') return 'maintenance'
     if (slot.state !== 'free') return 'taken'
     return fits(slot.start) ? 'free' : 'short'
   }
@@ -304,6 +316,10 @@ export function BookingDialog({
   const cellLabel = (slot: Slot, kind: CellKind) => {
     if (kind === 'start') return `${slot.start}, selected start`
     if (kind === 'range') return `${slot.start}, included in your booking`
+    if (kind === 'maintenance')
+      return slot.reason
+        ? `${slot.start}, under maintenance: ${slot.reason}`
+        : `${slot.start}, under maintenance`
     if (kind === 'taken') return `${slot.start}, already booked`
     if (kind === 'short')
       return `${slot.start}, not enough time for ${formatDuration(durationHours)}`
@@ -480,6 +496,25 @@ export function BookingDialog({
                   {pastCount} earlier slots today have already started and are hidden.
                 </p>
               )}
+              {maintenanceSummary.length > 0 && (
+                <div className="mb-3 rounded-[2px] border border-danger/30 bg-danger-soft/75 px-3 py-2 text-xs text-ink">
+                  <p className="font-semibold text-danger">Scheduled maintenance on this date</p>
+                  <ul className="mt-1 flex flex-col gap-0.5">
+                    {maintenanceSummary.map((item) => (
+                      <li
+                        key={`${item.start}-${item.end}-${item.reason}`}
+                        className="tabular-nums"
+                      >
+                        <span className="font-semibold text-ink">
+                          {item.start} – {item.end}
+                        </span>
+                        {' · '}
+                        <span className="text-ink-muted">{item.reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="flex flex-col gap-3">
                 {slotGroups(bookable).map((group) => (
                   <div key={group.name} role="group" aria-label={`${group.name}, ${group.rate}`}>
@@ -503,6 +538,11 @@ export function BookingDialog({
                             disabled={!selectable || submitting}
                             aria-pressed={kind === 'start'}
                             aria-label={cellLabel(slot, kind)}
+                            title={
+                              kind === 'maintenance'
+                                ? (slot.reason ?? 'Scheduled maintenance')
+                                : undefined
+                            }
                             onClick={() => {
                               setStart(slot.start)
                               setShowErrors(false)
@@ -535,6 +575,12 @@ export function BookingDialog({
                 <span className="inline-flex items-center gap-1.5">
                   <span className="size-2.5 rounded-[2px] bg-surface-muted" /> Booked
                 </span>
+                {maintenanceSummary.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-[2px] border border-danger/40 bg-danger-soft" />{' '}
+                    Maintenance
+                  </span>
+                )}
                 {hasShortSlots && (
                   <span className="inline-flex items-center gap-1.5">
                     <span className="size-2.5 rounded-[2px] border border-dashed border-line bg-surface" />{' '}
