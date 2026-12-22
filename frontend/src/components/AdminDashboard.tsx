@@ -3,13 +3,19 @@ import {
   ApiError,
   apiBookingToBooking,
   bookingsApi,
+  fieldsApi,
   maintenanceApi,
   paymentsApi,
   reportsApi,
   type ApiBooking,
+  type ApiField,
+  type ApiFieldCreateInput,
+  type ApiFieldUpdateInput,
   type ApiInvoice,
   type ApiMaintenance,
   type ApiPayment,
+  type ApiPriceRule,
+  type ApiPriceRuleInput,
   type ApiReport,
   type ApiServiceItem,
 } from '../lib/api'
@@ -38,6 +44,8 @@ import { BookingExtrasModal } from './BookingExtrasModal'
 import { InvoiceModal } from './InvoiceModal'
 import { MaintenancePanel } from './MaintenancePanel'
 import { PaymentLedgerModal } from './PaymentLedgerModal'
+import { PitchManagementPanel } from './PitchManagementPanel'
+import { PricingRulesModal } from './PricingRulesModal'
 import { WalkInBookingModal } from './WalkInBookingModal'
 import { Badge, EmptyState } from './ui/Badge'
 import { Select } from './ui/Field'
@@ -51,12 +59,18 @@ type AdminDashboardProps = {
   role: string
   /** The "Day" date; the bookings table defaults to this day. */
   date: string
-  /** Active courts list (for Admin maintenance scheduling). */
+  /** Active courts list (for Admin maintenance scheduling & walk-in booking). */
   pitches?: readonly Pitch[]
+  /** All courts including INACTIVE / MAINTENANCE (for Admin court & pricing management). */
+  allFields?: readonly ApiField[]
   /** Active add-on service catalogue (live API or offline sample stock). */
   services?: readonly ApiServiceItem[]
   /** Live mode: called after a booking status, service, maintenance, or payment update so parent views stay in sync. */
   onStatusChanged?: () => void
+  /** Live mode: called after courts or pricing rules change so Find a pitch reloads. */
+  onFieldsChanged?: () => void
+  /** Live mode: surface confirmation toasts for Admin actions. */
+  onNotify?: (tone: 'success' | 'error', title: string, detail?: string) => void
   /** Called when the desk wants to switch the Day picker (e.g. after recording a walk-in on another date). */
   onSelectDate?: (nextDate: string) => void
   /** Live mode: called when the API rejects the token with 401. */
@@ -67,10 +81,14 @@ type AdminDashboardProps = {
     walkIns: readonly ApiBooking[]
     paymentsByBooking: Record<number, ApiPayment[]>
     maintenance: ApiMaintenance[]
+    pricingByField: Record<number, ApiPriceRule[]>
     buildReport: (rows: ApiBooking[], days: ReportPeriod) => ApiReport
     onStatusChange?: (bookingId: number, status: string) => void
     onAddService?: (booking: ApiBooking, serviceId: number, quantity: number) => void
     onCreateWalkIn?: (payload: ValidatedWalkInPayload) => ApiBooking
+    onCreateField?: (input: ApiFieldCreateInput) => ApiField
+    onUpdateField?: (fieldId: number, input: ApiFieldUpdateInput) => ApiField
+    onReplacePricing?: (fieldId: number, rules: ApiPriceRuleInput[]) => ApiPriceRule[]
     onCreateMaintenance?: (input: {
       field_id: number
       start_datetime: string
@@ -128,8 +146,11 @@ export function AdminDashboard({
   role,
   date,
   pitches = [],
+  allFields = [],
   services = [],
   onStatusChanged,
+  onFieldsChanged,
+  onNotify,
   onSelectDate,
   onUnauthorized,
   sample,
@@ -178,6 +199,18 @@ export function AdminDashboard({
   const [invoiceLoading, setInvoiceLoading] = useState(false)
   const [invoiceError, setInvoiceError] = useState<string | null>(null)
   const invoiceRequestSeq = useRef(0)
+
+  // Court & pricing management state
+  const [fieldSubmitting, setFieldSubmitting] = useState(false)
+  const [pricingFieldId, setPricingFieldId] = useState<number | null>(null)
+  const [livePricing, setLivePricing] = useState<{
+    fieldId: number
+    rules: ApiPriceRule[]
+  } | null>(null)
+  const [pricingLoading, setPricingLoading] = useState(false)
+  const [pricingError, setPricingError] = useState<string | null>(null)
+  const [pricingSubmitting, setPricingSubmitting] = useState(false)
+  const pricingRequestSeq = useRef(0)
 
   const rows = sample ? sample.rows : liveRows
   const isAdmin = role === 'ADMIN'
@@ -355,6 +388,117 @@ export function AdminDashboard({
     setInvoiceLoading(false)
   }
 
+  const loadPricing = useCallback(
+    async (fieldId: number) => {
+      if (!token) return
+      const seq = ++pricingRequestSeq.current
+      setPricingLoading(true)
+      setPricingError(null)
+      try {
+        const rules = await fieldsApi.listPricing(fieldId)
+        if (pricingRequestSeq.current !== seq) return
+        setLivePricing({ fieldId, rules })
+      } catch (cause) {
+        if (pricingRequestSeq.current !== seq) return
+        if (cause instanceof ApiError && cause.status === 401) {
+          onUnauthorized?.()
+          return
+        }
+        setPricingError(
+          cause instanceof Error ? cause.message : 'Could not load pricing rules.',
+        )
+      } finally {
+        if (pricingRequestSeq.current === seq) setPricingLoading(false)
+      }
+    },
+    [token, onUnauthorized],
+  )
+
+  const openPricingModal = (field: ApiField) => {
+    setPricingFieldId(field.id)
+    setPricingError(null)
+    if (token) {
+      void loadPricing(field.id)
+    }
+  }
+
+  const closePricingModal = () => {
+    pricingRequestSeq.current += 1
+    setPricingFieldId(null)
+    setPricingError(null)
+    setPricingLoading(false)
+  }
+
+  const createField = async (input: ApiFieldCreateInput) => {
+    if (!token) {
+      sample?.onCreateField?.(input)
+      return
+    }
+    setFieldSubmitting(true)
+    try {
+      const created = await fieldsApi.create(token, input)
+      onFieldsChanged?.()
+      onNotify?.('success', 'Court added', created.name)
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
+      throw cause
+    } finally {
+      setFieldSubmitting(false)
+    }
+  }
+
+  const updateField = async (fieldId: number, input: ApiFieldUpdateInput) => {
+    if (!token) {
+      sample?.onUpdateField?.(fieldId, input)
+      return
+    }
+    setFieldSubmitting(true)
+    try {
+      const updated = await fieldsApi.update(token, fieldId, input)
+      await load()
+      onFieldsChanged?.()
+      onNotify?.('success', 'Court updated', updated.name)
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
+      throw cause
+    } finally {
+      setFieldSubmitting(false)
+    }
+  }
+
+  const savePricing = async (fieldId: number, rules: ApiPriceRuleInput[]) => {
+    if (!token) {
+      sample?.onReplacePricing?.(fieldId, rules)
+      return
+    }
+    setPricingSubmitting(true)
+    try {
+      const saved = await fieldsApi.replacePricing(token, fieldId, rules)
+      setLivePricing({ fieldId, rules: saved })
+      onFieldsChanged?.()
+      const fieldName = allFields.find((item) => item.id === fieldId)?.name ?? `Court #${fieldId}`
+      onNotify?.(
+        'success',
+        'Pricing updated',
+        `${fieldName} · ${saved.length} rule${saved.length === 1 ? '' : 's'}`,
+      )
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) {
+        onUnauthorized?.()
+        return
+      }
+      throw cause
+    } finally {
+      setPricingSubmitting(false)
+    }
+  }
+
   const maintenanceWindows = sample ? sample.maintenance : liveMaintenance
 
   const createMaintenance = async (input: {
@@ -492,6 +636,20 @@ export function AdminDashboard({
     }
     return liveInvoice?.bookingId === invoiceBookingId ? liveInvoice.data : null
   }, [invoiceBookingId, sample, rows, pitches, liveInvoice])
+
+  const selectedPricingField = useMemo(
+    () =>
+      pricingFieldId === null
+        ? null
+        : allFields.find((item) => item.id === pricingFieldId) ?? null,
+    [allFields, pricingFieldId],
+  )
+
+  const selectedPricingRules = useMemo(() => {
+    if (pricingFieldId === null) return undefined
+    if (sample) return sample.pricingByField[pricingFieldId] ?? []
+    return livePricing?.fieldId === pricingFieldId ? livePricing.rules : undefined
+  }, [pricingFieldId, sample, livePricing])
 
   const confirmDeposit = async (row: ApiBooking) => {
     if (busyId !== null || paymentSubmitting) return
@@ -1247,6 +1405,16 @@ export function AdminDashboard({
         />
       )}
 
+      {isAdmin && (
+        <PitchManagementPanel
+          fields={allFields}
+          submitting={fieldSubmitting}
+          onCreateField={createField}
+          onUpdateField={updateField}
+          onOpenPricing={openPricingModal}
+        />
+      )}
+
       {isAdmin && report && report.top_customers.length > 0 && (
         <section className="plate-frame rounded-[2px] bg-surface p-[4px]">
           <div className="p-5">
@@ -1340,6 +1508,17 @@ export function AdminDashboard({
           invoiceBookingId !== null ? () => void loadInvoice(invoiceBookingId) : undefined
         }
         onClose={closeInvoiceModal}
+      />
+
+      <PricingRulesModal
+        field={selectedPricingField}
+        rules={selectedPricingRules}
+        loading={Boolean(token) && pricingLoading}
+        error={token ? pricingError : null}
+        submitting={pricingSubmitting}
+        onRetry={pricingFieldId !== null ? () => void loadPricing(pricingFieldId) : undefined}
+        onSave={savePricing}
+        onClose={closePricingModal}
       />
     </div>
   )

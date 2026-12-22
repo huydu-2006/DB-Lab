@@ -112,7 +112,55 @@ export const authApi = {
       method: 'POST',
       body: input,
     }),
+
+  me: (token: string) => apiFetch<AuthUser>('/api/auth/me', { token }),
+
+  updateProfile: (token: string, input: ApiProfileUpdateInput) =>
+    apiFetch<AuthUser>('/api/auth/me', { method: 'PATCH', body: input, token }),
 }
+
+export type ApiProfileUpdateInput = {
+  full_name?: string
+  phone?: string | null
+  team_name?: string | null
+}
+
+export type ApiFieldTypeCode = '5v5' | '7v7' | '11v11'
+export type ApiSurfaceCode = 'ARTIFICIAL_TURF' | 'NATURAL_GRASS'
+export type ApiFieldStatus = 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE'
+export type ApiAmenityCode =
+  | 'FLOODLIGHTS'
+  | 'CHANGING_ROOMS'
+  | 'PARKING'
+  | 'SHOWERS'
+  | 'CAFE'
+  | 'FREE_WIFI'
+  | 'EQUIPMENT_HIRE'
+  | 'FIRST_AID'
+export type ApiPriceRuleLabel = 'OFF_PEAK' | 'PEAK' | 'WEEKEND'
+
+export type ApiFieldCreateInput = {
+  name: string
+  field_type: ApiFieldTypeCode
+  surface_type: ApiSurfaceCode
+  base_price_per_hour: number
+  amenities: ApiAmenityCode[]
+  open_time: string
+  close_time: string
+}
+
+export type ApiFieldUpdateInput = Partial<ApiFieldCreateInput & { status: ApiFieldStatus }>
+
+export type ApiPriceRule = {
+  id: number
+  day_of_week: number
+  start_time: string
+  end_time: string
+  price_per_hour: number
+  label: ApiPriceRuleLabel
+}
+
+export type ApiPriceRuleInput = Omit<ApiPriceRule, 'id'>
 
 // ---------------------------------------------------------------------------
 // Live domain API (bookings, pitches, services, payments, reports).
@@ -358,6 +406,22 @@ export const fieldsApi = {
     apiFetch<{ openAt: string; closeAt: string; slots: ApiSlot[] }>(
       `/api/fields/${fieldId}/availability?date=${date}${options?.includeRunning ? '&include_running=true' : ''}`,
     ),
+
+  create: (token: string, input: ApiFieldCreateInput) =>
+    apiFetch<ApiField>('/api/fields', { method: 'POST', body: input, token }),
+
+  update: (token: string, fieldId: number, input: ApiFieldUpdateInput) =>
+    apiFetch<ApiField>(`/api/fields/${fieldId}`, { method: 'PATCH', body: input, token }),
+
+  listPricing: (fieldId: number) =>
+    apiFetch<ApiPriceRule[]>(`/api/fields/${fieldId}/pricing`),
+
+  replacePricing: (token: string, fieldId: number, rules: ApiPriceRuleInput[]) =>
+    apiFetch<ApiPriceRule[]>(`/api/fields/${fieldId}/pricing`, {
+      method: 'PUT',
+      body: rules,
+      token,
+    }),
 }
 
 export const servicesApi = {

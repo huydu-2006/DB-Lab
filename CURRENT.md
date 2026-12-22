@@ -1,21 +1,20 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-22 (branch `feat/printable-invoice`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-22 (branch `feat/pitch-pricing-profile`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
 - **Database:** 8 tables, 7 triggers, 3 views. Schema and seed are safe to re-run.
-- **Backend:** auth, fields and pricing (Admin writes), maintenance, bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
-- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
+- **Backend:** auth (including `PATCH /api/auth/me` profile edits), fields and pricing (Admin writes), maintenance, bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
+- **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, header `ProfileModal` (desktop & mobile), My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, `PitchManagementPanel`, `PricingRulesModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 96 passed (0 skipped, SQL Server); frontend 140 passed, lint and build clean.
+Last full check (2026-12-22): backend 98 passed (0 skipped, SQL Server); frontend 147 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
-1. **Pitch & pricing management UI:** the API exists (`POST`/`PATCH /api/fields`, `PUT /api/fields/{id}/pricing`; see `SPEC.md` §5). No Admin screen uses it yet.
-2. **Remaining UI (`SPEC.md` §2):** weekly recurring bookings. The API exists (`SPEC.md` §5).
+1. **Remaining UI (`SPEC.md` §2):** weekly recurring bookings. The API exists (`SPEC.md` §5).
 
 ## Known issues & bugs
 
@@ -24,10 +23,6 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 **High / Medium**
 
 1. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) remains unverified with a real Clerk account (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
-
-**Low / UI & UX**
-
-2. `Dashboard.tsx` hides the signed-in user's name and role below `lg` (`<1024px`).
 
 **Database design**
 
@@ -39,6 +34,12 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · Court management, weekly pricing editor & user profile (branch `feat/pitch-pricing-profile`)
+
+- Backend: added `PATCH /api/auth/me` (`auth.py`) to update `full_name`, `phone`, and `team_name` inside `engine.begin()` with `UPDLOCK, HOLDLOCK` (clearing blank optional fields to `NULL`, returning `409` on duplicate phone, `422` on empty/forbidden payloads), plus 2 DB-backed tests in `test_auth_api.py`.
+- Frontend: added `authApi.me`/`updateProfile` and `fieldsApi.create`/`update`/`listPricing`/`replacePricing` (`lib/api.ts`), pure validation/overlap/offline helpers (`lib/management.ts` + 7 unit tests), Admin `PitchManagementPanel` & `PricingRulesModal` (day filter, overlap blocking matching `trg_pricing_no_overlap`, reset standard tiers, 409 upcoming-booking conflict handling), and header `ProfileModal` (accessible on desktop `lg+` and mobile `< lg` via compact `Profile` button, resolving the mobile header visibility gap).
+- Checked: backend pytest 98/98 (0 skipped, SQL Server), frontend vitest 147/147, ESLint, Vite build, `DESIGN.md` tokens-only check, and live Chrome walkthrough at `1440×900` & `390×844` against SQL Server (customer profile edit + 409 duplicate phone + restore, Admin court create/edit/deactivate + 409 booking conflict on Court 2 + weekly pricing overlap blocking & save + mobile header/modal layout). Not checked: offline demo mode in the browser (covered by `management.test.ts`).
 
 ### 2026-12-22 · Printable invoices & receipts (branch `feat/printable-invoice`)
 
@@ -83,13 +84,3 @@ Newest first.
 - Removed `STAFF`, `E_WALLET` and `CARD` from the frontend; the tab is now `Admin & revenue` / `Admin`.
 - The login page shows the offline demo account only when the API is unreachable. In live mode sign in as `admin@bk88.vn` (seeded Admin, any password of 6+ characters in dev auth).
 - Checked: vitest 115/115, lint, build, and Chrome at `1440×900` / `390×844` in live and offline mode (login, admin tab, payment method list). Not checked: submitting a payment in the browser.
-
-### 2026-12-22 · Two roles, two payment methods: backend (branch `refactor/two-roles-two-methods`)
-
-- `STAFF`, `E_WALLET` and `CARD` are gone from the schema, seed, API, tests and docs. `init_db` migrates existing databases: `STAFF` accounts become `CUSTOMER` (promote to `ADMIN` by hand if needed), and old `E_WALLET`/`CARD` payments become `BANK_TRANSFER`.
-
-### 2026-12-22 · Maintenance schedule UI & slot reasons (branch `feat/maintenance-schedule`)
-
-- Backend: separated slot state `"maintenance"` (with optional `reason`) from `"taken"` in `scheduling.py`, included the maintenance reason in `409` booking refusals (`bookings.py`), and wired against the Admin `/api/maintenance` endpoints merged in PR #25.
-- Frontend: added `MaintenancePanel` in `AdminDashboard` (Admin only, create/filter/remove with confirmation), separated `maintenance` bars in `DayStrip` / `PitchCard`, and added a clear maintenance reason notice box + slot cells in `BookingDialog` (live + offline via `lib/maintenance.ts`).
-- Checked after merging `main`: backend pytest 91 passed / 0 skipped on SQL Server, frontend vitest 115/115, ESLint, Vite build, and `DESIGN.md` tokens-only check clean. Not yet checked: Chrome walkthrough (`1440×900` / `390×844`).

@@ -53,6 +53,15 @@ class DevLoginIn(BaseModel):
     email: EmailStr
 
 
+class ProfileUpdateIn(BaseModel):
+    """Fields the signed-in user may edit on their own profile."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    full_name: str | None = Field(default=None, max_length=150)
+    phone: str | None = Field(default=None, max_length=20)
+    team_name: str | None = Field(default=None, max_length=150)
+
+
 class TokenOut(BaseModel):
     token: str
     user: UserOut
@@ -148,6 +157,37 @@ async def sync_user(claims: dict = Depends(get_current_claims)) -> UserOut:
 async def read_current_user(user: dict = Depends(get_current_user)) -> UserOut:
     """Current user's DB profile and role."""
     return UserOut(**user)
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_current_user(
+    payload: ProfileUpdateIn,
+    user: dict = Depends(get_current_user),
+) -> UserOut:
+    """Update the signed-in user's name, phone, or team name."""
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(422, detail="Send at least one profile field to update")
+    if "full_name" in changes:
+        if not changes["full_name"]:
+            raise HTTPException(422, detail="Full name cannot be empty")
+    for optional in ("phone", "team_name"):
+        if optional in changes and not changes[optional]:
+            changes[optional] = None
+
+    with _user_write() as conn:
+        existing = fetch_user_by_clerk_id(conn, user["clerk_user_id"], lock=True)
+        if existing is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
+        conn.execute(
+            text(
+                f"UPDATE USERS SET {', '.join(f'{col} = :{col}' for col in changes)} "
+                "WHERE user_id = :uid"
+            ),
+            {**changes, "uid": existing["user_id"]},
+        )
+        updated = fetch_user_by_clerk_id(conn, user["clerk_user_id"])
+    return UserOut(**updated)
 
 
 # ---- Dev fallback endpoints (only mounted when Clerk is not configured) ----
