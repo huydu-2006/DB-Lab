@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.routers.auth import dev_router, router as auth_router
 from app.routers.bookings import router as bookings_router
 from app.routers.fields import router as fields_router, services_router
+from app.routers.maintenance import router as maintenance_router
 from app.routers.payments import router as payments_router
 from app.routers.reports import router as reports_router
 
@@ -26,6 +27,7 @@ app.include_router(services_router)
 app.include_router(bookings_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
+app.include_router(maintenance_router)
 if settings.dev_enabled:
     # Dev fallback: DB-backed sign-in/sign-up without a Clerk instance.
     app.include_router(dev_router)

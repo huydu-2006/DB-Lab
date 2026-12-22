@@ -26,7 +26,7 @@ Success means:
 - the lecturer can clearly see the database concepts at work in a real flow.
 
 ### 1.4 Positioning
-**Never double-booked.** The database guarantees this: an overlap trigger (`THROW 50001`) and `UPDLOCK, HOLDLOCK` locks inside the transaction, so the frontend does not have to check for itself. There is currently one gap, when a cancelled booking is restored; see "Known issues" in [CURRENT.md](CURRENT.md). Prices are computed by the server from `PRICING_RULES` (prime time from 17:00, weekend prices different from weekdays), and an amount sent by the client is never used.
+**Never double-booked.** The database guarantees this: an overlap trigger (`THROW 50001`) and `UPDLOCK, HOLDLOCK` locks inside the transaction, so the frontend does not have to check for itself. Prices are computed by the server from `PRICING_RULES` (prime time from 17:00, weekend prices different from weekdays), and an amount sent by the client is never used.
 
 ---
 
@@ -37,7 +37,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 | Layer | Current State | Key Files |
 | :--- | :--- | :--- |
 | **Frontend (`frontend/`)** | **Implemented** — login, pitch search, booking dialog, My bookings, Staff & revenue | `frontend/src/` |
-| **Backend (`backend/`)** | **Implemented** — auth, fields, bookings, payments and reports API over SQL Server | `backend/app/`, `backend/sql/` |
+| **Backend (`backend/`)** | **Implemented** — auth, fields, pricing, maintenance, bookings, payments and reports API over SQL Server | `backend/app/`, `backend/sql/` |
 
 **Built:**
 - Sign-in: dev-fallback; Clerk is not switched on yet.
@@ -47,7 +47,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, and inspecting payment history.
 - The admin tab: a booking table with status changes, post-booking extras management (`Extras`), and per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), plus a revenue report, top pitches and top customers (ADMIN only).
 
-**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, staff management, promotions, an occupancy heatmap, invoices and receipts.
+**In this spec but not in the UI yet:** weekly recurring bookings, creating and editing pitches and prices, maintenance schedules, staff management, promotions, an occupancy heatmap, invoices and receipts. The API for pitches, prices and maintenance already exists (section 5).
 
 ### 2.1 Operating Context
 - Slots are on a 30-minute grid. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
@@ -258,11 +258,18 @@ flowchart LR
 | `GET` | `/api/fields` | List all pitches with filtering by type/status | Public |
 | `GET` | `/api/fields/availability?date=` | Free/total slot counts for every active pitch on a date | Public |
 | `GET` | `/api/fields/{id}/availability?date=` | Slot grid with states and prices for one pitch on a date | Public |
+| `POST` | `/api/fields` | Add a pitch with the venue address and standard price tiers | Admin |
+| `PATCH` | `/api/fields/{id}` | Edit or deactivate a pitch. A new base price scales its price rules. 409 while upcoming bookings conflict | Admin |
+| `GET` | `/api/fields/{id}/pricing` | Weekly price windows of one pitch | Public |
+| `PUT` | `/api/fields/{id}/pricing` | Replace the pitch's whole price table. 422 if windows overlap | Admin |
+| `GET` | `/api/maintenance?field_id=` | List maintenance windows | Admin |
+| `POST` | `/api/maintenance` | Close a pitch for a period (Vietnam wall-clock times). 409 if an active booking overlaps | Admin |
+| `DELETE` | `/api/maintenance/{id}` | Remove a maintenance window | Admin |
 | `GET` | `/api/services` | List active add-on services | Public |
 | `POST` | `/api/bookings` | Create a new field reservation (transactional) | Authenticated |
 | `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Staff/Admin only) | Authenticated |
 | `PATCH` | `/api/bookings/{id}/status` | Confirm, complete, mark no-show, or cancel a booking | Staff / Admin; owners can only cancel their own |
-| `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner / Staff / Admin |
+| `POST` | `/api/bookings/{id}/services` | Add matchday services/rentals to a booking | Owner (until the match ends) / Staff / Admin |
 | `POST` | `/api/payments` | Request or confirm a deposit, record settlement, or refund | Owner requests deposits. Staff/Admin confirm deposits and record settlement. Admin issues refunds. |
 | `GET` | `/api/bookings/{id}/payments` | List a booking's payments | Owner / Staff / Admin |
 | `GET` | `/api/reports/revenue` | Aggregate revenue & utilization analytics | Admin |

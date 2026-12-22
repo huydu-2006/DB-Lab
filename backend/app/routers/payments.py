@@ -70,7 +70,8 @@ async def record_payment(
         amount = payload.amount
         method = payload.payment_method
         if is_deposit:
-            if any(p["payment_type"] == "DEPOSIT" and p["payment_status"] == "PAID" for p in entries):
+            # A fully refunded deposit no longer counts, so a new one is allowed.
+            if paid > 0 and any(p["payment_type"] == "DEPOSIT" and p["payment_status"] == "PAID" for p in entries):
                 raise HTTPException(status.HTTP_409_CONFLICT, detail="A deposit has already been paid")
             if is_customer:
                 amount = (booking["pitch_amount"] * Decimal("0.30")).quantize(

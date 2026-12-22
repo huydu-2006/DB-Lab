@@ -363,6 +363,16 @@ async def add_booking_service(
                 status.HTTP_409_CONFLICT,
                 detail="Services can only be added to pending or confirmed bookings",
             )
+        # Staff may still add post-match consumables; customers may not.
+        now = now_vn()
+        end_at = datetime.combine(
+            date.fromisoformat(booking["booking_date"]),
+            datetime.strptime(booking["end_time"], "%H:%M").time(), tzinfo=now.tzinfo,
+        )
+        if user["role"] == "CUSTOMER" and now >= end_at:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT, detail="This match has ended; services can no longer be added"
+            )
 
         service = conn.execute(
             text("SELECT service_id, unit_price, stock_quantity FROM SERVICES "
