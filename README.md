@@ -73,7 +73,7 @@ Macs with Apple Silicon (M1 or later):
 docker run -d --name bk88-sql -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=Bk88Stadium2026" -e TZ=Asia/Ho_Chi_Minh -p 127.0.0.1:1433:1433 -v bk88-sql-data:/var/opt/mssql mcr.microsoft.com/azure-sql-edge:latest
 ```
 
-You run this once. Afterwards use `docker start bk88-sql` and `docker stop bk88-sql`. The `bk88-sql-data` volume keeps the databases even if you remove the container. `TZ` keeps the seed dates and the `GETDATE()` column defaults on Vietnam time.
+You run this once. Afterwards use `docker start bk88-sql` and `docker stop bk88-sql`. The `bk88-sql-data` volume keeps the databases even if you remove the container.
 
 ### 3. Set up the backend
 
@@ -116,11 +116,10 @@ Edit `backend/.env`:
 From `backend/`, with the virtual environment active:
 
 ```bash
-python -c "from app.db.session import ensure_database; ensure_database()"
 python -m app.db.init_db
 ```
 
-The first command creates an empty `bk88_stadium` database. The second creates 8 tables, 6 triggers and 3 views, then loads the 8 courts of BK-88 Arena, pricing rules, services, sample users and bookings. It ends with `Seed complete:` and the row counts. Both are safe to run again.
+This creates the database if it does not exist, with 8 tables, 7 triggers and 3 views, then loads the 8 courts of BK-88 Arena, pricing rules, services, sample users and bookings. It ends with `Seed complete:` and the row counts. It is safe to run again.
 
 ### 5. Start the backend
 
