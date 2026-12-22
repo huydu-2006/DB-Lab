@@ -100,4 +100,16 @@ describe('apiBookingToBooking', () => {
     expect(mapped.lat).toBeUndefined()
     expect(mapped.lng).toBeUndefined()
   })
+
+  it('maps pending deposit amount and method onto the customer Booking model', () => {
+    const mapped = apiBookingToBooking({
+      ...sampleApiBooking,
+      paid_amount: 0,
+      pending_deposit_amount: 157_500,
+      pending_deposit_method: 'BANK_TRANSFER',
+    })
+    expect(mapped.paidAmount).toBe(0)
+    expect(mapped.pendingDepositAmount).toBe(157_500)
+    expect(mapped.pendingDepositMethod).toBe('BANK_TRANSFER')
+  })
 })

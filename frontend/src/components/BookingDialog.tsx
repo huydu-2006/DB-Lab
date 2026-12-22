@@ -17,7 +17,8 @@ import {
   formatTimeRange,
   todayISOIn,
 } from '../lib/format'
-import type { Booking, Pitch } from '../lib/types'
+import { DEPOSIT_SHARE, PAYMENT_METHOD_OPTIONS } from '../lib/payments'
+import type { Booking, PaymentMethod, Pitch } from '../lib/types'
 import type { Slot } from '../lib/booking'
 import type { ApiServiceItem } from '../lib/api'
 import { AlertIcon } from './ui/Icons'
@@ -28,7 +29,7 @@ import { Modal } from './ui/Modal'
 import { buttonClass } from './ui/button'
 
 export type BookingExtra = { serviceId: number; quantity: number }
-export type BookingPayment = { deposit: boolean; method: string }
+export type BookingPayment = { deposit: boolean; method: PaymentMethod }
 /** A booking the server (or the offline demo) has just accepted. */
 export type IssuedTicket = {
   serial: string
@@ -37,6 +38,8 @@ export type IssuedTicket = {
   total: number
   /** As stored: PENDING until the desk confirms it. */
   status: string
+  /** Optional deposit requested when creating the booking. */
+  depositAmount?: number
 }
 
 type BookingDialogProps = {
@@ -109,15 +112,6 @@ function slotGroups(slots: Slot[]) {
   }).filter((group) => group.slots.length > 0)
 }
 
-const PAYMENT_METHODS = [
-  ['CASH', 'Cash'],
-  ['BANK_TRANSFER', 'Bank transfer'],
-  ['E_WALLET', 'E-wallet'],
-  ['CARD', 'Card'],
-] as const
-
-const DEPOSIT_SHARE = 0.3
-
 export function BookingDialog({
   pitch,
   date,
@@ -141,7 +135,7 @@ export function BookingDialog({
   const [showErrors, setShowErrors] = useState(false)
   const [quantities, setQuantities] = useState<Record<number, number>>({})
   const [payDeposit, setPayDeposit] = useState(true)
-  const [method, setMethod] = useState<string>('CASH')
+  const [method, setMethod] = useState<PaymentMethod>('CASH')
 
   const slotsLoading = live && liveSlots === undefined
   const slotsFailed = live && liveSlots === null
@@ -217,6 +211,13 @@ export function BookingDialog({
                 <StatusMark status={issued.status} />
               </PlateField>
               <PlateField label="Total">{formatCurrency(issued.total)}</PlateField>
+              {issued.depositAmount !== undefined && issued.depositAmount > 0 && (
+                <PlateField label="Payment" className="col-span-2">
+                  <span className="text-prime-ink">
+                    Deposit pending · {formatCurrency(issued.depositAmount)}
+                  </span>
+                </PlateField>
+              )}
             </dl>
           </BookingPlate>
           <p className="mt-4 text-sm text-ink-muted">
@@ -267,9 +268,7 @@ export function BookingDialog({
   }, 0)
   const pitchTotal = quote?.total ?? 0
   const grandTotal = pitchTotal + extrasTotal
-  // Deposits are recorded only through the live API.
-  const depositAmount =
-    live && payDeposit ? Math.round(pitchTotal * DEPOSIT_SHARE) : 0
+  const depositAmount = payDeposit ? Math.round(pitchTotal * DEPOSIT_SHARE) : 0
 
   const bookable = slots.filter((slot) => slot.state !== 'past')
   const pastCount = slots.length - bookable.length
@@ -320,7 +319,7 @@ export function BookingDialog({
       return
     }
     onConfirm(pitch, start, durationHours, extras, {
-      deposit: live && payDeposit,
+      deposit: payDeposit,
       method,
     })
   }
@@ -585,40 +584,42 @@ export function BookingDialog({
                 )
               })}
             </ul>
-
-            <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[2px] border border-line bg-canvas/60 px-3 py-2.5">
-              <label className="flex items-center gap-2 text-sm text-ink">
-                <input
-                  id="booking-pay-deposit"
-                  name="payDeposit"
-                  type="checkbox"
-                  checked={payDeposit}
-                  onChange={(event) => setPayDeposit(event.target.checked)}
-                  className="size-4 rounded-[2px] border-line-strong accent-brand-strong"
-                />
-                Request a {Math.round(DEPOSIT_SHARE * 100)}% deposit for desk confirmation
-              </label>
-              <label htmlFor="booking-payment-method" className="flex items-center gap-2 text-sm text-ink-muted">
-                Method
-                <Select
-                  id="booking-payment-method"
-                  name="paymentMethod"
-                  value={method}
-                  compact
-                  disabled={!payDeposit}
-                  onChange={(event) => setMethod(event.target.value)}
-                  className="w-40"
-                >
-                  {PAYMENT_METHODS.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-            </div>
           </section>
         )}
+
+        <section aria-label="Deposit request">
+          <div className="flex flex-wrap items-center gap-3 rounded-[2px] border border-line bg-canvas/60 px-3 py-2.5">
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input
+                id="booking-pay-deposit"
+                name="payDeposit"
+                type="checkbox"
+                checked={payDeposit}
+                onChange={(event) => setPayDeposit(event.target.checked)}
+                className="size-4 rounded-[2px] border-line-strong accent-brand-strong"
+              />
+              Request a {Math.round(DEPOSIT_SHARE * 100)}% deposit for desk confirmation
+            </label>
+            <label htmlFor="booking-payment-method" className="flex items-center gap-2 text-sm text-ink-muted">
+              Method
+              <Select
+                id="booking-payment-method"
+                name="paymentMethod"
+                value={method}
+                compact
+                disabled={!payDeposit}
+                onChange={(event) => setMethod(event.target.value as PaymentMethod)}
+                className="w-40"
+              >
+                {PAYMENT_METHOD_OPTIONS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          </div>
+        </section>
 
         <section aria-label="Price breakdown">
           {quote ? (
