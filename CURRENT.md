@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-21. Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-22. Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -36,6 +36,15 @@ Reproduced against a real SQL Server on 2026-12-20, unless marked otherwise. Rem
 ## Recent work
 
 Newest first.
+
+### 2026-12-22 · Payment management UI (branch `feat/payment-management`)
+
+- Staff & Admin: added a per-booking **Payments** modal (`PaymentLedgerModal`) showing total, net paid, remaining balance, pending deposit confirmation, payment history, and a **Record payment** form (pre-filled with remaining balance, choosing payment method and sending `FULL` or `REMAINDER`).
+- Admin: added a two-step **Refund** flow with explicit confirmation inside the Payments modal (allowed up to net paid amount, including on cancelled/no-show bookings).
+- Customers: mapped `pending_deposit_amount` / `pending_deposit_method` so `My bookings` displays **Deposit pending** instead of **Unpaid**, and added an expandable **Payment history** ledger on every booking plate.
+- Offline demo: `BookingDialog` deposit requests, staff deposit confirmation, settlement recording, refunds, and customer payment history now run on a shared offline ledger (`lib/payments.ts`) synced across `My bookings`, `Staff & revenue`, and the sample revenue report.
+- Checked: frontend vitest 92/92, ESLint, Vite production build, and `DESIGN.md` tokens-only check clean.
+- Not checked on this machine: live SQL Server API flow (no local Docker/SQL Server) and live Chrome walkthrough at `1440×900` / `390×844` (`chrome_devtools` MCP unavailable in session). Left: PR 2 (post-booking extras & deposit retry), PR 3 (admin charts), PR 4 (maintenance), PR 5 (walk-in desk).
 
 ### 2026-12-22 · Staff deposit confirmation and SQL Server verification
 
@@ -78,13 +87,3 @@ Newest first.
 - `frontend/DESIGN.md` gained "How to use this document" and a "Checking UI work" checklist that replaces the detector.
 - Deleted `docs/history.md`: the old log was mostly obsolete (MySQL, past designs) and git history keeps it. The one decision not recorded elsewhere, why `FIELDS` stores coordinates, moved to `backend/sql/DESIGN.md`.
 - Deleted `PLAN.md`: its scope was finished and is covered by `project_specification.md` and `PRODUCT.md`. References in docs and code comments removed.
-
-### 2026-12-20 · Agent instructions refreshed (branch `chore/refresh-agent-instructions`)
-
-- `CURRENT.md` rewritten as a short state page; the old log moved to `docs/history.md` (since deleted).
-- `README.md`: added SQL Server in Docker for macOS and Linux. `AGENTS.md`: added time zone, weekend pricing, live design check and handoff rules.
-- `project_specification.md`: removed dark-mode claims and the "backend pending" status. Links to a local `D:` drive fixed there and in `PLAN.md` (since deleted).
-- Checked every document against the code and the live schema, and fixed what disagreed: the spec's ERD (now all 74 columns) and API list, the normalization and audit claims in `backend/sql/DESIGN.md`, radii, borders and colour usage in `frontend/DESIGN.md`, and the Node.js version in `README.md`.
-- `PRODUCT.md` translated from Vietnamese to English, so all project documents are in one language.
-- Removed `skills/`: generic Postgres/Prisma advice that contradicted the fixed stack.
-- Not checked: the ODBC Driver 18 install on macOS. The checks above ran through `pymssql` instead.

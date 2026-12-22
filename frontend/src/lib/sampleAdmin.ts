@@ -68,6 +68,7 @@ export function sampleAdminBookings(
       // One finished game in six is a no-show: the team forfeits its 30% deposit.
       const noShow = finished && teamIndex % 6 === 5
       const team = teamIndex % SAMPLE_TEAMS.length
+      const pendingDeposit = pending && teamIndex % 2 === 0 ? Math.round(amount * 0.3) : 0
       rows.push({
         // Kept clear of the BK-1001… serials the offline demo issues to the user.
         booking_id: 2000 + rows.length,
@@ -85,6 +86,8 @@ export function sampleAdminBookings(
         // Completed games are settled; confirmed ones and no-shows carry a 30% deposit.
         paid_amount:
           finished && !noShow ? amount : pending ? 0 : Math.round(amount * 0.3),
+        pending_deposit_amount: pendingDeposit,
+        pending_deposit_method: pendingDeposit > 0 ? 'BANK_TRANSFER' : null,
         services: [],
       })
       teamIndex += 1
@@ -105,7 +108,9 @@ export function sampleAdminBookings(
       pitch_amount: booking.total,
       service_amount: 0,
       total_amount: booking.total,
-      paid_amount: 0,
+      paid_amount: booking.paidAmount ?? 0,
+      pending_deposit_amount: booking.pendingDepositAmount ?? 0,
+      pending_deposit_method: booking.pendingDepositMethod ?? null,
       services: [],
     })
   }

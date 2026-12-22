@@ -1,5 +1,4 @@
-import type { ApiErrorBody } from './types'
-import type { Booking, Pitch } from './types'
+import type { ApiErrorBody, Booking, PaymentMethod, PaymentType, Pitch } from './types'
 
 export type AuthUser = {
   user_id: number
@@ -188,7 +187,7 @@ export type ApiBooking = {
   total_amount: number
   paid_amount: number
   pending_deposit_amount?: number
-  pending_deposit_method?: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD' | null
+  pending_deposit_method?: PaymentMethod | null
   services: ApiBookingLineService[]
 }
 
@@ -279,6 +278,12 @@ export function apiBookingToBooking(
     pricePerHour: Math.round(booking.pitch_amount / Math.max(durationHours, 0.5)),
     total: booking.total_amount,
     paidAmount: booking.paid_amount,
+    ...(booking.pending_deposit_amount && booking.pending_deposit_amount > 0
+      ? {
+          pendingDepositAmount: booking.pending_deposit_amount,
+          pendingDepositMethod: booking.pending_deposit_method ?? null,
+        }
+      : {}),
     services: booking.services.map((line) => ({
       name: line.name,
       quantity: line.quantity,
@@ -335,8 +340,8 @@ export const paymentsApi = {
     input: {
       booking_id: number
       amount?: number
-      payment_type: 'DEPOSIT' | 'FULL' | 'REMAINDER' | 'REFUND'
-      payment_method?: 'CASH' | 'BANK_TRANSFER' | 'E_WALLET' | 'CARD'
+      payment_type: PaymentType
+      payment_method?: PaymentMethod
     },
   ) => apiFetch<ApiPayment>('/api/payments', { method: 'POST', body: input, token }),
 
