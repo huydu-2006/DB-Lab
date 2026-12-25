@@ -11,7 +11,7 @@ const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ?? ''
 // Loaded only when a key is set, so dev and offline builds never download Clerk.
 // eslint-disable-next-line react-refresh/only-export-components -- entry file, never hot-swapped
 const ClerkProvider = lazy(() =>
-  import('@clerk/clerk-react').then((module) => ({ default: module.ClerkProvider })),
+  import('@clerk/react').then((module) => ({ default: module.ClerkProvider })),
 )
 
 // eslint-disable-next-line react-refresh/only-export-components -- entry file, never hot-swapped
@@ -23,7 +23,11 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {clerkKey ? (
       <Suspense fallback={null}>
-        <ClerkProvider publishableKey={clerkKey}>
+        <ClerkProvider
+          publishableKey={clerkKey}
+          appearance={{ cssLayerName: 'clerk' }}
+          localization={{ signIn: { start: { titleCombined: 'Sign in or sign up' } } }}
+        >
           <ClerkApp />
         </ClerkProvider>
       </Suspense>

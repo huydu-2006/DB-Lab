@@ -1,3 +1,5 @@
+/* Clerk's sign-in styles sit below the utilities so our classes can restyle them. */
+@layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
 
 /*
@@ -160,6 +162,14 @@
 
   * {
     scrollbar-color: var(--color-line-strong) transparent;
+  }
+}
+
+/* Clerk resets outlines, so give its controls the same focus indicator. */
+@layer components {
+  [class*='cl-']:focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
   }
 }
 
