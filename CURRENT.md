@@ -22,7 +22,7 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 **High / Medium**
 
-1. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) is checked with a real Clerk app only up to the sign-up form; no account has been synced through `/api/auth/sync` yet (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
+1. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) works with a real Clerk development app, and the account syncs into `USERS`. Not checked: a Clerk production app (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
 
 **Database design**
 
@@ -40,7 +40,7 @@ Newest first.
 - With a Clerk key set, the login page keeps its brand panel and plate (`LoginSpread` in `Login.tsx`) and shows Clerk's form restyled with our tokens. The local form is unchanged.
 - Replaced the deprecated `@clerk/clerk-react` 5 with `@clerk/react` 6: Clerk refuses sign-in from the old package. Run `npm install` and restart `npm run dev` after pulling.
 - Known gap: `/api/auth/sync` overwrites `full_name` with the Clerk name on each sign-in, so a name edited in `ProfileModal` does not last in Clerk mode.
-- Checked: vitest, ESLint, build, and Chrome at `1440×900` / `390×844` (Clerk sign-in, sign-up and field error; local form at desktop width). Not checked: a completed sign-up, Google sign-in, and the sync error state.
+- Checked: vitest, ESLint, build, and Chrome at `1440×900` / `390×844` (Clerk sign-in, sign-up and field error; local form at desktop width). A real account signed in and synced into `USERS`. Not checked: email and Google sign-in separately, and the sync error state.
 
 ### 2026-12-22 · Court management, weekly pricing editor & user profile (branch `feat/pitch-pricing-profile`)
 
