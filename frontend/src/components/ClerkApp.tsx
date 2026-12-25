@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { useAuth } from '@clerk/clerk-react'
+import { useAuth } from '@clerk/react'
 import App from '../App'
 import { setSessionTokenProvider } from '../lib/api'
 

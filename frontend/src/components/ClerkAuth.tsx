@@ -1,8 +1,42 @@
-import { useEffect, useState } from 'react'
-import { SignIn, useAuth, useUser } from '@clerk/clerk-react'
+import { useEffect, useState, type ComponentProps } from 'react'
+import { SignIn, useAuth, useUser } from '@clerk/react'
 import { apiFetch, type AuthSession } from '../lib/api'
 import { SpinnerIcon } from './ui/Icons'
 import { buttonClass } from './ui/button'
+import { inputClass } from './ui/Field'
+
+// Clerk's form drawn with the app's own tokens and primitives. The classes win
+// because Clerk's styles sit in the `clerk` CSS layer (main.tsx, index.css).
+const appearance: ComponentProps<typeof SignIn>['appearance'] = {
+  // Optional fields are first and last name: the profile name comes from them.
+  options: { logoPlacement: 'none', showOptionalFields: true },
+  variables: {
+    colorPrimary: 'var(--color-ink)',
+    colorDanger: 'var(--color-danger)',
+    colorForeground: 'var(--color-ink)',
+    colorMutedForeground: 'var(--color-ink-muted)',
+    colorBackground: 'var(--color-surface)',
+    fontFamily: 'var(--font-sans)',
+    borderRadius: '2px',
+  },
+  elements: {
+    rootBox: 'w-full',
+    cardBox: 'w-full max-w-none overflow-visible rounded-none border-0 shadow-none',
+    card: 'm-0 rounded-none border-0 p-0 shadow-none',
+    headerTitle: 'text-left font-display text-3xl text-ink',
+    headerSubtitle: 'text-left',
+    alert: 'min-w-0',
+    alertText: 'min-w-0 break-words',
+    socialButtonsBlockButton: `${buttonClass('secondary', 'lg')} shadow-none`,
+    formFieldInput: `${inputClass} max-h-none shadow-none`,
+    formFieldInputShowPasswordButton: 'size-11 sm:size-8',
+    formButtonPrimary: `${buttonClass('primary', 'lg')} shadow-none after:hidden`,
+    buttonArrowIcon: 'hidden',
+    footer: 'mt-6 bg-none',
+    footerAction: 'items-center',
+    footerActionLink: buttonClass('link'),
+  },
+}
 
 /**
  * Clerk-hosted authentication (Google OAuth / email+password). After Clerk
@@ -46,52 +80,44 @@ export function ClerkAuth({ onLogin }: { onLogin: (session: AuthSession) => void
 
   if (isSignedIn) {
     return (
-      <main className="grid min-h-svh place-items-center bg-canvas p-6">
-        <div className="flex flex-col items-center gap-3 text-center">
-          {error ? (
-            <>
-              <p
-                role="alert"
-                className="max-w-sm rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+      <div className="flex flex-col items-center gap-3 text-center">
+        {error ? (
+          <>
+            <p
+              role="alert"
+              className="rounded-[2px] bg-danger-soft px-3 py-2.5 text-sm font-medium text-danger"
+            >
+              {error} — the backend must be running with CLERK_JWKS_URL configured.
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null)
+                  setAttempt((count) => count + 1)
+                }}
+                className={buttonClass('primary', 'sm')}
               >
-                {error} — the backend must be running with CLERK_JWKS_URL configured.
-              </p>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError(null)
-                    setAttempt((count) => count + 1)
-                  }}
-                  className={buttonClass('primary', 'sm')}
-                >
-                  Try again
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  className={buttonClass('secondary', 'sm')}
-                >
-                  Sign out
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <SpinnerIcon className="size-5 animate-spin text-brand-strong" />
-              <p className="text-sm text-ink-muted">Syncing your account…</p>
-            </>
-          )}
-        </div>
-      </main>
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                className={buttonClass('secondary', 'sm')}
+              >
+                Sign out
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <SpinnerIcon className="size-5 animate-spin text-brand-strong" />
+            <p className="text-sm text-ink-muted">Syncing your account…</p>
+          </>
+        )}
+      </div>
     )
   }
 
-  return (
-    <main className="grid min-h-svh place-items-center bg-canvas p-6">
-      <div className="w-full max-w-md">
-        <SignIn routing="hash" />
-      </div>
-    </main>
-  )
+  return <SignIn routing="hash" withSignUp appearance={appearance} />
 }

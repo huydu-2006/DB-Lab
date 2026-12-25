@@ -22,7 +22,7 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 **High / Medium**
 
-1. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) remains unverified with a real Clerk account (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
+1. Live Clerk sign-in (`CLERK_JWKS_URL` + `VITE_CLERK_PUBLISHABLE_KEY`) works with a real Clerk development app, and the account syncs into `USERS`. Not checked: a Clerk production app (`test_clerk_auth.py` covers RS256/JWKS checks against a local server); local dev-fallback skips password verification by design.
 
 **Database design**
 
@@ -34,6 +34,13 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-25 · Clerk form inside the login page (branch `feat/clerk-login-spread`)
+
+- With a Clerk key set, the login page keeps its brand panel and plate (`LoginSpread` in `Login.tsx`) and shows Clerk's form restyled with our tokens. The local form is unchanged.
+- Replaced the deprecated `@clerk/clerk-react` 5 with `@clerk/react` 6: Clerk refuses sign-in from the old package. Run `npm install` and restart `npm run dev` after pulling.
+- Known gap: `/api/auth/sync` overwrites `full_name` with the Clerk name on each sign-in, so a name edited in `ProfileModal` does not last in Clerk mode.
+- Checked: vitest, ESLint, build, and Chrome at `1440×900` / `390×844` (Clerk sign-in, sign-up and field error; local form at desktop width). A real account signed in and synced into `USERS`. Not checked: email and Google sign-in separately, and the sync error state.
 
 ### 2026-12-22 · Court management, weekly pricing editor & user profile (branch `feat/pitch-pricing-profile`)
 
@@ -78,9 +85,3 @@ Newest first.
 - Backend: added optional `include_running=true` on `GET /api/fields/{id}/availability` (`scheduling.py`, `fields.py`) so walk-in desk booking exposes the slot currently in progress (matching `POST /api/bookings` walk-in rules).
 - Frontend: replaced the Admin 14-day dropdown with a native `<input type="date">` + `Today` reset so past dates can be inspected; added desk search (guest name, phone digits, `BK-xxxx` serial, court, date) with cross-date `Show all dates` hint; built `WalkInBookingModal` (`New walk-in`, immediately confirmed, `Walk-in` badge + phone on rows, shortcuts to `Record payment` / `Add extras`) plus offline support in `lib/desk.ts` and `lib/sampleAdmin.ts` (excluding walk-ins from `top_customers`).
 - Checked: backend pytest 95/95 (0 skipped, SQL Server), frontend vitest 126/126, ESLint, Vite build, `DESIGN.md` tokens-only check, and live Chrome walkthrough at `1440×900` & `390×844` (past dates, walk-in create + running slot + payment shortcut, search, isolation from `My bookings`, mobile layout). Not checked: offline demo mode in the browser (covered by unit tests).
-
-### 2026-12-22 · Two roles, two payment methods: UI (branch `fix/two-roles-two-methods-ui`)
-
-- Removed `STAFF`, `E_WALLET` and `CARD` from the frontend; the tab is now `Admin & revenue` / `Admin`.
-- The login page shows the offline demo account only when the API is unreachable. In live mode sign in as `admin@bk88.vn` (seeded Admin, any password of 6+ characters in dev auth).
-- Checked: vitest 115/115, lint, build, and Chrome at `1440×900` / `390×844` in live and offline mode (login, admin tab, payment method list). Not checked: submitting a payment in the browser.

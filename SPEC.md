@@ -285,7 +285,7 @@ flowchart LR
 
 ### 6.1 Frontend (Implemented in [frontend/package.json](frontend/package.json))
 - **Core Framework:** React `^19.2.8` with React DOM `^19.2.8`
-- **Authentication:** `@clerk/clerk-react` (Clerk authentication with Google OAuth social login)
+- **Authentication:** `@clerk/react` (Clerk authentication with Google OAuth social login)
 - **Language:** TypeScript `~6.0.2` (strict type checking via `tsc -b`)
 - **Build Tool & Dev Server:** Vite `^8.3.0` (`@vitejs/plugin-react` `^6.1.1`)
 - **Styling:** Tailwind CSS `^4.3.3` with `@tailwindcss/vite` `^4.3.3`
