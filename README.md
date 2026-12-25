@@ -138,7 +138,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173**. The defaults work with the backend above; to change the API address or use Clerk, copy `frontend/.env.example` to `frontend/.env` and edit it.
+Open **http://localhost:5173**. The defaults work with the backend above; to change the API address or use Clerk, copy `frontend/.env.example` to `frontend/.env` and edit it. See [Environment files](#environment-files).
 
 ### 7. Sign in
 
@@ -209,6 +209,22 @@ Use this only if you already have a local SQL Server and prefer Windows Authenti
   ```
 
 - **Step 8:** do not set `BK88_TEST_DATABASE_URL`; the tests use `localhost\SQLEXPRESS` by default.
+
+### Environment files
+
+`.env` holds the real settings of one machine. `.env.example` is the template that lists which variables exist. The app reads only `.env`.
+
+| | `.env` | `.env.example` |
+| :--- | :--- | :--- |
+| Contents | Real values, including secrets | Variable names, comments and local defaults |
+| In Git | No, ignored by `.gitignore` | Yes, shared by everyone |
+
+- **`backend/.env` is required** for the Docker setup. Without it, the backend looks for SQL Server Express on Windows, and local sign-in stays off.
+- **`frontend/.env` is optional**, so a fresh clone does not have one. Without it, the app calls `http://localhost:8000` and uses the backend's local sign-in. Create it only to change `VITE_API_URL` or to use Clerk.
+- Restart the backend or `npm run dev` after editing its `.env`.
+- System environment variables override the values in `.env`.
+- `VITE_*` values are bundled into the JavaScript sent to the browser. Never put a secret in `frontend/.env`.
+- The two files do not sync. Add a new variable to both, and leave it empty in `.env.example` if it is a secret.
 
 ### Troubleshooting
 
