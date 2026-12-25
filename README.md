@@ -130,15 +130,37 @@ Open **http://127.0.0.1:8000/api/health**. It should show `{"status":"ok","auth_
 
 ### 6. Start the frontend
 
-In a **new terminal**, from the repository root:
+In a **new terminal**, from the repository root, create the frontend's `.env`.
+
+Windows:
+
+```bat
+cd frontend
+copy .env.example .env
+```
+
+macOS / Linux:
 
 ```bash
 cd frontend
+cp .env.example .env
+```
+
+The copied values work with the backend above, so you do not need to edit them:
+
+| Variable | Value | Change it when |
+| :--- | :--- | :--- |
+| `VITE_API_URL` | `http://localhost:8000` | The backend runs on another host or port |
+| `VITE_CLERK_PUBLISHABLE_KEY` | empty | You use Clerk instead of the local sign-in |
+
+Install the dependencies and start the app:
+
+```bash
 npm install
 npm run dev
 ```
 
-Open **http://localhost:5173**. The defaults work with the backend above; to change the API address or use Clerk, copy `frontend/.env.example` to `frontend/.env` and edit it. See [Environment files](#environment-files).
+Open **http://localhost:5173**. For how the `.env` files work, see [Environment files](#environment-files).
 
 ### 7. Sign in
 
@@ -220,7 +242,7 @@ Use this only if you already have a local SQL Server and prefer Windows Authenti
 | In Git | No, ignored by `.gitignore` | Yes, shared by everyone |
 
 - **`backend/.env` is required** for the Docker setup. Without it, the backend looks for SQL Server Express on Windows, and local sign-in stays off.
-- **`frontend/.env` is optional**, so a fresh clone does not have one. Without it, the app calls `http://localhost:8000` and uses the backend's local sign-in. Create it only to change `VITE_API_URL` or to use Clerk.
+- **`frontend/.env` is created in step 6.** If it is missing, the app still runs with the same defaults: it calls `http://localhost:8000` and uses the backend's local sign-in.
 - Restart the backend or `npm run dev` after editing its `.env`.
 - System environment variables override the values in `.env`.
 - `VITE_*` values are bundled into the JavaScript sent to the browser. Never put a secret in `frontend/.env`.
