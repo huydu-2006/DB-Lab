@@ -133,3 +133,42 @@ def test_legacy_staff_and_payment_methods_migrate(client, seeded):  # noqa: F811
     for statement in ("UPDATE USERS SET role = 'STAFF'", "UPDATE PAYMENTS SET payment_method = 'CARD'"):
         with pytest.raises(DBAPIError, match="CHK_"), engine.begin() as conn:
             conn.execute(text(statement))
+
+
+def test_legacy_venue_columns_and_amenity_list_migrate(client, seeded):  # noqa: F811, ARG001
+    legacy = """
+        ALTER TABLE FIELDS DROP CONSTRAINT FK_FIELDS_venue;
+        ALTER TABLE FIELDS DROP COLUMN venue_id;
+        DROP TABLE FIELD_AMENITIES, VENUES;
+        ALTER TABLE FIELDS ADD address NVARCHAR(255) NOT NULL DEFAULT N'88 Phan Đăng Lưu, Bình Thạnh',
+            district NVARCHAR(80) NOT NULL DEFAULT N'Bình Thạnh', latitude DECIMAL(9, 6) NULL,
+            longitude DECIMAL(9, 6) NULL, amenities NVARCHAR(200) NOT NULL DEFAULT N'',
+            CONSTRAINT CHK_FIELDS_amenities CHECK (amenities NOT LIKE N'%[^A-Z_, ]%')"""
+    with engine.begin() as conn:
+        for statement in legacy.split(";"):
+            conn.execute(text(statement))
+        # The real tables have no defaults here; they only fill the new columns above.
+        for name in conn.execute(text(
+            "SELECT name FROM sys.default_constraints WHERE parent_object_id = OBJECT_ID('FIELDS') "
+            "AND COL_NAME(parent_object_id, parent_column_id) IN ('address', 'district')"
+        )).scalars().all():
+            conn.execute(text(f"ALTER TABLE FIELDS DROP CONSTRAINT [{name}]"))
+        conn.execute(text("UPDATE FIELDS SET name = N'BK-88 Arena – Court 1', "
+                          "amenities = N'PARKING, CAFE,PARKING' WHERE name = 'Test Pitch'"))
+        conn.execute(text("UPDATE FIELDS SET name = N'Sân Kỳ Hòa', address = N'6 Cao Thắng' "
+                          "WHERE name = 'Maint Pitch'"))
+    for _ in range(2):  # the second run must be a no-op
+        init_db.run_script(engine, init_db.SQL_DIR / "01_schema.sql")
+    fields = client.get("/api/fields").json()
+    assert [f["address"] for f in fields] == ["88 Phan Đăng Lưu, Bình Thạnh", "6 Cao Thắng"]
+    assert [f["amenities"] for f in fields] == [["Parking", "Café"], []]
+    for _ in range(2):  # the seed brings every court to the one venue
+        init_db.run_script(engine, init_db.SQL_DIR / "02_seed.sql")
+    courts = client.get("/api/fields").json()
+    assert [(c["id"], c["name"]) for c in courts[:2]] == [
+        (fields[0]["id"], "BK-88 Arena – Court 1"), (fields[1]["id"], "BK-88 Arena – Court 7")]
+    assert len(courts) == 8 and courts[0]["amenities"] == ["Parking", "Café"]
+    assert {(c["address"], c["district"], c["latitude"]) for c in courts} == {
+        ("A1 Lê Thanh Nghị, Bạch Mai, Hà Nội", "Bạch Mai", 21.002535)}
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM VENUES")).scalar() == 1

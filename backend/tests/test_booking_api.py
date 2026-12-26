@@ -25,6 +25,7 @@ def seeded(client):  # noqa: ARG001 - client guarantees a clean USERS table
             "MAINTENANCE_LOGS",
             "PRICING_RULES",
             "FIELDS",
+            "VENUES",
             "SERVICES",
         ):
             conn.execute(text(f"DELETE FROM {table}"))
@@ -32,20 +33,17 @@ def seeded(client):  # noqa: ARG001 - client guarantees a clean USERS table
 
         conn.execute(
             text(
-                "INSERT INTO FIELDS (name, address, district, latitude, longitude, "
-                "                    field_type, surface_type, "
-                "                    base_price_per_hour, open_time, close_time) "
-                "VALUES ('Test Pitch', '1 Test St', 'D1', 10.776500, 106.697200, "
-                "        '5v5', 'ARTIFICIAL_TURF', "
-                "        200000, '06:00', '23:00')"
+                "INSERT INTO VENUES (address, district, latitude, longitude) "
+                "VALUES ('1 Test St', 'D1', 10.776500, 106.697200), ('2 Test St', 'D1', NULL, NULL)"
             )
         )
         conn.execute(
             text(
-                "INSERT INTO FIELDS (name, address, district, field_type, surface_type, "
+                "INSERT INTO FIELDS (venue_id, name, field_type, surface_type, "
                 "                    base_price_per_hour, open_time, close_time) "
-                "VALUES ('Maint Pitch', '2 Test St', 'D1', '5v5', 'ARTIFICIAL_TURF', "
-                "        200000, '06:00', '23:00')"
+                "SELECT venue_id, CASE address WHEN '1 Test St' THEN 'Test Pitch' ELSE 'Maint Pitch' END, "
+                "       '5v5', 'ARTIFICIAL_TURF', 200000, '06:00', '23:00' "
+                "FROM VENUES ORDER BY address"
             )
         )
         prices = "INSERT INTO PRICING_RULES (field_id, day_of_week, start_time, end_time, " \

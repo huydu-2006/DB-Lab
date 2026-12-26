@@ -1,16 +1,16 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-26 (branch `chore/drop-unbuilt-features`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-27 (branch `feat/venues-3nf`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
 - **Stack:** React 19 + TypeScript + Tailwind v4, FastAPI, Microsoft SQL Server.
-- **Database:** 8 tables, 7 triggers, 3 views. Schema and seed are safe to re-run.
+- **Database:** 10 tables, 7 triggers, 3 views. Schema and seed are safe to re-run.
 - **Backend:** auth (including `PATCH /api/auth/me` profile edits), fields and pricing (Admin writes), maintenance, bookings, payments, services and reports. Auth requires Clerk configuration or explicit `DEV_AUTH_ENABLED=true`.
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, header `ProfileModal` (desktop & mobile), My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, `PitchManagementPanel`, `PricingRulesModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-26): backend 99 passed (0 skipped, SQL Server); frontend 149 passed, lint and build clean.
+Last full check (2026-12-27): backend 100 passed (0 skipped, SQL Server); frontend 149 passed, lint and build clean.
 
 ## Known issues & bugs
 
@@ -22,7 +22,6 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 **Database design**
 
-- `FIELDS` is not in 3NF: `address` determines `district` and coordinates, and all 8 courts repeat venue fields; `amenities` is comma-separated (`backend/sql/DESIGN.md` §1).
 - `rating` and `review_count` in `FIELDS` have no source table and are unused in the business spec.
 - Booking status changes are not audited; only the latest status is stored.
 - Deleting a booking cascades to delete its `PAYMENTS` rows.
@@ -30,6 +29,12 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-27 · 3NF: `VENUES` and `FIELD_AMENITIES` (branch `feat/venues-3nf`)
+
+- Address, district and coordinates moved from `FIELDS` to `VENUES`; the comma-separated `amenities` became rows in `FIELD_AMENITIES`. `01_schema.sql` moves existing data, then drops the old columns. **After pulling, run `python -m app.db.init_db`**; older code does not run on the migrated database.
+- The API returns the same fields, so the frontend is unchanged. Amenities now come in one fixed order. A new court takes its address from the database, not from a constant.
+- Checked: pytest 100/100 on SQL Server (with a legacy migration test), and the migration on a copy of a real local database and on an empty one. Not checked: SQL Server 2022 and Express (ran on Azure SQL Edge).
 
 ### 2026-12-26 · Scope cut: weekly bookings, promotions, heatmap (branch `chore/drop-unbuilt-features`)
 
@@ -83,9 +88,3 @@ Newest first.
 ### 2026-12-22 · Login left panel (branch `feat/login-ground-plan`)
 
 - Replaced the spec table and sample booking plate with plain copy for players, the venue map link and `GroundPlan` (SVG of the eight courts, layout is illustrative and hard-coded). Only the local login form has this panel; the Clerk screen is unchanged.
-
-### 2026-12-22 · PR 1–4 follow-ups & live walkthrough (branch `fix/pr1-pr4-followups`)
-
-- Fixed post-refund deposit parity: `canRequestDeposit` (`lib/bookingEdits.ts`) and `applyOfflinePayment` (`lib/payments.ts`) now allow requesting a new deposit once a prior deposit has been fully refunded (`net paid === 0`), matching `POST /api/payments` (PR #25).
-- Fixed post-match customer extras parity: added `canCustomerAddBookingServices` (`lib/bookingEdits.ts`) and wired it in `MyBookings.tsx` + offline `Dashboard.tsx` so `Add extras` is hidden/rejected for customers once a match ends (Admin can still add extras via `BookingExtrasModal`).
-- Checked: backend pytest 95/95 (0 skipped, SQL Server), frontend vitest 127/127, ESLint, Vite build, `DESIGN.md` tokens-only check, and full live Chrome walkthrough at `1440×900` & `390×844` covering PR 1 (book → deposit request → confirm → settle remainder → Admin refund), PR 2 (duplicate-hiding extras + live post-refund repeat deposit), PR 3 (7/30/90-day SVG/CSS charts), and PR 4 (409 maintenance-onto-booking conflict + customer slot reason + cleanup). Not checked: offline demo mode in the browser (covered by unit tests).
