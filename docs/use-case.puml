@@ -1,0 +1,75 @@
+@startuml use-case
+' Render: java -jar plantuml.jar docs/use-case.puml
+' smetana is PlantUML's built-in layout engine, so Graphviz is not needed.
+!pragma layout smetana
+left to right direction
+skinparam dpi 160
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam defaultFontName Arial
+skinparam nodesep 24
+skinparam ranksep 110
+
+title BK-88 Stadium: use case diagram
+
+actor "Customer" as C
+actor "Administrator" as A
+actor "Clerk" as K <<external system>>
+
+rectangle "BK-88 Stadium" {
+  usecase "Sign up / sign in" as SignIn
+  usecase "Edit profile" as Profile
+  usecase "Search and filter pitches" as Search
+  usecase "Book a pitch" as Book
+  usecase "View my bookings" as Mine
+  usecase "Manage bookings\n(search, view by date)" as Desk
+  usecase "Create walk-in booking" as WalkIn
+  usecase "Manage courts" as Courts
+  usecase "Manage weekly pricing" as Pricing
+  usecase "Manage maintenance" as Maint
+  usecase "View revenue and\nutilization reports" as Reports
+
+  usecase "Check free times" as Free
+  usecase "Request 30% deposit" as Deposit
+  usecase "Cancel booking" as Cancel
+  usecase "Add matchday extras" as Extras
+  usecase "View payment history\nand invoice" as Billing
+  usecase "Update booking status\n(confirm, complete,\nno-show, cancel)" as Status
+  usecase "Confirm deposit /\nrecord payment" as Pay
+  usecase "Refund payment" as Refund
+}
+
+' An administrator can do everything a customer can.
+C <|- A
+
+C -- SignIn
+C -- Profile
+C -- Search
+C -- Book
+C -- Mine
+
+A -- Desk
+A -- WalkIn
+A -- Courts
+A -- Pricing
+A -- Maint
+A -- Reports
+
+K -- SignIn
+
+Book ..> Free : <<include>>
+WalkIn ..> Free : <<include>>
+
+' Written base-first so the extensions sit to the right of their base.
+Book <.. Deposit : <<extend>>
+Book <.. Extras : <<extend>>
+Mine <.. Deposit : <<extend>>
+Mine <.. Cancel : <<extend>>
+Mine <.. Extras : <<extend>>
+Mine <.. Billing : <<extend>>
+Desk <.. Extras : <<extend>>
+Desk <.. Billing : <<extend>>
+Desk <.. Status : <<extend>>
+Desk <.. Pay : <<extend>>
+Desk <.. Refund : <<extend>>
+@enduml
