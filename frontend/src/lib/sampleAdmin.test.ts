@@ -170,6 +170,12 @@ describe('samplePeriodReport', () => {
         expect(court.booked_hours).toBeGreaterThan(0)
       }
     }
+    // Idle days and idle courts count as 0%, as in GET /api/reports/revenue.
+    const [court] = pitches
+    const quiet = samplePeriodReport([], [{ ...court, takenSlots: [] }], TODAY, 7)
+    expect(quiet.utilization).toEqual([
+      { field_id: court.id, name: court.name, avg_utilization_pct: 0, booked_hours: 0 },
+    ])
     expect(r90.total_revenue).toBeGreaterThan(r30.total_revenue)
     expect(r30.total_revenue).toBeGreaterThan(r7.total_revenue)
   })

@@ -1,4 +1,5 @@
 import type { ApiBooking, ApiMaintenance, ApiWalkInInput } from './api'
+import { phoneError } from './auth'
 import {
   BOOKING_WINDOW_DAYS,
   MAX_BOOKING_HOURS,
@@ -17,7 +18,6 @@ import type { Booking, Pitch } from './types'
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/
 const MAX_GUEST_NAME = 150
-const MAX_GUEST_PHONE = 20
 
 /** True when a booking row belongs to a walk-in / phone-in guest without an account. */
 export function isWalkInBooking(row: Pick<ApiBooking, 'walk_in_name'>): boolean {
@@ -176,9 +176,8 @@ export function validateWalkInDraft(
   }
 
   const phone = draft.guestPhone.trim()
-  if (phone.length > MAX_GUEST_PHONE) {
-    return { error: `Phone number must be ${MAX_GUEST_PHONE} characters or fewer.` }
-  }
+  const invalidPhone = phoneError(phone)
+  if (invalidPhone) return { error: invalidPhone }
 
   if (!ISO_DATE_RE.test(draft.bookingDate)) {
     return { error: 'Pick a valid date.' }

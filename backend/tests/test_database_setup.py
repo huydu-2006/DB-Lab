@@ -53,6 +53,23 @@ def test_lifetime_value_excludes_cancelled_and_no_show(client, seeded):  # noqa:
     }]
 
 
+def test_utilization_covers_the_whole_period_and_skips_future_matches(client, seeded):  # noqa: F811
+    admin = make_user(client, "util-admin@example.com", "ADMIN")
+    today = now_vn().date()
+    with engine.begin() as conn:
+        # Open 06:00-23:00 (17h): 3h24 is 20% of one day. The other two are outside 10 days.
+        for offset in (-2, 1, -10):
+            conn.execute(
+                text("INSERT INTO BOOKINGS (user_id, field_id, booking_date, start_time, end_time, "
+                     "status, pitch_amount) VALUES (:u, :f, :d, '10:00', '13:24', 'CONFIRMED', 1)"),
+                {"u": admin["user"]["user_id"], "f": seeded["field_id"],
+                 "d": today + timedelta(days=offset)},
+            )
+    report = client.get("/api/reports/revenue?days=10", headers=auth(admin["token"])).json()
+    assert [(r["name"], round(r["avg_utilization_pct"], 2), round(r["booked_hours"], 2))
+            for r in report["utilization"]] == [("Test Pitch", 2.0, 3.4), ("Maint Pitch", 0.0, 0.0)]
+
+
 def test_created_at_defaults_are_vietnam_time_and_legacy_defaults_migrate(client):
     find = text("SELECT name, definition FROM sys.default_constraints "
                 "WHERE parent_object_id = OBJECT_ID('USERS') AND definition LIKE '%date%'")

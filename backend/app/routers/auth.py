@@ -25,6 +25,7 @@ from app.core.security import (
     get_current_claims,
     get_current_user,
 )
+from app.core.validation import PhoneStr
 from app.db.session import engine, fetch_user_by_clerk_id
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -45,7 +46,7 @@ class DevRegisterIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=150)
-    phone: str | None = Field(default=None, max_length=20)
+    phone: PhoneStr | None = None
     team_name: str | None = Field(default=None, max_length=150)
 
 
@@ -58,7 +59,7 @@ class ProfileUpdateIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     full_name: str | None = Field(default=None, max_length=150)
-    phone: str | None = Field(default=None, max_length=20)
+    phone: PhoneStr | None = None
     team_name: str | None = Field(default=None, max_length=150)
 
 

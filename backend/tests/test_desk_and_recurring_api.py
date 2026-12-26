@@ -36,6 +36,7 @@ def test_walk_in_is_confirmed_under_the_guest_name(api):
     client, post, desk, player = api
     assert post("", player, walk_in=GUEST).status_code == 403
     assert post("", desk, walk_in={"name": "  "}).status_code == 422
+    assert post("", desk, walk_in={**GUEST, "phone": "abc"}).status_code == 422
     created = post("", desk, walk_in=GUEST)
     assert created.status_code == 201, created.text
     assert (created.json()["status"], created.json()["user_name"]) == ("CONFIRMED", "Anh Nam")

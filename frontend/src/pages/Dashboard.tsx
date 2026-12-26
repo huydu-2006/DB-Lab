@@ -46,6 +46,7 @@ import {
   applyOfflineUpdateField,
   buildStandardPriceRules,
   evaluateOfflineSlotPrices,
+  offlineFieldToPitch,
   pitchToApiField,
 } from '../lib/management'
 import {
@@ -428,7 +429,7 @@ function Dashboard({
   const nowHour = nowHourIn(APP_TIME_ZONE)
   const dates = useMemo(() => bookingDates(today), [today])
   const offlineActivePitches = useMemo(
-    () => offlineFields.filter((field) => field.status === 'ACTIVE').map(apiFieldToPitch),
+    () => offlineFields.filter((field) => field.status === 'ACTIVE').map(offlineFieldToPitch),
     [offlineFields],
   )
   const activePitches = liveFields.length > 0 ? livePitches : offlineActivePitches

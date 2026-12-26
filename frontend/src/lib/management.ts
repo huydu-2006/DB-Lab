@@ -1,3 +1,4 @@
+import { apiFieldToPitch } from './api'
 import type {
   ApiAmenityCode,
   ApiBooking,
@@ -12,7 +13,9 @@ import type {
   ApiProfileUpdateInput,
   ApiSurfaceCode,
 } from './api'
+import { phoneError } from './auth'
 import { SLOT_MINUTES, buildSlots } from './booking'
+import { pitches } from './data'
 import { fromDecimalHours, toDecimalHours } from './format'
 import type { Amenity, Pitch, PitchType, Surface } from './types'
 
@@ -143,6 +146,12 @@ export function pitchToApiField(pitch: Pitch): ApiField {
     closeAt: pitch.closeAt,
     status: 'ACTIVE',
   }
+}
+
+/** Offline courts keep the catalogue's sample busy slots, which ApiField cannot carry. */
+export function offlineFieldToPitch(field: ApiField): Pitch {
+  const sample = pitches.find((pitch) => pitch.id === field.id)
+  return { ...apiFieldToPitch(field), takenSlots: sample?.takenSlots ?? [] }
 }
 
 export type FieldDraft = {
@@ -467,9 +476,8 @@ export function validateProfileDraft(draft: {
     return { error: 'Full name must be 150 characters or fewer.' }
   }
   const phone = draft.phone.trim()
-  if (phone.length > 20) {
-    return { error: 'Phone number must be 20 characters or fewer.' }
-  }
+  const invalidPhone = phoneError(phone)
+  if (invalidPhone) return { error: invalidPhone }
   const teamName = draft.teamName.trim()
   if (teamName.length > 150) {
     return { error: 'Team name must be 150 characters or fewer.' }

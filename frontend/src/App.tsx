@@ -9,9 +9,17 @@ import {
   type AuthUser,
 } from './lib/api'
 
-function App({ signOut }: { signOut?: () => void }) {
+function App({
+  signOut,
+  clerkFailed = false,
+}: {
+  signOut?: () => void
+  clerkFailed?: boolean
+}) {
   // Lazy init restores the session-scoped token after a page refresh.
-  const [session, setSession] = useState<AuthSession | null>(() => signOut ? null : restoreSession())
+  const [session, setSession] = useState<AuthSession | null>(() =>
+    signOut || clerkFailed ? null : restoreSession(),
+  )
 
   const handleLogin = useCallback((next: AuthSession) => {
     setSession(next)
@@ -38,7 +46,7 @@ function App({ signOut }: { signOut?: () => void }) {
   return session ? (
     <Dashboard onLogout={handleLogout} onUpdateUser={handleUpdateUser} session={session} />
   ) : (
-    <Login onLogin={handleLogin} />
+    <Login onLogin={handleLogin} clerkFailed={clerkFailed} />
   )
 }
 

@@ -98,7 +98,7 @@ All UNIQUE keys are backed by indexes automatically; CHECK-constrained `NVARCHAR
 | View | Feeds |
 |---|---|
 | `vw_revenue_daily` | Revenue by date/pitch/field type (PAID payments only). |
-| `vw_field_utilization` | Occupancy % — booked hours ÷ opening hours per field per day. |
+| `vw_field_utilization` | Occupancy % — booked hours ÷ opening hours per field per day. Only days with bookings have a row, so `GET /api/reports/revenue` divides by the whole period. |
 | `vw_customer_stats` | Top customers, lifetime value (excludes `CANCELLED` and `NO_SHOW`), cancellation & no-show counts. |
 
 Views are pure aggregate read models with no security/ownership filtering — the backend's Admin RBAC guards `GET /api/reports/*` access.
