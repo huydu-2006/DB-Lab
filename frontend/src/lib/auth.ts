@@ -8,6 +8,18 @@ import type { Credentials } from './types'
 export const DEMO_EMAIL = 'manager@bk88.vn'
 export const DEMO_PASSWORD = 'matchday'
 
+// 8 to 15 digits, optional leading +, single space/dot/dash separators.
+// Keep in step with PhoneStr in backend/app/core/validation.py.
+const PHONE_RE = /^\+?[0-9]([ .-]?[0-9]){7,14}$/
+
+/** Why an optional phone number is refused, or null when it is blank or valid. */
+export function phoneError(phone: string): string | null {
+  const trimmed = phone.trim()
+  if (trimmed === '') return null
+  if (trimmed.length > 20) return 'Phone number must be 20 characters or fewer.'
+  return PHONE_RE.test(trimmed) ? null : 'Enter a valid phone number, for example 0901234567.'
+}
+
 export type Errors = Partial<
   Record<'email' | 'password' | 'name' | 'form', string>
 >

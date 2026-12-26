@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError, ProgrammingError, SQLAlchemyError
 
 from app.core.clock import now_vn
 from app.core.security import get_current_user
+from app.core.validation import PhoneStr
 from app.db.scheduling import (
     MAX_BOOKING_MINUTES,
     MIN_BOOKING_MINUTES,
@@ -44,7 +45,7 @@ BOOKING_WINDOW_DAYS = 14
 class WalkInIn(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=150)
-    phone: str | None = Field(default=None, max_length=20)
+    phone: PhoneStr | None = None
 
 
 class BookingCreateIn(BaseModel):

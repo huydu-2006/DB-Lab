@@ -10,6 +10,7 @@ import {
   extractCourtNumber,
   formatCourtName,
   nextCourtNumber,
+  offlineFieldToPitch,
   pitchToApiField,
   validateFieldDraft,
   validatePricingRules,
@@ -250,5 +251,24 @@ describe('validateProfileDraft', () => {
           teamName: '',
         }),
     ).toBe(true)
+  })
+
+  it('refuses text that is not a phone number', () => {
+    const refused = (phone: string) =>
+      'error' in validateProfileDraft({ fullName: 'Ron Smith', phone, teamName: '' })
+    expect(['abc', '1234567', '+', '0901 abc 567', '09--01234567'].map(refused)).toEqual(
+      Array(5).fill(true),
+    )
+    expect(['', '0901234567', '+84 901 234 567', '0901.234.567'].map(refused)).toEqual(
+      Array(4).fill(false),
+    )
+  })
+})
+
+describe('offlineFieldToPitch', () => {
+  it('keeps the sample bookings of catalogue courts and starts new courts empty', () => {
+    expect(pitches.map(pitchToApiField).map(offlineFieldToPitch)).toEqual(pitches)
+    const added = { ...pitchToApiField(pitches[0]), id: 99 }
+    expect(offlineFieldToPitch(added).takenSlots).toEqual([])
   })
 })

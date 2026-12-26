@@ -227,7 +227,7 @@ export function samplePeriodReport(
 
   const revenueByDay: { date: string; revenue: number }[] = []
   const byField = new Map<number, { revenue: number; paid: number }>()
-  const utilByField = new Map<number, { pctSum: number; activeDays: number; bookedHours: number }>()
+  const utilByField = new Map<number, { pctSum: number; bookedHours: number }>()
   const byCustomer = new Map<number, ApiReport['top_customers'][number]>()
   const statusCounts: Record<string, number> = {}
   let totalRevenue = 0
@@ -297,9 +297,8 @@ export function samplePeriodReport(
     for (const [fieldId, hours] of dayHoursByField) {
       const openHours = pitchOpenHours.get(fieldId) ?? 16
       const pct = Math.min(100, (hours / openHours) * 100)
-      const entry = utilByField.get(fieldId) ?? { pctSum: 0, activeDays: 0, bookedHours: 0 }
+      const entry = utilByField.get(fieldId) ?? { pctSum: 0, bookedHours: 0 }
       entry.pctSum += pct
-      entry.activeDays += 1
       entry.bookedHours += hours
       utilByField.set(fieldId, entry)
     }
@@ -323,10 +322,8 @@ export function samplePeriodReport(
     utilization: pitches
       .map((pitch) => {
         const stats = utilByField.get(pitch.id)
-        const avgPct =
-          stats && stats.activeDays > 0
-            ? Math.round((stats.pctSum / stats.activeDays) * 100) / 100
-            : 0
+        // Like the API: days without a booking count as 0%, and idle courts stay listed.
+        const avgPct = Math.round(((stats?.pctSum ?? 0) / span) * 100) / 100
         return {
           field_id: pitch.id,
           name: pitch.name,
@@ -334,7 +331,6 @@ export function samplePeriodReport(
           booked_hours: Math.round((stats?.bookedHours ?? 0) * 10) / 10,
         }
       })
-      .filter((entry) => entry.booked_hours > 0)
       .sort((a, b) => b.avg_utilization_pct - a.avg_utilization_pct),
     top_customers: [...byCustomer.values()]
       .sort((a, b) => b.lifetime_value - a.lifetime_value)

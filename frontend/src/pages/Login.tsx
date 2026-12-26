@@ -38,7 +38,14 @@ const ClerkAuth = lazy(() =>
   import('../components/ClerkAuth').then((module) => ({ default: module.ClerkAuth })),
 )
 
-function Login({ onLogin }: { onLogin: (session: AuthSession) => void }) {
+function Login({
+  onLogin,
+  clerkFailed = false,
+}: {
+  onLogin: (session: AuthSession) => void
+  clerkFailed?: boolean
+}) {
+  if (clerkFailed) return <ClerkUnavailable onLogin={onLogin} />
   if (clerkKey) {
     return (
       <LoginSpread>
@@ -51,6 +58,37 @@ function Login({ onLogin }: { onLogin: (session: AuthSession) => void }) {
     )
   }
   return <DevLogin onLogin={onLogin} />
+}
+
+/** Clerk could not be loaded, usually because there is no internet: the demo still opens. */
+function ClerkUnavailable({ onLogin }: { onLogin: (session: AuthSession) => void }) {
+  return (
+    <LoginSpread>
+      <div className="p-6 md:p-8">
+        <h1 className="font-display text-3xl text-ink">Sign-in is unavailable</h1>
+        <p role="alert" className="mt-2 text-sm leading-relaxed text-ink-muted">
+          The sign-in service could not be reached. Check your internet connection and try again,
+          or open the offline demo with sample data.
+        </p>
+        <div className="mt-6 flex flex-col gap-3">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className={buttonClass('primary', 'lg')}
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            onClick={() => onLogin({ token: 'demo', user: demoUser() })}
+            className={buttonClass('secondary', 'lg')}
+          >
+            Open offline demo
+          </button>
+        </div>
+      </div>
+    </LoginSpread>
+  )
 }
 
 /** The login page around the form: brand panel on the left, bordered plate on the right. */
@@ -336,7 +374,7 @@ function DevLogin({ onLogin }: { onLogin: (session: AuthSession) => void }) {
   )
 }
 
-/** Offline demo session used when the API backend is unreachable. */
+/** Offline demo session used when the API backend or Clerk is unreachable. */
 function demoUser(): AuthSession['user'] {
   return {
     user_id: 0,

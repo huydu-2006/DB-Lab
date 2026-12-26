@@ -199,3 +199,16 @@ def test_patch_me_rejects_duplicate_phone_and_invalid_payloads(client):
     assert client.patch(
         "/api/auth/me", headers=headers, json={"phone": "0909999999"}
     ).status_code == 409
+
+
+def test_phone_must_look_like_a_phone_number(client):
+    headers = auth_header(register(client)["token"])
+
+    def patch(phone):
+        return client.patch("/api/auth/me", headers=headers, json={"phone": phone}).status_code
+
+    assert [patch(p) for p in ("abc", "1234567", "0901 abc 567", "0" * 16)] == [422] * 4
+    assert [patch(p) for p in ("0901234567", "+84 901 234 567", "0901.234.567")] == [200] * 3
+    assert client.post("/api/auth/dev/register", json={
+        "email": "bad@bk88.vn", "full_name": "Bad", "phone": "abc",
+    }).status_code == 422

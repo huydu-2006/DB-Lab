@@ -414,7 +414,7 @@ export function AdminAnalyticsPanel({
                     </div>
                   ))}
                 </div>
-              ) : report.utilization.length === 0 ? (
+              ) : report.utilization.every((court) => court.booked_hours === 0) ? (
                 <p className="py-10 text-center font-serif text-sm italic text-ink-muted">
                   No confirmed or completed bookings in the last {period} days.
                 </p>
@@ -459,7 +459,7 @@ export function AdminAnalyticsPanel({
             </div>
 
             <p className="mt-3 text-xs text-ink-muted">
-              Average share of opening hours booked across confirmed and completed matches.
+              Share of opening hours booked over the whole period, counting confirmed and completed matches.
             </p>
           </div>
         </section>

@@ -259,7 +259,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/sync` | Sync authenticated Clerk / Google OAuth user into the SQL Server `USERS` table | Authenticated |
 | `GET` | `/api/auth/me` | Get current user profile and DB role (`CUSTOMER`/`ADMIN`) | Authenticated |
-| `PATCH` | `/api/auth/me` | Update current user's full name, phone, or team name (409 on duplicate phone) | Authenticated |
+| `PATCH` | `/api/auth/me` | Update current user's full name, phone, or team name (409 on duplicate phone, 422 when it is not a phone number) | Authenticated |
 | `POST` | `/api/auth/dev/register`, `/api/auth/dev/login` | Sign up / sign in without Clerk. Only mounted in dev-fallback mode | Public |
 | `GET` | `/api/fields` | List all pitches with filtering by type/status | Public |
 | `GET` | `/api/fields/availability?date=` | Free/total slot counts for every active pitch on a date | Public |

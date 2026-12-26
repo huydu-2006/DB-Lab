@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-22 (branch `feat/pitch-pricing-profile`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-26 (branch `fix/e2e-findings`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -10,7 +10,7 @@ Last checked: 2026-12-22 (branch `feat/pitch-pricing-profile`). Read this before
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, header `ProfileModal` (desktop & mobile), My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, `PitchManagementPanel`, `PricingRulesModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-22): backend 98 passed (0 skipped, SQL Server); frontend 147 passed, lint and build clean.
+Last full check (2026-12-26): backend 100 passed (0 skipped, SQL Server); frontend 149 passed, lint and build clean.
 
 ## Incomplete features & agreed scope changes (To Do)
 
@@ -34,6 +34,14 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-26 · Fixes from a full browser test (branch `fix/e2e-findings`)
+
+- Clerk not loading (no internet) left a blank page. It now shows `Loading sign-in…`, then after about 15s (Clerk's own timeout) `Sign-in is unavailable` with `Try again` and `Open offline demo`.
+- Offline demo had lost its sample bookings since `9265234`: `offlineFieldToPitch` (`lib/management.ts`) restores the catalogue's `takenSlots`.
+- Court utilization counted future matches and averaged only days with bookings. It now covers the chosen period, with idle days and courts as 0%, in the API and in `samplePeriodReport`.
+- Phone numbers are validated on both sides (`PhoneStr` in `core/validation.py`, `phoneError` in `lib/auth.ts`) for profile, dev sign-up and walk-in. Rows already in the database are not changed.
+- Checked: pytest, vitest, ESLint, build, and Chromium against a scratch SQL Server database (all four fixes; the Clerk page also at 390px). Not checked: a Clerk outage that starts after sign-in.
 
 ### 2026-12-25 · Clerk form inside the login page (branch `feat/clerk-login-spread`)
 
@@ -79,9 +87,3 @@ Newest first.
 - Fixed post-refund deposit parity: `canRequestDeposit` (`lib/bookingEdits.ts`) and `applyOfflinePayment` (`lib/payments.ts`) now allow requesting a new deposit once a prior deposit has been fully refunded (`net paid === 0`), matching `POST /api/payments` (PR #25).
 - Fixed post-match customer extras parity: added `canCustomerAddBookingServices` (`lib/bookingEdits.ts`) and wired it in `MyBookings.tsx` + offline `Dashboard.tsx` so `Add extras` is hidden/rejected for customers once a match ends (Admin can still add extras via `BookingExtrasModal`).
 - Checked: backend pytest 95/95 (0 skipped, SQL Server), frontend vitest 127/127, ESLint, Vite build, `DESIGN.md` tokens-only check, and full live Chrome walkthrough at `1440×900` & `390×844` covering PR 1 (book → deposit request → confirm → settle remainder → Admin refund), PR 2 (duplicate-hiding extras + live post-refund repeat deposit), PR 3 (7/30/90-day SVG/CSS charts), and PR 4 (409 maintenance-onto-booking conflict + customer slot reason + cleanup). Not checked: offline demo mode in the browser (covered by unit tests).
-
-### 2026-12-22 · Admin desk search, past dates & walk-in booking (branch `feat/admin-desk-walkin`)
-
-- Backend: added optional `include_running=true` on `GET /api/fields/{id}/availability` (`scheduling.py`, `fields.py`) so walk-in desk booking exposes the slot currently in progress (matching `POST /api/bookings` walk-in rules).
-- Frontend: replaced the Admin 14-day dropdown with a native `<input type="date">` + `Today` reset so past dates can be inspected; added desk search (guest name, phone digits, `BK-xxxx` serial, court, date) with cross-date `Show all dates` hint; built `WalkInBookingModal` (`New walk-in`, immediately confirmed, `Walk-in` badge + phone on rows, shortcuts to `Record payment` / `Add extras`) plus offline support in `lib/desk.ts` and `lib/sampleAdmin.ts` (excluding walk-ins from `top_customers`).
-- Checked: backend pytest 95/95 (0 skipped, SQL Server), frontend vitest 126/126, ESLint, Vite build, `DESIGN.md` tokens-only check, and live Chrome walkthrough at `1440×900` & `390×844` (past dates, walk-in create + running slot + payment shortcut, search, isolation from `My bookings`, mobile layout). Not checked: offline demo mode in the browser (covered by unit tests).

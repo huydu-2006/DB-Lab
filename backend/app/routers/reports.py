@@ -68,12 +68,19 @@ async def revenue_report(
             }
             for r in conn.execute(
                 text(
-                    "SELECT field_id, field_name, AVG(utilization_pct) AS avg_utilization_pct, "
-                    "       SUM(booked_hours) AS booked_hours "
-                    "FROM vw_field_utilization WHERE booking_date >= :from_date "
-                    "GROUP BY field_id, field_name ORDER BY avg_utilization_pct DESC"
+                    # The view has rows only for days with bookings, so divide by the
+                    # whole period and keep idle courts: both count as 0%.
+                    "SELECT f.field_id, f.name AS field_name, "
+                    "       COALESCE(SUM(u.utilization_pct), 0) / :days AS avg_utilization_pct, "
+                    "       COALESCE(SUM(u.booked_hours), 0) AS booked_hours "
+                    "FROM FIELDS f LEFT JOIN vw_field_utilization u "
+                    "  ON u.field_id = f.field_id "
+                    " AND u.booking_date BETWEEN :from_date AND :to_date "
+                    "WHERE f.status = 'ACTIVE' OR u.field_id IS NOT NULL "
+                    "GROUP BY f.field_id, f.name "
+                    "ORDER BY avg_utilization_pct DESC, f.field_id"
                 ),
-                {"from_date": from_date},
+                {"from_date": from_date, "to_date": to_date, "days": days},
             ).mappings()
         ]
 
