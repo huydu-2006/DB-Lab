@@ -40,7 +40,7 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 | **Backend (`backend/`)** | **Implemented** — auth, fields, pricing, maintenance, bookings, payments and reports API over SQL Server | `backend/app/`, `backend/sql/` |
 
 **Built:**
-- Sign-in & profile: dev-fallback (Clerk not switched on yet), plus profile editing (`PATCH /api/auth/me`) for full name, phone number, and team name.
+- Sign-in & profile: Clerk (email/password or Google) when its keys are configured, or the local dev-fallback when Clerk is off and `DEV_AUTH_ENABLED=true`, plus profile editing (`PATCH /api/auth/me`) for full name, phone number, and team name.
 - Browsing pitches, with filters for price and for pitches that still have free slots.
 - Free times by date.
 - Booking a pitch with services and a deposit request (with follow-up recovery in "My bookings" if extras or deposit fail).
