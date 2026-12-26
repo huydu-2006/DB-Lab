@@ -62,10 +62,6 @@ Elsewhere:
 
 `ROLLBACK` inside an AFTER trigger voids the **whole transaction**, not just the statement (unlike MySQL SIGNAL). Application code must therefore treat an overlap error as a transaction-abort: re-begin, re-check, retry. The pytest suite and trigger smoke checks run each scenario in a fresh transaction for exactly this reason.
 
-### Recurring bookings
-
-`POST /api/bookings/recurring` expands a weekly reservation **in the application** into individual `BOOKINGS` rows inside one transaction, so each row gets its own price and its own trigger-validated slot, and one conflict cancels all weeks. No recurrence metadata is stored; a `recurrence` behavioural field was judged out of scope for the fixed 8-table design.
-
 ### Walk-in bookings
 
 `BOOKINGS.walk_in_name` / `walk_in_phone` hold a guest without an account, because `USERS` requires a sign-in identity and an email. `user_id` is then the person at the desk, and `vw_customer_stats` skips these rows.

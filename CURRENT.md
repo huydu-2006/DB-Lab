@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-26 (branch `fix/e2e-findings`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-26 (branch `chore/drop-unbuilt-features`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -10,11 +10,7 @@ Last checked: 2026-12-26 (branch `fix/e2e-findings`). Read this before starting 
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, header `ProfileModal` (desktop & mobile), My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, `PitchManagementPanel`, `PricingRulesModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-26): backend 100 passed (0 skipped, SQL Server); frontend 149 passed, lint and build clean.
-
-## Incomplete features & agreed scope changes (To Do)
-
-1. **Remaining UI (`SPEC.md` §2):** weekly recurring bookings. The API exists (`SPEC.md` §5).
+Last full check (2026-12-26): backend 99 passed (0 skipped, SQL Server); frontend 149 passed, lint and build clean.
 
 ## Known issues & bugs
 
@@ -34,6 +30,12 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-26 · Scope cut: weekly bookings, promotions, heatmap (branch `chore/drop-unbuilt-features`)
+
+- The three features that never reached the UI are out of `SPEC.md`. `POST /api/bookings/recurring` and its tests are removed; nothing in the frontend called it. No schema change. Do not add them back unless the user asks.
+- `test_desk_and_recurring_api.py` is now `test_desk_api.py`, with a new test for the 14-day booking window (only the weekly tests covered it).
+- Checked: pytest 99/99 on SQL Server. The frontend is unchanged, so its checks were not re-run.
 
 ### 2026-12-26 · Fixes from a full browser test (branch `fix/e2e-findings`)
 
