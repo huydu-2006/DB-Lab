@@ -47,8 +47,6 @@ The repository is structured as a monorepo with `frontend/` and `backend/` direc
 - The "My bookings" list: cancelling a booking, adding matchday extras to `PENDING`/`CONFIRMED` bookings, sending or retrying a deposit request, seeing `Deposit pending` / paid status, inspecting payment history, and viewing/printing live invoices and receipts (`Invoice`).
 - The admin tab: a booking table with status changes, search by guest/phone/serial/court, any-date lookup (including past dates), walk-in desk booking (`New walk-in`, immediately confirmed and allowing the running slot), post-booking extras management (`Extras`), per-booking payment ledger (`Confirm deposit`, `Record payment`, and Admin-only `Refund` with confirmation), and printable invoices/receipts (`Invoice`), plus a 7/30/90-day analytics view with daily revenue (`vw_revenue_daily`) and court utilization (`vw_field_utilization`) charts, maintenance schedule management (blocking bookings in both directions and showing reasons to players), court and weekly pricing management (`Courts & pricing` + `PricingRulesModal` with overlap validation), top pitches and top customers (ADMIN only).
 
-**In this spec but not in the UI yet:** weekly recurring bookings, promotions, and an occupancy heatmap. The API for weekly bookings already exists (section 5).
-
 ### 2.1 Operating Context
 - A booking starts on any quarter hour and lasts 1 to 3 hours in 15-minute steps, priced by the minute at each rate. A free gap under 1 hour cannot be booked and is not shown as free. Pitches open from about 06:00 to 23:00. "Today" follows `Asia/Ho_Chi_Minh` time.
 - Payments are only recorded; they do not go through a payment gateway. A customer can pay a 30% deposit first and the rest later.
@@ -64,7 +62,7 @@ This section is the target. What is built today is listed in section 2.
 
 ### 3.1 User Roles
 1. **Customer (Player / Team Captain):** A player or team captain in Hanoi who plays at BK-88 Arena. Registers an account, compares the venue's courts, searches available courts by date/time/type, creates and cancels bookings, adds extra services (ball, bibs, water, referee), pays a deposit, and views booking/payment history.
-2. **Administrator (Stadium Owner / Manager):** The owner or manager of BK-88 Arena. Runs the day (match schedule, check-in, walk-in bookings, extras, payments, booking statuses) and manages the court inventory, maintenance windows, pricing tiers, promotions, and financial/occupancy analytics: revenue, and the pitches and customers that bring in the most.
+2. **Administrator (Stadium Owner / Manager):** The owner or manager of BK-88 Arena. Runs the day (match schedule, check-in, walk-in bookings, extras, payments, booking statuses) and manages the court inventory, maintenance windows, pricing tiers, and financial/occupancy analytics: revenue, and the pitches and customers that bring in the most.
 
 Use cases available in the app today (source: [docs/use-case.puml](docs/use-case.puml)):
 
@@ -83,7 +81,7 @@ Use cases available in the app today (source: [docs/use-case.puml](docs/use-case
 
 #### C. Real-Time Booking & Scheduling Engine
 - Interactive timetable showing free, reserved, and maintenance slots per pitch and date.
-- Single-match and recurring (weekly) booking creation.
+- Single-match booking creation.
 - Automatic price calculation combining base slot rate + duration + add-on services.
 - Concurrency-safe booking validation (preventing overlapping reservations for the same pitch).
 - Booking lifecycle transitions: `PENDING` → `CONFIRMED` → `COMPLETED` (or `CANCELLED` / `NO_SHOW`).
@@ -99,7 +97,7 @@ Use cases available in the app today (source: [docs/use-case.puml](docs/use-case
 
 #### F. Analytics & Reporting (Database Lab Focus)
 - Daily/monthly revenue breakdown by pitch and field type.
-- Peak-hour utilization rate and occupancy heatmaps.
+- Court utilization rate.
 - Top customers and cancellation/no-show statistics.
 
 ---
@@ -273,7 +271,6 @@ flowchart LR
 | `DELETE` | `/api/maintenance/{id}` | Remove a maintenance window | Admin |
 | `GET` | `/api/services` | List active add-on services | Public |
 | `POST` | `/api/bookings` | Create a new field reservation (transactional). `walk_in: {name, phone}` records a confirmed desk booking for a guest | Authenticated; `walk_in` Admin |
-| `POST` | `/api/bookings/recurring` | Book the same slot for `weeks` (2–12) weeks, all or none. Customers stay inside the 14-day window | Authenticated |
 | `GET` | `/api/bookings/{id}/invoice` | Invoice data: customer, pitch, services, payments, balance due | Owner / Admin |
 | `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Admin only) | Authenticated |
 | `PATCH` | `/api/bookings/{id}/status` | Confirm, complete, mark no-show, or cancel a booking | Admin; owners can only cancel their own |

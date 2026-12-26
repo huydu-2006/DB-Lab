@@ -1,13 +1,11 @@
-"""Walk-in bookings, weekly bookings and invoices."""
+"""Walk-in bookings and invoices."""
 
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import text
 
 from app.core.clock import APP_TIME_ZONE
 from app.db import scheduling
-from app.db.session import engine
 from app.routers import bookings
 from tests.test_booking_api import TOMORROW, auth, make_user, seeded  # noqa: F401 - fixture
 
@@ -25,11 +23,6 @@ def api(client, seeded):  # noqa: F811
             "start_time": "18:00", "duration_minutes": 60, **body})
 
     return client, post, desk, player
-
-
-def booking_count():
-    with engine.connect() as conn:
-        return conn.execute(text("SELECT COUNT(*) FROM BOOKINGS")).scalar()
 
 
 def test_walk_in_is_confirmed_under_the_guest_name(api):
@@ -80,27 +73,11 @@ def test_field_availability_include_running_for_walk_ins(api, seeded, monkeypatc
     assert next(s for s in after if s["start"] == "18:00")["state"] == "taken"
 
 
-def test_weekly_booking_limits_by_role(api):
-    _, post, desk, player = api
-    assert post("/recurring", player, weeks=3).status_code == 422
-    assert post("/recurring", desk, weeks=13).status_code == 422
-    assert booking_count() == 0
-    mine = post("/recurring", player, weeks=2)
-    assert mine.status_code == 201, mine.text
-    assert [b["booking_date"] for b in mine.json()] == [
-        (TOMORROW + timedelta(weeks=n)).isoformat() for n in range(2)]
-    team = post("/recurring", desk, weeks=12, start_time="20:00", walk_in=GUEST)
-    assert team.status_code == 201 and len(team.json()) == 12
-    assert {b["status"] for b in team.json()} == {"CONFIRMED"}
-
-
-def test_weekly_booking_is_all_or_nothing(api):
-    _, post, desk, player = api
-    third = (TOMORROW + timedelta(weeks=1)).isoformat()
-    assert post("", player, booking_date=third).status_code == 201
-    clash = post("/recurring", desk, weeks=4)
-    assert clash.status_code == 409 and clash.json()["detail"].startswith(third)
-    assert booking_count() == 1
+def test_booking_window_is_14_days(api):
+    _, post, _, player = api
+    for days, expected in ((12, 201), (13, 422)):
+        day = (TOMORROW + timedelta(days=days)).isoformat()
+        assert post("", player, booking_date=day).status_code == expected
 
 
 def test_invoice_adds_up_and_is_private(api, seeded):  # noqa: F811

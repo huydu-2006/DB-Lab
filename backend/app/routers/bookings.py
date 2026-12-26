@@ -64,10 +64,6 @@ class BookingCreateIn(BaseModel):
             )
 
 
-class RecurringCreateIn(BookingCreateIn):
-    weeks: int = Field(ge=2, le=12)
-
-
 class StatusUpdateIn(BaseModel):
     status: str = Field(pattern="^(PENDING|CONFIRMED|COMPLETED|CANCELLED|NO_SHOW)$")
 
@@ -147,20 +143,21 @@ def _load_services(conn, booking_id: int) -> list[dict]:
     ]
 
 
-def _check_start(day: date, start_time: str, *, walk_in: bool = False, any_date: bool = False) -> None:
-    """Reject past slots, and dates past the booking window unless any_date is set."""
+def _check_start(day: date, start_time: str, *, walk_in: bool = False) -> None:
+    """Reject past slots and dates past the booking window."""
     now = now_vn()
     start_at = datetime.combine(day, datetime.strptime(start_time, "%H:%M").time(), tzinfo=now.tzinfo)
     # Guests at the desk may take the slot that is running right now.
     earliest = now - timedelta(minutes=SLOT_MINUTES) if walk_in else now
-    too_late = not any_date and day >= now.date() + timedelta(days=BOOKING_WINDOW_DAYS)
+    too_late = day >= now.date() + timedelta(days=BOOKING_WINDOW_DAYS)
     if start_at < earliest or too_late:
         raise HTTPException(422,
                             detail="Choose a future slot within the next 14 calendar days")
 
 
-def _insert_booking(conn, payload: BookingCreateIn, day: date, user: dict) -> dict:
+def _insert_booking(conn, payload: BookingCreateIn, user: dict) -> dict:
     """Check, price and insert one booking inside the caller's transaction."""
+    day = payload.booking_date
     start = minutes_of(payload.start_time)
     end = start + payload.duration_minutes
     end_hhmm = f"{end // 60:02d}:{end % 60:02d}"
@@ -274,34 +271,7 @@ async def create_booking(
     _check_walk_in(payload, user)
     _check_start(payload.booking_date, payload.start_time, walk_in=payload.walk_in is not None)
     with engine.begin() as conn:
-        return _insert_booking(conn, payload, payload.booking_date, user)
-
-
-@router.post("/recurring", status_code=status.HTTP_201_CREATED)
-async def create_recurring_booking(
-    payload: RecurringCreateIn,
-    user: dict = Depends(get_current_user),
-) -> list[dict]:
-    """Book the same slot every week, all weeks or none.
-
-    Customers stay inside the 14-day window, so they get two weeks at most.
-    """
-    payload.validate_grid()
-    _check_walk_in(payload, user)
-    days = [payload.booking_date + timedelta(weeks=n) for n in range(payload.weeks)]
-    for n, day in enumerate(days):
-        _check_start(day, payload.start_time, walk_in=payload.walk_in is not None,
-                     any_date=n > 0 and user["role"] == "ADMIN")
-    with engine.begin() as conn:
-        bookings = []
-        for day in days:
-            try:
-                bookings.append(_insert_booking(conn, payload, day, user))
-            except HTTPException as exc:
-                if exc.status_code != status.HTTP_409_CONFLICT:
-                    raise
-                raise HTTPException(exc.status_code, detail=f"{day.isoformat()}: {exc.detail}") from exc
-        return bookings
+        return _insert_booking(conn, payload, user)
 
 
 @router.get("")
