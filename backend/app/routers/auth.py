@@ -98,8 +98,9 @@ def _upsert_from_claims(claims: dict) -> UserOut:
     """Insert or refresh the USERS row for the token's `sub`; return profile.
 
     Sign-up happens implicitly: the first sign-in with a new Clerk identity
-    creates the row with the CUSTOMER role; later sign-ins refresh profile
-    fields (name/email/phone can be edited on the Clerk side).
+    creates the row with the CUSTOMER role; later sign-ins refresh the email
+    and provider. Name and phone are edited in the app (PATCH /me), so a
+    sign-in only fills a phone that is missing.
     """
     clerk_user_id = str(claims["sub"])
     provider = derive_provider(claims)
@@ -127,12 +128,11 @@ def _upsert_from_claims(claims: dict) -> UserOut:
         else:
             conn.execute(
                 text(
-                    "UPDATE USERS SET full_name = :name, email = :email, "
-                    "       phone = COALESCE(:phone, phone), auth_provider = :provider "
+                    "UPDATE USERS SET email = :email, "
+                    "       phone = COALESCE(phone, :phone), auth_provider = :provider "
                     "WHERE clerk_user_id = :cid"
                 ),
                 {
-                    "name": full_name,
                     "email": email,
                     "phone": phone,
                     "provider": provider,

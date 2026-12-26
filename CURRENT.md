@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-27 (branch `feat/venues-3nf`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-27 (branch `fix/keep-profile-name`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -30,6 +30,11 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 
 Newest first.
 
+### 2026-12-27 · Profile edits survive sign-in; full browser walkthrough (branch `fix/keep-profile-name`)
+
+- `/api/auth/sync` no longer overwrites a name or phone edited in `ProfileModal`. Clerk sets the name on the first sign-in and fills a missing phone; the email still follows Clerk.
+- Checked: pytest 100/100, and the app in a browser on a scratch database: booking, deposit, extras, profile edit, settlement, receipt, walk-in, maintenance (refused on a clash), adding and editing a court, no sideways scroll at 390px. The receipt printed to PDF fits one A4 page. Not checked: this fix with a real Clerk account (the test sends the same kind of token), refunds, offline demo.
+
 ### 2026-12-27 · 3NF: `VENUES` and `FIELD_AMENITIES` (branch `feat/venues-3nf`)
 
 - Address, district and coordinates moved from `FIELDS` to `VENUES`; the comma-separated `amenities` became rows in `FIELD_AMENITIES`. `01_schema.sql` moves existing data, then drops the old columns. **After pulling, run `python -m app.db.init_db`**; older code does not run on the migrated database.
@@ -54,7 +59,6 @@ Newest first.
 
 - With a Clerk key set, the login page keeps its brand panel and plate (`LoginSpread` in `Login.tsx`) and shows Clerk's form restyled with our tokens. The local form is unchanged.
 - Replaced the deprecated `@clerk/clerk-react` 5 with `@clerk/react` 6: Clerk refuses sign-in from the old package. Run `npm install` and restart `npm run dev` after pulling.
-- Known gap: `/api/auth/sync` overwrites `full_name` with the Clerk name on each sign-in, so a name edited in `ProfileModal` does not last in Clerk mode.
 - Checked: vitest, ESLint, build, and Chrome at `1440×900` / `390×844` (Clerk sign-in, sign-up and field error; local form at desktop width). A real account signed in and synced into `USERS`. Not checked: email and Google sign-in separately, and the sync error state.
 
 ### 2026-12-22 · Court management, weekly pricing editor & user profile (branch `feat/pitch-pricing-profile`)
