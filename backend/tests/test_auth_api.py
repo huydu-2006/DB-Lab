@@ -4,8 +4,10 @@ These exercise the real database flow: register writes a row into USERS,
 login resolves it, sync upserts Clerk-style identities, /me reads the DB.
 """
 
+import jwt
 from sqlalchemy import text
 
+from app.core.config import settings
 from app.core.security import create_dev_token
 from app.db.session import engine
 
@@ -118,20 +120,23 @@ def test_sync_creates_user_on_first_sign_in(client):
     assert count["n"] == 1
 
 
-def test_sync_is_idempotent_and_refreshes_profile(client):
-    first = create_dev_token("user_u1", "u1@bk88.vn", "Old Name")
-    client.post("/api/auth/sync", headers=auth_header(first))
+def test_sync_is_idempotent_and_keeps_the_edited_profile(client):
+    def sync(email: str, phone: str) -> dict:
+        claims = jwt.decode(create_dev_token("user_u1", email, "Clerk Name"), options={"verify_signature": False})
+        token = jwt.encode({**claims, "phone_number": phone}, settings.dev_auth_secret, algorithm="HS256")
+        response = client.post("/api/auth/sync", headers=auth_header(token))
+        assert response.status_code == 200, response.text
+        return {**response.json(), "token": token}
 
-    second = create_dev_token("user_u1", "u1@bk88.vn", "New Name")
-    response = client.post("/api/auth/sync", headers=auth_header(second))
+    first = sync("old@bk88.vn", "0911111111")
+    assert (first["full_name"], first["phone"]) == ("Clerk Name", "0911111111")
+    client.patch("/api/auth/me", headers=auth_header(first["token"]),
+                 json={"full_name": "My Name", "phone": "0922222222"})
 
-    assert response.status_code == 200
-    assert response.json()["full_name"] == "New Name"
+    again = sync("new@bk88.vn", "0911111111")
+    assert (again["full_name"], again["phone"], again["email"]) == ("My Name", "0922222222", "new@bk88.vn")
     with engine.connect() as conn:
-        rows = conn.execute(
-            text("SELECT COUNT(*) AS n FROM USERS WHERE clerk_user_id = 'user_u1'")
-        ).mappings().one()
-    assert rows["n"] == 1, "sync must update, not duplicate"
+        assert conn.execute(text("SELECT COUNT(*) FROM USERS")).scalar() == 1, "sync must update, not duplicate"
 
 
 def test_sync_without_email_claim_is_rejected(client):
