@@ -45,9 +45,8 @@ def fetch_field(conn: Connection, field_id: int, *, lock: bool = False) -> dict 
     source = "FIELDS WITH (UPDLOCK, HOLDLOCK)" if lock else "FIELDS"
     row = conn.execute(
         text(
-            "SELECT field_id, name, address, district, field_type, surface_type, "
-            "       base_price_per_hour, rating, review_count, amenities, "
-            "       open_time, close_time, status "
+            "SELECT field_id, name, field_type, surface_type, base_price_per_hour, "
+            "       rating, review_count, open_time, close_time, status "
             f"FROM {source} WHERE field_id = :fid"
         ),
         {"fid": field_id},
@@ -57,7 +56,6 @@ def fetch_field(conn: Connection, field_id: int, *, lock: bool = False) -> dict 
     field = dict(row)
     field["open_time"] = _fmt_time(field["open_time"])
     field["close_time"] = _fmt_time(field["close_time"])
-    field["amenities"] = field["amenities"] or ""
     return field
 
 

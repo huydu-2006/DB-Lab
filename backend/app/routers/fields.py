@@ -27,13 +27,15 @@ AMENITIES = {
     "EQUIPMENT_HIRE": "Equipment hire",
     "FIRST_AID": "First aid",
 }
-# The one venue (SPEC 8.2): every court has this address.
-VENUE = {
-    "address": "A1 Lê Thanh Nghị, Bạch Mai, Hà Nội",
-    "district": "Bạch Mai",
-    "latitude": Decimal("21.002535"),
-    "longitude": Decimal("105.847123"),
-}
+FIELD_QUERY = (
+    "SELECT f.field_id, f.name, v.address, v.district, v.latitude, v.longitude, "
+    "       f.field_type, f.surface_type, f.base_price_per_hour, f.rating, f.review_count, "
+    "       (SELECT STRING_AGG(a.amenity, ',') FROM FIELD_AMENITIES a "
+    "         WHERE a.field_id = f.field_id) AS amenities, "
+    "       CONVERT(varchar(5), f.open_time, 108) AS open_time, "
+    "       CONVERT(varchar(5), f.close_time, 108) AS close_time, f.status "
+    "FROM FIELDS f JOIN VENUES v ON v.venue_id = f.venue_id "
+)
 
 CourtName = Annotated[str, Field(pattern=r"^BK-88 Arena – Court [1-9]\d{0,3}$")]
 GridTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):(00|30)$")]
@@ -82,6 +84,7 @@ class PriceRuleIn(BaseModel):
 
 
 def _field_payload(row: dict) -> dict:
+    amenities = (row["amenities"] or "").split(",")
     return {
         "id": row["field_id"],
         "name": row["name"],
@@ -101,11 +104,7 @@ def _field_payload(row: dict) -> dict:
         "basePricePerHour": float(row["base_price_per_hour"]),
         "rating": float(row["rating"]),
         "reviews": int(row["review_count"]),
-        "amenities": [
-            AMENITIES[token.strip()]
-            for token in (row["amenities"] or "").split(",")
-            if token.strip()
-        ],
+        "amenities": [label for code, label in AMENITIES.items() if code in amenities],
         "openAt": row["open_time"],
         "closeAt": row["close_time"],
         "status": row["status"],
@@ -119,13 +118,8 @@ async def list_fields(
 ) -> list[dict]:
     """List pitches with optional type/status filters (public)."""
     query = (
-        "SELECT field_id, name, address, district, latitude, longitude, "
-        "       field_type, surface_type, "
-        "       base_price_per_hour, rating, review_count, amenities, "
-        "       CONVERT(varchar(5), open_time, 108) AS open_time, "
-        "       CONVERT(varchar(5), close_time, 108) AS close_time, status "
-        "FROM FIELDS WHERE (:t IS NULL OR field_type = :t) "
-        "  AND (:s IS NULL OR status = :s) ORDER BY field_id"
+        FIELD_QUERY + "WHERE (:t IS NULL OR f.field_type = :t) "
+        "  AND (:s IS NULL OR f.status = :s) ORDER BY f.field_id"
     )
     params = {"t": field_type, "s": status_filter}
     with engine.connect() as conn:
@@ -182,10 +176,18 @@ async def field_availability(
 
 def _load_field(conn, field_id: int) -> dict:
     row = conn.execute(
-        text("SELECT * FROM FIELDS WHERE field_id = :fid"), {"fid": field_id}
+        text(FIELD_QUERY + "WHERE f.field_id = :fid"), {"fid": field_id}
     ).mappings().one()
-    times = {key: row[key].strftime("%H:%M") for key in ("open_time", "close_time")}
-    return _field_payload({**row, **times})
+    return _field_payload(dict(row))
+
+
+def _set_amenities(conn, field_id: int, amenities: list[str]) -> None:
+    conn.execute(text("DELETE FROM FIELD_AMENITIES WHERE field_id = :fid"), {"fid": field_id})
+    for amenity in set(amenities):
+        conn.execute(
+            text("INSERT INTO FIELD_AMENITIES (field_id, amenity) VALUES (:fid, :amenity)"),
+            {"fid": field_id, "amenity": amenity},
+        )
 
 
 def _name_conflict(exc: IntegrityError) -> HTTPException:
@@ -201,9 +203,13 @@ async def create_field(
     """Add a court with the venue's address and the standard price tiers."""
     if payload.close_time <= payload.open_time:
         raise HTTPException(422, detail="close_time must be after open_time")
-    values = {**payload.model_dump(), **VENUE, "amenities": ",".join(dict.fromkeys(payload.amenities))}
+    values = payload.model_dump(exclude={"amenities"})
     try:
         with engine.begin() as conn:
+            # The app serves one venue (SPEC 8.2), created by 02_seed.sql.
+            values["venue_id"] = conn.execute(
+                text("SELECT TOP 1 venue_id FROM VENUES ORDER BY venue_id")
+            ).scalar_one()
             field_id = conn.execute(
                 text(
                     f"INSERT INTO FIELDS ({', '.join(values)}) OUTPUT INSERTED.field_id "
@@ -211,6 +217,7 @@ async def create_field(
                 ),
                 values,
             ).scalar_one()
+            _set_amenities(conn, field_id, payload.amenities)
             # Same tiers as 02_seed.sql: prime from 17:00 (+15%, weekend +25%), weekend day +10%.
             conn.execute(
                 text(
@@ -241,8 +248,7 @@ async def update_field(
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(422, detail="Send at least one field to change")
-    if "amenities" in changes:
-        changes["amenities"] = ",".join(dict.fromkeys(changes["amenities"]))
+    amenities = changes.pop("amenities", None)
     try:
         with engine.begin() as conn:
             current = fetch_field(conn, field_id, lock=True)
@@ -267,10 +273,13 @@ async def update_field(
                     status.HTTP_409_CONFLICT,
                     detail=f"{stranded} upcoming booking(s) on this pitch conflict with the change; cancel them first",
                 )
-            conn.execute(
-                text(f"UPDATE FIELDS SET {', '.join(f'{key} = :{key}' for key in changes)} WHERE field_id = :fid"),
-                {**changes, "fid": field_id},
-            )
+            if amenities is not None:
+                _set_amenities(conn, field_id, amenities)
+            if changes:
+                conn.execute(
+                    text(f"UPDATE FIELDS SET {', '.join(f'{key} = :{key}' for key in changes)} WHERE field_id = :fid"),
+                    {**changes, "fid": field_id},
+                )
             old, new = current["base_price_per_hour"], after["base_price_per_hour"]
             if new != old and old > 0:
                 conn.execute(

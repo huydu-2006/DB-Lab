@@ -5,7 +5,7 @@
 -- Translation notes from the previous MySQL 8.0 version:
 --   * ENUM columns   -> NVARCHAR + CHECK (col IN (...)) domain constraints.
 --   * AUTO_INCREMENT -> IDENTITY(1,1).
---   * SET amenities  -> comma-separated NVARCHAR with a character-class CHECK.
+--   * SET amenities  -> FIELD_AMENITIES, one row per pitch and amenity.
 --   * Generated cols  -> computed columns PERSISTED (same invariant purpose).
 --   * BEFORE INSERT/UPDATE overlap triggers (SIGNAL SQLSTATE '45000')
 --                     -> AFTER INSERT/UPDATE triggers (ROLLBACK + THROW 50001).
@@ -57,56 +57,117 @@ CREATE UNIQUE INDEX UQ_USERS_phone ON dbo.USERS (phone) WHERE phone IS NOT NULL;
 GO
 
 -- ----------------------------------------------------------------------------
--- 2. FIELDS — pitch inventory (columns mirror the frontend Pitch model)
+-- 2. VENUES — one row per address. District and coordinates depend on the
+--    address, not on the pitch, so FIELDS only references the venue (3NF).
+-- ----------------------------------------------------------------------------
+IF OBJECT_ID(N'dbo.VENUES', N'U') IS NULL
+CREATE TABLE dbo.VENUES (
+  venue_id   INT IDENTITY(1,1),
+  address    NVARCHAR(255)  NOT NULL,
+  district   NVARCHAR(80)   NOT NULL,
+  -- WGS-84, so any map provider can use them; NULL = search by address text.
+  latitude   DECIMAL(9, 6)  NULL,
+  longitude  DECIMAL(9, 6)  NULL,
+  created_at DATETIME2      NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
+  CONSTRAINT PK_VENUES PRIMARY KEY (venue_id),
+  CONSTRAINT UQ_VENUES_address UNIQUE (address)
+);
+GO
+
+-- ----------------------------------------------------------------------------
+-- 3. FIELDS — pitch inventory
 -- ----------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.FIELDS', N'U') IS NULL
 CREATE TABLE dbo.FIELDS (
   field_id            INT IDENTITY(1,1),
+  venue_id            INT              NOT NULL,
   name                NVARCHAR(120)    NOT NULL,
-  address             NVARCHAR(255)    NOT NULL,
-  district            NVARCHAR(80)     NOT NULL,
-  -- Provider-agnostic geolocation (WGS-84). The app currently renders a plain
-  -- Google Maps search link; coordinates let any future map provider / embed
-  -- / navigation deep-link consume the same data without a schema change.
-  latitude            DECIMAL(9, 6)    NULL,
-  longitude           DECIMAL(9, 6)    NULL,
   field_type          NVARCHAR(5)      NOT NULL,
   surface_type        NVARCHAR(20)     NOT NULL,
   base_price_per_hour DECIMAL(12, 2)   NOT NULL,
   rating              DECIMAL(2, 1)   NOT NULL DEFAULT 0.0,
   review_count        INT              NOT NULL DEFAULT 0,
-  -- Fixed amenity flags presented on pitch cards (comma-separated tokens).
-  -- A normalized junction table would be overkill for this display-only,
-  -- never-queried attribute set; the CHECK limits the character class.
-  amenities           NVARCHAR(200)    NOT NULL DEFAULT N'',
   open_time           TIME             NOT NULL DEFAULT '06:00',
   close_time          TIME             NOT NULL DEFAULT '22:00',
   status              NVARCHAR(12)     NOT NULL DEFAULT N'ACTIVE',
   created_at          DATETIME2        NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_FIELDS PRIMARY KEY (field_id),
   CONSTRAINT UQ_FIELDS_name UNIQUE (name),
+  CONSTRAINT FK_FIELDS_venue FOREIGN KEY (venue_id) REFERENCES dbo.VENUES (venue_id),
   CONSTRAINT CHK_FIELDS_type CHECK (field_type IN (N'5v5', N'7v7', N'11v11')),
   CONSTRAINT CHK_FIELDS_surface CHECK (surface_type IN (N'ARTIFICIAL_TURF', N'NATURAL_GRASS')),
   CONSTRAINT CHK_FIELDS_status CHECK (status IN (N'ACTIVE', N'MAINTENANCE', N'INACTIVE')),
   CONSTRAINT CHK_FIELDS_price CHECK (base_price_per_hour >= 0),
-  CONSTRAINT CHK_FIELDS_hours CHECK (close_time > open_time),
-  CONSTRAINT CHK_FIELDS_amenities CHECK (amenities NOT LIKE N'%[^A-Z_, ]%')
+  CONSTRAINT CHK_FIELDS_hours CHECK (close_time > open_time)
 );
 GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_FIELDS_type_status' AND object_id = OBJECT_ID(N'dbo.FIELDS'))
 CREATE INDEX IX_FIELDS_type_status ON dbo.FIELDS (field_type, status);
 GO
--- Location columns added for Google Maps integration: guarded so re-running
--- the schema on an existing database is a no-op migration, not an error.
-IF COL_LENGTH(N'dbo.FIELDS', N'latitude') IS NULL
-    ALTER TABLE dbo.FIELDS ADD latitude DECIMAL(9, 6) NULL;
-GO
-IF COL_LENGTH(N'dbo.FIELDS', N'longitude') IS NULL
-    ALTER TABLE dbo.FIELDS ADD longitude DECIMAL(9, 6) NULL;
+
+-- ----------------------------------------------------------------------------
+-- 4. FIELD_AMENITIES — multivalued attribute of FIELDS, one row per amenity (1NF)
+-- ----------------------------------------------------------------------------
+IF OBJECT_ID(N'dbo.FIELD_AMENITIES', N'U') IS NULL
+CREATE TABLE dbo.FIELD_AMENITIES (
+  field_id INT          NOT NULL,
+  amenity  NVARCHAR(20) NOT NULL,
+  CONSTRAINT PK_FIELD_AMENITIES PRIMARY KEY (field_id, amenity),
+  CONSTRAINT FK_AMENITIES_field FOREIGN KEY (field_id) REFERENCES dbo.FIELDS (field_id)
+    ON DELETE CASCADE,
+  CONSTRAINT CHK_AMENITIES_amenity CHECK (amenity IN (
+    N'FLOODLIGHTS', N'CHANGING_ROOMS', N'PARKING', N'SHOWERS', N'CAFE', N'FREE_WIFI',
+    N'EQUIPMENT_HIRE', N'FIRST_AID'))
+);
 GO
 
 -- ----------------------------------------------------------------------------
--- 3. PRICING_RULES — time-of-day / day-of-week dynamic pricing per pitch
+-- Databases created earlier keep the venue columns and a comma-separated
+-- amenities list in FIELDS: move them to VENUES and FIELD_AMENITIES, then drop
+-- them. EXEC, because the columns do not exist when this compiles on a new one.
+-- ----------------------------------------------------------------------------
+IF COL_LENGTH(N'dbo.FIELDS', N'address') IS NOT NULL AND COL_LENGTH(N'dbo.FIELDS', N'latitude') IS NULL
+    ALTER TABLE dbo.FIELDS ADD latitude DECIMAL(9, 6) NULL, longitude DECIMAL(9, 6) NULL;
+GO
+IF COL_LENGTH(N'dbo.FIELDS', N'address') IS NOT NULL
+BEGIN
+  SET NOCOUNT ON;
+  SET XACT_ABORT ON;
+  BEGIN TRANSACTION;
+  ALTER TABLE dbo.FIELDS ADD venue_id INT NULL;
+  -- One venue per address, preferring a row with coordinates; oldest pitch first.
+  EXEC(N'INSERT INTO dbo.VENUES (address, district, latitude, longitude)
+         SELECT address, district, latitude, longitude
+         FROM (SELECT address, district, latitude, longitude,
+                      MIN(field_id) OVER (PARTITION BY address) AS first_field,
+                      ROW_NUMBER() OVER (PARTITION BY address
+                        ORDER BY CASE WHEN latitude IS NULL THEN 1 ELSE 0 END, field_id) AS rn
+               FROM dbo.FIELDS) AS x
+         WHERE rn = 1 ORDER BY first_field');
+  EXEC(N'UPDATE f SET venue_id = v.venue_id
+         FROM dbo.FIELDS f JOIN dbo.VENUES v ON v.address = f.address');
+  EXEC(N'INSERT INTO dbo.FIELD_AMENITIES (field_id, amenity)
+         SELECT DISTINCT f.field_id, LTRIM(RTRIM(s.value))
+         FROM dbo.FIELDS f CROSS APPLY STRING_SPLIT(f.amenities, N'','') s
+         WHERE LTRIM(RTRIM(s.value)) <> N''''');
+  EXEC(N'ALTER TABLE dbo.FIELDS ALTER COLUMN venue_id INT NOT NULL');
+  EXEC(N'ALTER TABLE dbo.FIELDS ADD CONSTRAINT FK_FIELDS_venue
+         FOREIGN KEY (venue_id) REFERENCES dbo.VENUES (venue_id)');
+  DECLARE @drop NVARCHAR(MAX) = N'ALTER TABLE dbo.FIELDS DROP CONSTRAINT CHK_FIELDS_amenities';
+  SELECT @drop += N', ' + QUOTENAME(dc.name)
+  FROM sys.default_constraints dc
+  WHERE dc.parent_object_id = OBJECT_ID(N'dbo.FIELDS')
+    AND dc.parent_column_id = COLUMNPROPERTY(OBJECT_ID(N'dbo.FIELDS'), N'amenities', 'ColumnId');
+  EXEC(@drop);
+  EXEC(N'ALTER TABLE dbo.FIELDS DROP COLUMN address, district, latitude, longitude, amenities');
+  COMMIT TRANSACTION;
+  SET XACT_ABORT OFF;
+  SET NOCOUNT OFF;
+END
+GO
+
+-- ----------------------------------------------------------------------------
+-- 5. PRICING_RULES — time-of-day / day-of-week dynamic pricing per pitch
 -- ----------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.PRICING_RULES', N'U') IS NULL
 CREATE TABLE dbo.PRICING_RULES (
@@ -130,7 +191,7 @@ CREATE INDEX IX_PRICING_field_day ON dbo.PRICING_RULES (field_id, day_of_week);
 GO
 
 -- ----------------------------------------------------------------------------
--- 4. SERVICES — add-on matchday catalogue with on-site stock
+-- 6. SERVICES — add-on matchday catalogue with on-site stock
 -- ----------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.SERVICES', N'U') IS NULL
 CREATE TABLE dbo.SERVICES (
@@ -150,7 +211,7 @@ CREATE TABLE dbo.SERVICES (
 GO
 
 -- ----------------------------------------------------------------------------
--- 5. BOOKINGS — core reservation table.
+-- 7. BOOKINGS — core reservation table.
 --    total_amount is a PERSISTED computed column: pitch + services is always
 --    consistent; only the two source amounts are ever written.
 -- ----------------------------------------------------------------------------
@@ -194,7 +255,7 @@ CREATE INDEX IX_BOOKINGS_status ON dbo.BOOKINGS (status);
 GO
 
 -- ----------------------------------------------------------------------------
--- 6. BOOKING_SERVICES — line items linking bookings to add-on services.
+-- 8. BOOKING_SERVICES — line items linking bookings to add-on services.
 --    unit_price_snapshot keeps the historical price so later catalogue price
 --    changes never rewrite past invoices; subtotal is derived, not duplicated.
 -- ----------------------------------------------------------------------------
@@ -218,7 +279,7 @@ CREATE TABLE dbo.BOOKING_SERVICES (
 GO
 
 -- ----------------------------------------------------------------------------
--- 7. PAYMENTS — deposits (30%), settlements, and refunds per booking
+-- 9. PAYMENTS — deposits (30%), settlements, and refunds per booking
 -- ----------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.PAYMENTS', N'U') IS NULL
 CREATE TABLE dbo.PAYMENTS (
@@ -250,7 +311,7 @@ CREATE INDEX IX_PAYMENTS_created ON dbo.PAYMENTS (created_at);   -- daily revenu
 GO
 
 -- ----------------------------------------------------------------------------
--- 8. MAINTENANCE_LOGS — pitch downtime windows (block availability UI)
+-- 10. MAINTENANCE_LOGS — pitch downtime windows (block availability UI)
 -- ----------------------------------------------------------------------------
 IF OBJECT_ID(N'dbo.MAINTENANCE_LOGS', N'U') IS NULL
 CREATE TABLE dbo.MAINTENANCE_LOGS (
@@ -316,7 +377,7 @@ GO
 -- with UPDLOCK/HOLDLOCK transaction hints in the backend.
 -- ============================================================================
 
--- 5a. Reject overlapping INSERTs
+-- 7a. Reject overlapping INSERTs
 CREATE OR ALTER TRIGGER dbo.trg_bookings_no_overlap_ins
 ON dbo.BOOKINGS
 AFTER INSERT
@@ -351,7 +412,7 @@ BEGIN
 END
 GO
 
--- 5b. Reject overlaps when an active slot moves or an inactive booking becomes active.
+-- 7b. Reject overlaps when an active slot moves or an inactive booking becomes active.
 CREATE OR ALTER TRIGGER dbo.trg_bookings_no_overlap_upd
 ON dbo.BOOKINGS
 AFTER UPDATE

@@ -2,12 +2,14 @@
 
 Implementation: [`01_schema.sql`](./01_schema.sql). This document records the design decisions and how they map to the spec ([SPEC.md](../../SPEC.md)) and the frontend data model ([types.ts](../../frontend/src/lib/types.ts), [booking.ts](../../frontend/src/lib/booking.ts)).
 
-> **Change record (2026-11-09):** the requirement changed from MySQL 8.0+ (InnoDB) to **Microsoft SQL Server**. Translation notes are inline in the schema header; the MySQL `SIGNAL SQLSTATE '45000'` overlap design became `AFTER` triggers with `ROLLBACK TRANSACTION; THROW 50001`, and `ENUM`/`SET`/generated-column/`AUTO_INCREMENT` constructs became `CHECK` constraints, an `NVARCHAR` token list, `PERSISTED` computed columns, and `IDENTITY(1,1)`.
+> **Change record (2026-11-09):** the requirement changed from MySQL 8.0+ (InnoDB) to **Microsoft SQL Server**. Translation notes are inline in the schema header; the MySQL `SIGNAL SQLSTATE '45000'` overlap design became `AFTER` triggers with `ROLLBACK TRANSACTION; THROW 50001`, and `ENUM`/`SET`/generated-column/`AUTO_INCREMENT` constructs became `CHECK` constraints, the `FIELD_AMENITIES` table, `PERSISTED` computed columns, and `IDENTITY(1,1)`.
 
 ## 1. Entity-Relationship Model
 
 ```
 USERS ||--o{ BOOKINGS : places
+VENUES ||--o{ FIELDS : contains
+FIELDS ||--o{ FIELD_AMENITIES : offers
 FIELDS ||--o{ PRICING_RULES : has
 FIELDS ||--o{ BOOKINGS : hosts
 FIELDS ||--o{ MAINTENANCE_LOGS : undergoes
@@ -17,16 +19,22 @@ BOOKINGS ||--o{ PAYMENTS : "paid via"
 USERS ||--o{ PAYMENTS : "records (admin)"   (recorded_by, nullable)
 ```
 
-The schema follows 3NF, with these deliberate exceptions:
+The schema is in 3NF, apart from the two computed columns below. `FIELDS` was not until 2026-12-27:
 
-- `FIELDS.address` determines `district`, `latitude` and `longitude`, so the 8 courts, all at the one BK-88 Arena address, repeat them. A `VENUES` table would remove this; it was left out to keep the 8-table design.
-- `FIELDS.amenities` is a comma-separated list, which is not even 1NF. It is display-only and never queried.
+- **3NF:** it held `address`, `district`, `latitude` and `longitude`. `field_id → address → district, latitude, longitude` is a transitive dependency, so all 8 courts repeated the same values. They now live once in `VENUES`, and `FIELDS` keeps `venue_id`. Moving the venue is a one-row update.
+- **1NF:** `amenities` was a comma-separated list. `FIELD_AMENITIES` now holds one row per court and amenity.
+
+`01_schema.sql` moves the data of an older database and then drops the old columns.
+
+Redundancy that remains on purpose:
+
+- `BOOKINGS.total_amount` and `BOOKING_SERVICES.subtotal` depend on other columns of the same row. They are computed columns, so SQL Server keeps them right and nobody can write to them.
+- `BOOKINGS.service_amount` is a stored sum over another table, kept in sync by triggers. It does not break 3NF.
 - `FIELDS.rating` and `review_count` are sample figures with no source table.
-- `BOOKINGS.service_amount` is a stored sum, kept in sync by triggers.
 
 Elsewhere:
 
-- Other derived values cannot drift: invoice totals are **computed columns PERSISTED**, subtotals derive from `quantity × unit_price_snapshot`, and the amount actually billed per service is snapshotted (a historical fact), not duplicated from `SERVICES`.
+- The amount actually billed per service is snapshotted (a historical fact), not duplicated from `SERVICES`.
 - `PRICING_RULES` holds one row per `(field_id, day_of_week, time window)` (`trg_pricing_no_overlap` rejects overlapping windows), so weekday/weekend and peak/off-peak price tiers never repeat across booking rows.
 - M:N between bookings and services resolves through the `BOOKING_SERVICES` junction (with `UNIQUE(booking_id, service_id)` — one consolidated line item per service per booking).
 
@@ -35,7 +43,9 @@ Elsewhere:
 | Table | Key decisions |
 |---|---|
 | `USERS` | Sync target of Clerk. Natural keys (`clerk_user_id`, `email`, `phone`) are unique; `phone` is nullable, so its uniqueness is a filtered index (`WHERE phone IS NOT NULL`): a SQL Server UNIQUE constraint would allow only one NULL. Roles (`CUSTOMER/ADMIN`) and providers (`CLERK/GOOGLE`) are CHECK-constrained domains. |
-| `FIELDS` | Enriched beyond the spec's minimal ERD to serve the frontend `Pitch` card: `address`, `district`, `rating`, `review_count`, `open_time`/`close_time`, `amenities` (a comma-separated token list — display-only, fixed domain; a junction table would be over-engineering, a character-class CHECK limits it). `base_price_per_hour` is the fallback when no `PRICING_RULES` row covers a slot. `latitude`/`longitude` are nullable WGS-84 `DECIMAL(9,6)` rather than a Google Maps URL or place ID, so any map provider can use them; links are built only in `frontend/src/lib/maps.ts`, which falls back to the address text when coordinates are missing. |
+| `FIELDS` | Enriched beyond the spec's minimal ERD to serve the frontend `Pitch` card: `rating`, `review_count`, `open_time`/`close_time`. `base_price_per_hour` is the fallback when no `PRICING_RULES` row covers a slot. |
+| `FIELD_AMENITIES` | The multivalued attribute of a court, keyed by `(field_id, amenity)`. A CHECK limits `amenity` to the 8 codes the API knows (`AMENITIES` in `routers/fields.py`); a new code needs both. |
+| `VENUES` | One row per address (`UNIQUE`). The app serves one venue, so a new court joins the first row. No index on `FIELDS.venue_id`: with one venue it would select every court. `latitude`/`longitude` are nullable WGS-84 `DECIMAL(9,6)` rather than a Google Maps URL or place ID, so any map provider can use them; links are built only in `frontend/src/lib/maps.ts`, which falls back to the address text when coordinates are missing. |
 | `PRICING_RULES` | Time-local windows per field per `day_of_week` (0=Sun..6=Sat), matching the frontend's prime-time concept (≥17:00 → `PEAK`). `CHECK (end_time > start_time)` guards window sanity and `trg_pricing_no_overlap` rejects overlapping windows (`THROW 50001`). The seed fills only pitches that have no rules. |
 | `BOOKINGS` | Central integrity point. `total_amount` = **computed `(pitch_amount + service_amount) PERSISTED`** — desynchronization is structurally impossible. Lifecycle: `PENDING → CONFIRMED → COMPLETED` / `CANCELLED` / `NO_SHOW`. |
 | `SERVICES` | Catalogue + on-site stock (`stock_quantity >= 0` via CHECK; deducted inside the booking transaction). |
@@ -43,7 +53,7 @@ Elsewhere:
 | `PAYMENTS` | Deposit (30%), full, remainder, refund flows. `recorded_by` → `USERS` (SET NULL on delete) identifies the admin who processed it. `REFUND` rows are positive amounts with type `REFUND`. |
 | `MAINTENANCE_LOGS` | Datetime windows (not date+time) because maintenance routinely crosses midnight. Drives the "unavailable" state in the admin UI and availability queries. |
 
-**Note on `updated_at`:** MySQL's `ON UPDATE CURRENT_TIMESTAMP` has no SQL Server equivalent as a column default, so the only audit column is `created_at`. Status changes overwrite the old value; no history is stored. Every table except `PRICING_RULES` carries `created_at DATETIME2`, defaulting to Vietnam time; `updated_at` was removed rather than left untrustworthy.
+**Note on `updated_at`:** MySQL's `ON UPDATE CURRENT_TIMESTAMP` has no SQL Server equivalent as a column default, so the only audit column is `created_at`. Status changes overwrite the old value; no history is stored. Every table except `PRICING_RULES` and `FIELD_AMENITIES` carries `created_at DATETIME2`, defaulting to Vietnam time; `updated_at` was removed rather than left untrustworthy.
 
 ## 3. Integrity Strategy (defense in depth)
 
@@ -52,7 +62,7 @@ Elsewhere:
    SQL Server has no BEFORE triggers; the AFTER triggers detect half-open interval overlap (`i.start_time < b.end_time AND i.end_time > b.start_time`) among `PENDING`/`CONFIRMED` bookings on the same `(field_id, booking_date)`, then `ROLLBACK TRANSACTION; THROW 50001` — cancelling the statement and surfacing the same "Slot conflict…" error the old `SIGNAL SQLSTATE '45000'` produced. The UPDATE trigger checks changes to slot-defining columns and transitions from inactive to active statuses. Booking triggers also reject maintenance conflicts. A maintenance trigger checks the inverse when a maintenance window is added or changed. `CANCELLED`/`NO_SHOW` rows free their slots.
 3. **CHECKs:** `end_time > start_time` on BOOKINGS/PRICING_RULES, `end_datetime > start_datetime` on MAINTENANCE_LOGS, `quantity > 0`, non-negative prices/amounts/costs/stock, day-of-week range, and every ENUM-replacement domain list.
 4. **Computed columns:** `BOOKINGS.total_amount`, `BOOKING_SERVICES.subtotal` — derived data cannot drift.
-5. **Cascade policy:** booking artifacts (`BOOKING_SERVICES`, `PAYMENTS`) cascade-delete with their booking; `FIELDS` and `SERVICES` use `NO ACTION` (≈ RESTRICT) while referenced — a pitch with bookings cannot be deleted by mistake, although deleting a booking does delete its payments; `MAINTENANCE_LOGS`/`PRICING_RULES` cascade with their field (SQL Server allows only one cascading path, which this graph respects).
+5. **Cascade policy:** booking artifacts (`BOOKING_SERVICES`, `PAYMENTS`) cascade-delete with their booking; `VENUES`, `FIELDS` and `SERVICES` use `NO ACTION` (≈ RESTRICT) while referenced — a pitch with bookings cannot be deleted by mistake, although deleting a booking does delete its payments; `MAINTENANCE_LOGS`/`PRICING_RULES`/`FIELD_AMENITIES` cascade with their field (SQL Server allows only one cascading path, which this graph respects).
 
 ### Invoice sync triggers
 
@@ -101,7 +111,7 @@ Views are pure aggregate read models with no security/ownership filtering — th
 
 ## 7. Deliberate Non-Choices
 
-- **No JSON columns** — every domain is structured and enumerable; amenities use a CHECK-constrained token list.
+- **No JSON columns** — every domain is structured and enumerable; amenities are rows in `FIELD_AMENITIES`.
 - **No soft deletes** — operational actions are status transitions (`CANCELLED`, `INACTIVE`), so rows are kept without `deleted_at` flags on every table.
 - **No denormalized aggregates on hot paths** — booking volume for a single-stadium lab scale is trivially aggregatable; premature counters would add write-path complexity for no measurable gain.
 - **No `updated_at` triggers** — maintaining them via an extra AFTER UPDATE trigger per table was judged noise over signal for this project.

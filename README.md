@@ -118,7 +118,7 @@ From `backend/`, with the virtual environment active:
 python -m app.db.init_db
 ```
 
-This creates the database if it does not exist, with 8 tables, 7 triggers and 3 views, then loads the 8 courts of BK-88 Arena, pricing rules, services, sample users and bookings. It ends with `Seed complete:` and the row counts. It is safe to run again.
+This creates the database if it does not exist, with 10 tables, 7 triggers and 3 views, then loads the 8 courts of BK-88 Arena, pricing rules, services, sample users and bookings. It ends with `Seed complete:` and the row counts. It is safe to run again.
 
 ### 5. Start the backend
 

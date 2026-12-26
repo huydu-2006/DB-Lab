@@ -106,11 +106,13 @@ Use cases available in the app today (source: [docs/use-case.puml](docs/use-case
 
 The full schema is in [`backend/sql/01_schema.sql`](backend/sql/01_schema.sql) and the reasons behind it in [`backend/sql/DESIGN.md`](backend/sql/DESIGN.md). If this diagram and the SQL ever differ, the SQL is right.
 
-Each `FIELDS` row is one court of BK-88 Arena. `name` holds the court code, and `address`, `district`, `latitude` and `longitude` hold the same venue values on every row.
+Each `FIELDS` row is one court of BK-88 Arena. `name` holds the court code, and `venue_id` points to the single `VENUES` row that holds the address, district and coordinates.
 
 ```mermaid
 erDiagram
     USERS ||--o{ BOOKINGS : places
+    VENUES ||--o{ FIELDS : contains
+    FIELDS ||--o{ FIELD_AMENITIES : offers
     FIELDS ||--o{ PRICING_RULES : has
     FIELDS ||--o{ BOOKINGS : hosts
     FIELDS ||--o{ MAINTENANCE_LOGS : undergoes
@@ -131,23 +133,33 @@ erDiagram
         datetime2 created_at
     }
 
-    FIELDS {
-        int field_id PK
-        nvarchar name UK
-        nvarchar address
+    VENUES {
+        int venue_id PK
+        nvarchar address UK
         nvarchar district
         decimal latitude "nullable"
         decimal longitude "nullable"
+        datetime2 created_at
+    }
+
+    FIELDS {
+        int field_id PK
+        int venue_id FK
+        nvarchar name UK
         nvarchar field_type "5v5 | 7v7 | 11v11"
         nvarchar surface_type "ARTIFICIAL_TURF | NATURAL_GRASS"
         decimal base_price_per_hour
         decimal rating
         int review_count
-        nvarchar amenities
         time open_time
         time close_time
         nvarchar status "ACTIVE | MAINTENANCE | INACTIVE"
         datetime2 created_at
+    }
+
+    FIELD_AMENITIES {
+        int field_id PK,FK
+        nvarchar amenity PK "FLOODLIGHTS | PARKING | CAFE | ..."
     }
 
     PRICING_RULES {

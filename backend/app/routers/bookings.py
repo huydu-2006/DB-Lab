@@ -310,7 +310,8 @@ async def booking_invoice(booking_id: int, user: dict = Depends(get_current_user
         if booking["user_id"] != user["user_id"] and user["role"] != "ADMIN":
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not your booking")
         contact = conn.execute(
-            text("SELECT f.address, u.phone FROM BOOKINGS b JOIN FIELDS f ON f.field_id = b.field_id "
+            text("SELECT v.address, u.phone FROM BOOKINGS b JOIN FIELDS f ON f.field_id = b.field_id "
+                 "JOIN VENUES v ON v.venue_id = f.venue_id "
                  "JOIN USERS u ON u.user_id = b.user_id WHERE b.booking_id = :bid"),
             {"bid": booking_id},
         ).mappings().one()

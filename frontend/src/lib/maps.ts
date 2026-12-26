@@ -5,7 +5,7 @@
 // only; components keep calling buildMapsUrl() / MapLink and never break.
 // ---------------------------------------------------------------------------
 
-/** Minimal location contract shared by the DB (FIELDS.latitude/longitude) and the frontend domain types. */
+/** Minimal location contract shared by the DB (VENUES.latitude/longitude) and the frontend domain types. */
 export type MapsLocation = {
   name?: string
   address: string
