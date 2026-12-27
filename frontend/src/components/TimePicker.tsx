@@ -220,7 +220,9 @@ export function TimePicker({
             time.endsWith(':00') && Number(time.slice(0, 2)) % 3 === 0 ? (
               <span
                 key={time}
-                className={`absolute ${index === 0 ? '' : '-translate-x-1/2'}`}
+                className={`absolute ${index === 0 ? '' : '-translate-x-1/2'} ${
+                  Number(time.slice(0, 2)) % 6 === 0 ? '' : 'hidden sm:inline'
+                }`}
                 style={{ left: `${(index / slots.length) * 100}%` }}
               >
                 {time}
