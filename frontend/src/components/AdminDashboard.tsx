@@ -784,7 +784,7 @@ export function AdminDashboard({
       <div className="mt-1">
         {row.pending_deposit_method && (
           <span className="block text-xs text-ink-muted">
-            {paymentMethodLabel(row.pending_deposit_method)}
+            Deposit via {paymentMethodLabel(row.pending_deposit_method)}
           </span>
         )}
         <button
@@ -819,6 +819,93 @@ export function AdminDashboard({
     } finally {
       setBusyId(null)
     }
+  }
+
+  /** Next step as a button; everything else about the booking sits in one select. */
+  const rowActions = (row: ApiBooking) => {
+    const busy = busyId === row.booking_id
+    if (confirming?.id === row.booking_id) {
+      return (
+        <div className="flex items-center justify-end gap-2 whitespace-nowrap">
+          <span className="text-sm text-ink">
+            Mark {statusLabel[confirming.status].toLowerCase()}?
+          </span>
+          <button
+            type="button"
+            autoFocus
+            onClick={() => {
+              setConfirming(null)
+              void changeStatus(row.booking_id, confirming.status)
+            }}
+            className={buttonClass('danger', 'sm')}
+          >
+            Yes
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(null)}
+            className={buttonClass('secondary', 'sm')}
+          >
+            Keep
+          </button>
+        </div>
+      )
+    }
+    const next = nextStep(row)
+    const statuses = statusOptions(row)
+    const booking = apiBookingToBooking(row)
+    const summary = `${row.user_name}, ${row.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`
+    return (
+      <div className="flex items-center justify-end gap-2">
+        {next && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void changeStatus(row.booking_id, next.status)}
+            aria-label={`${next.label}: ${summary}`}
+            className={`${buttonClass('primary', 'sm')} shrink-0`}
+          >
+            {next.label}
+          </button>
+        )}
+        <Select
+          name={`actions-${row.booking_id}`}
+          value=""
+          compact
+          disabled={busy}
+          aria-label={`Actions for BK-${row.booking_id}: ${summary}`}
+          onChange={(event) => {
+            const action = event.target.value
+            if (action === 'payments') openPaymentsModal(row.booking_id)
+            else if (action === 'invoice') openInvoiceModal(row.booking_id)
+            else if (action === 'extras') openExtrasModal(row.booking_id)
+            else if (FINAL.has(action)) setConfirming({ id: row.booking_id, status: action })
+            else void changeStatus(row.booking_id, action)
+          }}
+          className="w-28 shrink-0"
+        >
+          <option value="" disabled>
+            Actions…
+          </option>
+          <optgroup label="Open">
+            <option value="payments">Payments</option>
+            <option value="invoice">Invoice</option>
+            {canAddBookingServices(row.status) && services.length > 0 && (
+              <option value="extras">Extras</option>
+            )}
+          </optgroup>
+          {statuses.length > 0 && (
+            <optgroup label="Change status">
+              {statuses.map((option) => (
+                <option key={option} value={option}>
+                  {statusLabel[option]}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </Select>
+      </div>
+    )
   }
 
   const createWalkIn = async (payload: ValidatedWalkInPayload): Promise<ApiBooking> => {
@@ -1071,7 +1158,6 @@ export function AdminDashboard({
             <ul className="mt-3 divide-y divide-line md:hidden">
               {visible.map((raw) => {
                 const booking = apiBookingToBooking(raw)
-                const next = nextStep(raw)
                 const payment = paymentSummary(raw)
                 return (
                   <li key={raw.booking_id} className="flex flex-col gap-2.5 py-3">
@@ -1118,93 +1204,7 @@ export function AdminDashboard({
                         {depositAction(raw)}
                       </div>
                     </div>
-                    {confirming?.id === raw.booking_id ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm text-ink">
-                          Mark {statusLabel[confirming.status].toLowerCase()}?
-                        </span>
-                        <button
-                          type="button"
-                          autoFocus
-                          onClick={() => {
-                            setConfirming(null)
-                            void changeStatus(raw.booking_id, confirming.status)
-                          }}
-                          className={buttonClass('danger', 'sm')}
-                        >
-                          Yes
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirming(null)}
-                          className={buttonClass('secondary', 'sm')}
-                        >
-                          Keep
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openPaymentsModal(raw.booking_id)}
-                          aria-label={`Payments for BK-${raw.booking_id}, ${raw.user_name}`}
-                          className={`${buttonClass('secondary', 'sm')} shrink-0`}
-                        >
-                          Payments
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openInvoiceModal(raw.booking_id)}
-                          aria-label={`Invoice for BK-${raw.booking_id}, ${raw.user_name}`}
-                          className={`${buttonClass('secondary', 'sm')} shrink-0`}
-                        >
-                          Invoice
-                        </button>
-                        {canAddBookingServices(raw.status) && services.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => openExtrasModal(raw.booking_id)}
-                            aria-label={`Extras for BK-${raw.booking_id}, ${raw.user_name}`}
-                            className={`${buttonClass('secondary', 'sm')} shrink-0`}
-                          >
-                            Extras
-                          </button>
-                        )}
-                        {next && (
-                          <button
-                            type="button"
-                            disabled={busyId === raw.booking_id}
-                            onClick={() => void changeStatus(raw.booking_id, next.status)}
-                            aria-label={`${next.label}: ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
-                            className={`${buttonClass('primary', 'sm')} shrink-0`}
-                          >
-                            {next.label}
-                          </button>
-                        )}
-                        <Select
-                          name={`status-mobile-${raw.booking_id}`}
-                          value=""
-                          compact
-                          disabled={busyId === raw.booking_id || statusOptions(raw).length === 0}
-                          aria-label={`Change status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
-                          onChange={(event) => {
-                            const target = event.target.value
-                            if (FINAL.has(target)) setConfirming({ id: raw.booking_id, status: target })
-                            else void changeStatus(raw.booking_id, target)
-                          }}
-                          className="min-w-28 flex-1"
-                        >
-                          <option value="" disabled>
-                            Change…
-                          </option>
-                          {statusOptions(raw).map((option) => (
-                            <option key={option} value={option}>
-                              {statusLabel[option]}
-                            </option>
-                          ))}
-                        </Select>
-                      </div>
-                    )}
+                    {rowActions(raw)}
                   </li>
                 )
               })}
@@ -1220,13 +1220,12 @@ export function AdminDashboard({
                     <th className="py-2 pr-3">When</th>
                     <th className="py-2 pr-3">Total · payment</th>
                     <th className="py-2 pr-3">Status</th>
-                    <th className="py-2">Action</th>
+                    <th className="py-2 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visible.map((raw) => {
                     const booking = apiBookingToBooking(raw)
-                    const next = nextStep(raw)
                     const payment = paymentSummary(raw)
                     return (
                       <tr key={raw.booking_id} className="border-b border-line/70">
@@ -1265,120 +1264,13 @@ export function AdminDashboard({
                           <span className={`block text-xs ${paymentToneClass[payment.tone]}`}>
                             {payment.label}
                           </span>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => openPaymentsModal(raw.booking_id)}
-                              aria-label={`Payments for BK-${raw.booking_id}, ${raw.user_name}`}
-                              className={buttonClass('secondary', 'sm')}
-                            >
-                              Payments
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openInvoiceModal(raw.booking_id)}
-                              aria-label={`Invoice for BK-${raw.booking_id}, ${raw.user_name}`}
-                              className={buttonClass('secondary', 'sm')}
-                            >
-                              Invoice
-                            </button>
-                            {canAddBookingServices(raw.status) && services.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => openExtrasModal(raw.booking_id)}
-                                aria-label={`Extras for BK-${raw.booking_id}, ${raw.user_name}`}
-                                className={buttonClass('secondary', 'sm')}
-                              >
-                                Extras
-                              </button>
-                            )}
-                            {raw.pending_deposit_amount && !FINAL.has(raw.status) ? (
-                              <button
-                                type="button"
-                                className={`${buttonClass('secondary', 'sm')} whitespace-nowrap`}
-                                aria-label={`Confirm deposit for BK-${raw.booking_id} after verifying receipt`}
-                                disabled={busyId !== null || paymentSubmitting}
-                                onClick={() => void confirmDeposit(raw)}
-                              >
-                                Confirm deposit
-                              </button>
-                            ) : null}
-                          </div>
-                          {!!raw.pending_deposit_amount &&
-                            !FINAL.has(raw.status) &&
-                            raw.pending_deposit_method && (
-                              <span className="mt-1 block text-xs text-ink-muted">
-                                Deposit via {paymentMethodLabel(raw.pending_deposit_method)}
-                              </span>
-                            )}
+                          {depositAction(raw)}
                         </td>
                         <td className="py-2.5 pr-3">
                           <StatusMark status={raw.status} />
                         </td>
                         <td className="py-2.5">
-                          {confirming?.id === raw.booking_id ? (
-                            <div className="flex items-center gap-2 whitespace-nowrap">
-                              <span className="text-sm text-ink">
-                                Mark {statusLabel[confirming.status].toLowerCase()}?
-                              </span>
-                              <button
-                                type="button"
-                                autoFocus
-                                onClick={() => {
-                                  setConfirming(null)
-                                  void changeStatus(raw.booking_id, confirming.status)
-                                }}
-                                className={buttonClass('danger', 'sm')}
-                              >
-                                Yes
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setConfirming(null)}
-                                className={buttonClass('secondary', 'sm')}
-                              >
-                                Keep
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="flex items-center gap-2">
-                              {next && (
-                                <button
-                                  type="button"
-                                  disabled={busyId === raw.booking_id}
-                                  onClick={() =>
-                                    void changeStatus(raw.booking_id, next.status)
-                                  }
-                                  aria-label={`${next.label}: ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
-                                  className={`${buttonClass('primary', 'sm')} shrink-0`}
-                                >
-                                  {next.label}
-                                </button>
-                              )}
-                              <Select
-                                name={`status-${raw.booking_id}`}
-                                value=""
-                                compact
-                                disabled={busyId === raw.booking_id || statusOptions(raw).length === 0}
-                                aria-label={`Change status for ${raw.user_name}, ${raw.field_name}, ${formatTimeRange(booking.startTime, booking.durationHours)}`}
-                                onChange={(event) => {
-                                  const target = event.target.value
-                                  if (FINAL.has(target)) setConfirming({ id: raw.booking_id, status: target })
-                                  else void changeStatus(raw.booking_id, target)
-                                }}
-                                className="w-32 shrink-0"
-                              >
-                                <option value="" disabled>
-                                  Change…
-                                </option>
-                                {statusOptions(raw).map((option) => (
-                                  <option key={option} value={option}>
-                                    {statusLabel[option]}
-                                  </option>
-                                ))}
-                              </Select>
-                            </div>
-                          )}
+                          {rowActions(raw)}
                         </td>
                       </tr>
                     )

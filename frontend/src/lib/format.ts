@@ -9,11 +9,11 @@ export function formatCurrency(amount: number): string {
   return `${VND.format(amount)} ₫`
 }
 
-/** 280000 -> "280k" — for dense spots such as card footers. */
+/** 280000 -> "280k ₫", 1500000 -> "1,5M ₫", for dense spots such as chart axes. */
 export function formatCompactCurrency(amount: number): string {
   if (amount >= 1_000_000) {
     const millions = amount / 1_000_000
-    return `${millions.toFixed(millions % 1 === 0 ? 0 : 1).replace('.', ',')}tr ₫`
+    return `${millions.toFixed(millions % 1 === 0 ? 0 : 1).replace('.', ',')}M ₫`
   }
   return `${Math.round(amount / 1000)}k ₫`
 }

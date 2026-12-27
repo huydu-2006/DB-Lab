@@ -30,8 +30,8 @@ describe('formatCompactCurrency', () => {
   })
 
   it('shortens millions with a comma decimal', () => {
-    expect(formatCompactCurrency(1_000_000)).toBe('1tr ₫')
-    expect(formatCompactCurrency(1_500_000)).toBe('1,5tr ₫')
+    expect(formatCompactCurrency(1_000_000)).toBe('1M ₫')
+    expect(formatCompactCurrency(1_500_000)).toBe('1,5M ₫')
   })
 })
 

@@ -1209,11 +1209,16 @@ function Dashboard({
     pushToast('success', 'Profile updated', updated.full_name)
   }
 
+  const openTab = (value: DashboardTab) => {
+    setTab(value)
+    window.scrollTo(0, 0)
+  }
+
   const surchargePct = Math.round(PRIME_SURCHARGE * 100)
 
   return (
     <div className="min-h-svh bg-canvas text-ink">
-      <header className="sticky top-0 z-20 border-b-2 border-ink bg-canvas">
+      <header className="border-b-2 border-ink bg-canvas sm:sticky sm:top-0 sm:z-20">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3.5 sm:gap-4 sm:px-6">
           <span className="shrink-0 whitespace-nowrap">
             <Logo />
@@ -1225,7 +1230,7 @@ function Dashboard({
                   key={value}
                   type="button"
                   aria-current={tab === value ? 'page' : undefined}
-                  onClick={() => setTab(value)}
+                  onClick={() => openTab(value)}
                   className={
                     tab === value
                       ? 'inline-flex min-h-9 items-center border-b-2 border-ink pb-0.5 text-sm font-semibold text-ink'
@@ -1283,66 +1288,69 @@ function Dashboard({
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-6 py-7">
-        <nav aria-label="Sections" className="mb-6 sm:hidden">
-          <div className="flex gap-1 rounded-[2px] border border-line bg-surface-muted p-1">
-            {tabs.map(({ value, short }) => (
-              <button
-                key={value}
-                type="button"
-                aria-current={tab === value ? 'page' : undefined}
-                onClick={() => setTab(value)}
-                className={
-                  tab === value
-                    ? 'min-h-11 flex-1 rounded-[2px] bg-ink px-2 text-sm font-semibold text-white'
-                    : 'min-h-11 flex-1 rounded-[2px] px-2 text-sm font-medium text-ink-muted'
-                }
-              >
-                {short}
-              </button>
-            ))}
-          </div>
-        </nav>
+      {/* On phones the header scrolls away and only the tabs stay in reach. */}
+      <nav aria-label="Sections" className="sticky top-0 z-20 border-b border-line bg-canvas px-6 py-2 sm:hidden">
+        <div className="flex gap-1 rounded-[2px] border border-line bg-surface-muted p-1">
+          {tabs.map(({ value, short }) => (
+            <button
+              key={value}
+              type="button"
+              aria-current={tab === value ? 'page' : undefined}
+              onClick={() => openTab(value)}
+              className={
+                tab === value
+                  ? 'min-h-11 flex-1 rounded-[2px] bg-ink px-2 text-sm font-semibold text-white'
+                  : 'min-h-11 flex-1 rounded-[2px] px-2 text-sm font-medium text-ink-muted'
+              }
+            >
+              {short}
+            </button>
+          ))}
+        </div>
+      </nav>
 
+      <main className="mx-auto max-w-7xl px-6 py-5 sm:py-7">
         {tab === 'pitches' ? (
           <div className="lg:grid lg:grid-cols-[252px_1fr] lg:items-start lg:gap-8">
             <aside
               aria-label="Filters"
               className="mb-6 flex flex-col gap-5 border-b border-line pb-5 lg:sticky lg:top-28 lg:mb-0 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-6"
             >
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="play-date" className="field-label flex items-center gap-1.5">
-                  <CalendarIcon className="size-3.5 text-ink-muted" />
-                  Play on
-                </label>
-                <Select
-                  id="play-date"
-                  value={date}
-                  onChange={(event) => setDate(event.target.value)}
-                >
-                  {dates.map((value) => (
-                    <option key={value} value={value}>
-                      {formatRelativeDate(value)}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              <label htmlFor="pitches-search" className="flex flex-col gap-1.5">
-                <span className="field-label">Search</span>
-                <div className="relative">
-                  <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-                  <input
-                    id="pitches-search"
-                    name="search"
-                    type="search"
-                    value={location}
-                    onChange={(event) => setLocation(event.target.value)}
-                    placeholder="Court, surface or amenity"
-                    className={`${fieldClass} pl-9`}
-                  />
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-1 lg:gap-5">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label htmlFor="play-date" className="field-label flex items-center gap-1.5">
+                    <CalendarIcon className="size-3.5 text-ink-muted" />
+                    Play on
+                  </label>
+                  <Select
+                    id="play-date"
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                  >
+                    {dates.map((value) => (
+                      <option key={value} value={value}>
+                        {formatRelativeDate(value)}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
-              </label>
+
+                <label htmlFor="pitches-search" className="flex min-w-0 flex-col gap-1.5">
+                  <span className="field-label">Search</span>
+                  <div className="relative">
+                    <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+                    <input
+                      id="pitches-search"
+                      name="search"
+                      type="search"
+                      value={location}
+                      onChange={(event) => setLocation(event.target.value)}
+                      placeholder="Court, surface or amenity"
+                      className={`${fieldClass} pl-9 text-ellipsis`}
+                    />
+                  </div>
+                </label>
+              </div>
 
               <div className="flex flex-col gap-1.5">
                 <span id="format-label" className="field-label">
@@ -1718,7 +1726,7 @@ function Dashboard({
                 <MyBookings
                   bookings={bookings}
                   onCancel={cancelBooking}
-                  onBrowse={() => setTab('pitches')}
+                  onBrowse={() => openTab('pitches')}
                   token={apiUp && token && token !== 'demo' ? token : null}
                   services={activeServices}
                   offlinePayments={sampleSchedule.paymentsByBooking}
@@ -1757,7 +1765,7 @@ function Dashboard({
           setDialogPitch(null)
           setDialogInitialStart(null)
           setIssued(null)
-          setTab('bookings')
+          openTab('bookings')
         }}
         onClose={() => {
           setDialogPitch(null)

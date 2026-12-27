@@ -320,21 +320,23 @@ export function MyBookings({
 
   if (bookings.length === 0) {
     return (
-      <EmptyState
-        icon={<CalendarIcon className="size-6" />}
-        title="No bookings yet"
-        description="Pick a pitch and a time. Every booking is recorded here with its database serial."
-        action={
-          <button
-            type="button"
-            onClick={onBrowse}
-            autoFocus={cancelledOne}
-            className={buttonClass('primary', 'md')}
-          >
-            Browse pitches
-          </button>
-        }
-      />
+      <div className="max-w-4xl">
+        <EmptyState
+          icon={<CalendarIcon className="size-6" />}
+          title="No bookings yet"
+          description="Pick a pitch and a time. Every booking is recorded here with its database serial."
+          action={
+            <button
+              type="button"
+              onClick={onBrowse}
+              autoFocus={cancelledOne}
+              className={buttonClass('primary', 'md')}
+            >
+              Browse pitches
+            </button>
+          }
+        />
+      </div>
     )
   }
 
