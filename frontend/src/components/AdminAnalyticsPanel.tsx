@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ApiReport } from '../lib/api'
 import {
   REPORT_PERIODS,
@@ -24,14 +24,10 @@ type AdminAnalyticsPanelProps = {
   onPeriodChange: (period: ReportPeriod) => void
 }
 
-const VIEW_W = 640
-const VIEW_H = 216
-const PAD_LEFT = 64
+const PAD_LEFT = 52
 const PAD_RIGHT = 14
 const PAD_TOP = 14
 const PAD_BOTTOM = 30
-const PLOT_W = VIEW_W - PAD_LEFT - PAD_RIGHT
-const PLOT_H = VIEW_H - PAD_TOP - PAD_BOTTOM
 
 function formatSignedCurrency(amount: number): string {
   return amount < 0 ? `−${formatCurrency(Math.abs(amount))}` : formatCurrency(amount)
@@ -58,6 +54,18 @@ export function AdminAnalyticsPanel({
   onPeriodChange,
 }: AdminAnalyticsPanelProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
+  // One SVG unit is one CSS pixel, so axis labels keep their size on phones.
+  const [{ viewW, viewH }, setChartSize] = useState({ viewW: 640, viewH: 216 })
+  const chartRef = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return
+    const observer = new ResizeObserver(([entry]) =>
+      setChartSize({ viewW: entry.contentRect.width, viewH: entry.contentRect.height }),
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+  const plotW = Math.max(1, viewW - PAD_LEFT - PAD_RIGHT)
+  const plotH = Math.max(1, viewH - PAD_TOP - PAD_BOTTOM)
 
   const points = useMemo(
     () => buildDailyRevenueSeries(report.from_date, report.to_date, report.revenue_by_day),
@@ -75,9 +83,9 @@ export function AdminAnalyticsPanel({
   const activePoint = activeIndex !== null ? points[activeIndex] : null
 
   const range = Math.max(1, domain.max - domain.min)
-  const yFor = (value: number) => PAD_TOP + ((domain.max - value) / range) * PLOT_H
+  const yFor = (value: number) => PAD_TOP + ((domain.max - value) / range) * plotH
   const zeroY = yFor(0)
-  const slotW = points.length > 0 ? PLOT_W / points.length : PLOT_W
+  const slotW = points.length > 0 ? plotW / points.length : plotW
   const barGap =
     points.length <= 10
       ? Math.min(12, slotW * 0.28)
@@ -86,8 +94,12 @@ export function AdminAnalyticsPanel({
         : Math.max(1, slotW * 0.18)
   const barW = Math.max(2, slotW - barGap)
   const xTickIndices = useMemo(
-    () => pickAxisTickIndices(points.length, points.length <= 7 ? 7 : 5),
-    [points.length],
+    () =>
+      pickAxisTickIndices(
+        points.length,
+        Math.min(points.length <= 7 ? 7 : 5, Math.floor(plotW / 60)),
+      ),
+    [points.length, plotW],
   )
 
   const rangeLabel = `${formatShortDay(report.from_date)} – ${formatShortDay(report.to_date)}`
@@ -175,9 +187,9 @@ export function AdminAnalyticsPanel({
       <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
         <section
           aria-labelledby="daily-revenue-heading"
-          className="plate-frame min-w-0 rounded-[2px] bg-surface p-[4px]"
+          className="plate-frame flex min-w-0 flex-col rounded-[2px] bg-surface p-[4px]"
         >
-          <div className="p-5">
+          <div className="flex flex-1 flex-col p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 id="daily-revenue-heading" className="font-display text-xl text-ink">
@@ -210,7 +222,7 @@ export function AdminAnalyticsPanel({
               </div>
             </div>
 
-            <div className="mt-4 rounded-[2px] border border-line bg-plate-tint p-3 sm:p-4">
+            <div className="mt-4 flex flex-1 flex-col justify-center rounded-[2px] border border-line bg-plate-tint p-3 sm:p-4">
               {loading ? (
                 <div
                   aria-busy="true"
@@ -230,137 +242,139 @@ export function AdminAnalyticsPanel({
                   No settled payments recorded in the last {period} days.
                 </p>
               ) : (
-                <svg
-                  viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-                  role="img"
-                  aria-label={`Daily net revenue over ${period} days (${rangeLabel}), total ${formatSignedCurrency(report.total_revenue)}`}
-                  onMouseLeave={() => setHoveredIndex(null)}
-                  className="block h-auto w-full select-none"
-                >
-                  {domain.ticks.map((tick) => {
-                    const y = yFor(tick)
-                    const isZero = tick === 0
-                    return (
-                      <g key={tick}>
-                        <line
-                          x1={PAD_LEFT}
-                          x2={VIEW_W - PAD_RIGHT}
-                          y1={y}
-                          y2={y}
-                          className={isZero ? 'stroke-line-strong' : 'stroke-line'}
-                          strokeWidth={isZero ? 1.2 : 1}
-                          strokeDasharray={isZero ? undefined : '2 3'}
-                        />
-                        <text
-                          x={PAD_LEFT - 8}
-                          y={y}
-                          textAnchor="end"
-                          dominantBaseline="middle"
-                          className="fill-ink-muted text-[11px] tabular-nums"
-                        >
-                          {formatAxisTick(tick)}
-                        </text>
-                      </g>
-                    )
-                  })}
-
-                  {points.map((point, index) => {
-                    const colX = PAD_LEFT + index * slotW
-                    const barX = colX + barGap / 2
-                    const isActive = activeIndex === index
-                    const positive = point.revenue > 0
-                    const negative = point.revenue < 0
-                    const barY = positive
-                      ? yFor(point.revenue)
-                      : negative
-                        ? zeroY
-                        : zeroY - 1
-                    const barH = positive
-                      ? Math.max(2, zeroY - barY)
-                      : negative
-                        ? Math.max(2, yFor(point.revenue) - zeroY)
-                        : 1.5
-                    const barFill = negative
-                      ? isActive
-                        ? 'fill-danger-strong'
-                        : 'fill-danger'
-                      : positive
-                        ? isActive
-                          ? 'fill-brand-strong'
-                          : 'fill-brand'
-                        : isActive
-                          ? 'fill-ink'
-                          : 'fill-line'
-
-                    return (
-                      <g
-                        key={point.date}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`${formatDate(point.date)}: ${formatSignedCurrency(point.revenue)}`}
-                        onMouseEnter={() => setHoveredIndex(index)}
-                        onFocus={() => setHoveredIndex(index)}
-                        onBlur={() => setHoveredIndex((current) => (current === index ? null : current))}
-                        onClick={() => setHoveredIndex(index)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault()
-                            setHoveredIndex(index)
-                          }
-                        }}
-                        className="cursor-pointer"
-                      >
-                        {isActive && (
+                <div ref={chartRef} className="relative min-h-52 flex-1">
+                  <svg
+                    viewBox={`0 0 ${viewW} ${viewH}`}
+                    role="img"
+                    aria-label={`Daily net revenue over ${period} days (${rangeLabel}), total ${formatSignedCurrency(report.total_revenue)}`}
+                    onMouseLeave={() => setHoveredIndex(null)}
+                    className="absolute inset-0 size-full select-none"
+                  >
+                    {domain.ticks.map((tick) => {
+                      const y = yFor(tick)
+                      const isZero = tick === 0
+                      return (
+                        <g key={tick}>
                           <line
-                            x1={colX + slotW / 2}
-                            x2={colX + slotW / 2}
-                            y1={PAD_TOP}
-                            y2={PAD_TOP + PLOT_H}
-                            className="stroke-ink/20"
-                            strokeWidth={1}
+                            x1={PAD_LEFT}
+                            x2={viewW - PAD_RIGHT}
+                            y1={y}
+                            y2={y}
+                            className={isZero ? 'stroke-line-strong' : 'stroke-line'}
+                            strokeWidth={isZero ? 1.2 : 1}
+                            strokeDasharray={isZero ? undefined : '2 3'}
                           />
-                        )}
-                        <rect
-                          x={barX}
-                          y={barY}
-                          width={barW}
-                          height={barH}
-                          rx={1}
-                          className={barFill}
-                        />
-                        <rect
-                          x={colX}
-                          y={PAD_TOP}
-                          width={slotW}
-                          height={PLOT_H}
-                          className="fill-transparent"
-                        />
-                      </g>
-                    )
-                  })}
+                          <text
+                            x={PAD_LEFT - 8}
+                            y={y}
+                            textAnchor="end"
+                            dominantBaseline="middle"
+                            className="fill-ink-muted text-xs tabular-nums"
+                          >
+                            {formatAxisTick(tick)}
+                          </text>
+                        </g>
+                      )
+                    })}
 
-                  {xTickIndices.map((index) => {
-                    const isFirst = index === 0
-                    const isLast = index === points.length - 1
-                    const labelX = isFirst
-                      ? PAD_LEFT
-                      : isLast
-                        ? VIEW_W - PAD_RIGHT
-                        : PAD_LEFT + index * slotW + slotW / 2
-                    const anchor = isFirst ? 'start' : isLast ? 'end' : 'middle'
-                    return (
-                      <text
-                        key={points[index].date}
-                        x={labelX}
-                        y={VIEW_H - 8}
-                        textAnchor={anchor}
-                        className="fill-ink-muted text-[11px] tabular-nums"
-                      >
-                        {formatShortDay(points[index].date)}
-                      </text>
-                    )
-                  })}
-                </svg>
+                    {points.map((point, index) => {
+                      const colX = PAD_LEFT + index * slotW
+                      const barX = colX + barGap / 2
+                      const isActive = activeIndex === index
+                      const positive = point.revenue > 0
+                      const negative = point.revenue < 0
+                      const barY = positive
+                        ? yFor(point.revenue)
+                        : negative
+                          ? zeroY
+                          : zeroY - 1
+                      const barH = positive
+                        ? Math.max(2, zeroY - barY)
+                        : negative
+                          ? Math.max(2, yFor(point.revenue) - zeroY)
+                          : 1.5
+                      const barFill = negative
+                        ? isActive
+                          ? 'fill-danger-strong'
+                          : 'fill-danger'
+                        : positive
+                          ? isActive
+                            ? 'fill-brand-strong'
+                            : 'fill-brand'
+                          : isActive
+                            ? 'fill-ink'
+                            : 'fill-line'
+
+                      return (
+                        <g
+                          key={point.date}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`${formatDate(point.date)}: ${formatSignedCurrency(point.revenue)}`}
+                          onMouseEnter={() => setHoveredIndex(index)}
+                          onFocus={() => setHoveredIndex(index)}
+                          onBlur={() => setHoveredIndex((current) => (current === index ? null : current))}
+                          onClick={() => setHoveredIndex(index)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault()
+                              setHoveredIndex(index)
+                            }
+                          }}
+                          className="cursor-pointer"
+                        >
+                          {isActive && (
+                            <line
+                              x1={colX + slotW / 2}
+                              x2={colX + slotW / 2}
+                              y1={PAD_TOP}
+                              y2={PAD_TOP + plotH}
+                              className="stroke-ink/20"
+                              strokeWidth={1}
+                            />
+                          )}
+                          <rect
+                            x={barX}
+                            y={barY}
+                            width={barW}
+                            height={barH}
+                            rx={1}
+                            className={barFill}
+                          />
+                          <rect
+                            x={colX}
+                            y={PAD_TOP}
+                            width={slotW}
+                            height={plotH}
+                            className="fill-transparent"
+                          />
+                        </g>
+                      )
+                    })}
+
+                    {xTickIndices.map((index) => {
+                      const isFirst = index === 0
+                      const isLast = index === points.length - 1
+                      const labelX = isFirst
+                        ? PAD_LEFT
+                        : isLast
+                          ? viewW - PAD_RIGHT
+                          : PAD_LEFT + index * slotW + slotW / 2
+                      const anchor = isFirst ? 'start' : isLast ? 'end' : 'middle'
+                      return (
+                        <text
+                          key={points[index].date}
+                          x={labelX}
+                          y={viewH - 8}
+                          textAnchor={anchor}
+                          className="fill-ink-muted text-xs tabular-nums"
+                        >
+                          {formatShortDay(points[index].date)}
+                        </text>
+                      )
+                    })}
+                  </svg>
+                </div>
               )}
             </div>
 

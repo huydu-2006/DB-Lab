@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-27 (branch `fix/keep-profile-name`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-27 (branch `fix/ui-polish`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -29,6 +29,13 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-27 · UI polish: phone tabs, revenue chart, admin rows (branch `fix/ui-polish`)
+
+- On phones the section tabs stay at the top while the header scrolls away, and `Play on` and `Search` share a row. Changing tab now starts at the top of the page.
+- The daily revenue chart is drawn at real pixel size (`ResizeObserver`): labels were about 5px on phones. It also fills its plate, and the axis says `10M ₫` instead of `10tr ₫`.
+- Admin booking rows: Payments, Invoice, Extras and status changes are in one `Actions…` select (`rowActions`, shared by the table and the phone list).
+- Checked: vitest, ESLint, build, and Chrome in offline demo at 1440×900, 768 and 390×844 (each action, cancel confirmation, 7/30/90 days). Not checked: live mode in the browser. Left: the Admin page is still one long page; splitting it into tabs was suggested, not done.
 
 ### 2026-12-27 · Profile edits survive sign-in; full browser walkthrough (branch `fix/keep-profile-name`)
 
@@ -88,7 +95,3 @@ Newest first.
 
 - The bar under the header now speaks to players: courts with free time, next match, opening hours. `Live DB lock`, court ranges and serial ranges are gone; the right side only speaks up while connecting or in demo mode.
 - Fixed a stray `0` under bookings without a pending deposit in the Admin table.
-
-### 2026-12-22 · Login left panel (branch `feat/login-ground-plan`)
-
-- Replaced the spec table and sample booking plate with plain copy for players, the venue map link and `GroundPlan` (SVG of the eight courts, layout is illustrative and hard-coded). Only the local login form has this panel; the Clerk screen is unchanged.
