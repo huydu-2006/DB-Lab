@@ -1642,7 +1642,6 @@ function Dashboard({
                 <h2 id="admin-heading" className="sr-only">
                   Admin & revenue
                 </h2>
-                {isAdmin && <ServicesManagementPanel services={catalogue} onSave={saveService} />}
                 {apiUp && token && token !== 'demo' ? (
                   <AdminDashboard
                     token={token}
@@ -1739,6 +1738,7 @@ function Dashboard({
                     }}
                   />
                 )}
+                {isAdmin && <ServicesManagementPanel services={catalogue} onSave={saveService} />}
               </section>
             ) : (
               <section className="mt-6" aria-labelledby="bookings-heading">

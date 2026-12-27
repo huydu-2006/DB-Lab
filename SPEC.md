@@ -195,6 +195,7 @@ erDiagram
         nvarchar unit "BOTTLE | MATCH | HOUR | PIECE"
         decimal unit_price
         int stock_quantity
+        bit is_consumable
         bit is_active
         datetime2 created_at
     }
@@ -205,6 +206,7 @@ erDiagram
         int service_id FK,UK
         int quantity
         decimal unit_price_snapshot
+        bit is_consumable_snapshot
         decimal subtotal "computed"
         datetime2 created_at
     }
@@ -236,6 +238,7 @@ erDiagram
 > **Key Database Integrity Constraints & Features for DB Lab (Microsoft SQL Server)**
 > - **Overlap Prevention:** `AFTER INSERT` and `AFTER UPDATE` T-SQL triggers on `BOOKINGS` (using `ROLLBACK TRANSACTION; THROW 50001`) ensuring no two `CONFIRMED`/`PENDING` bookings on the same `field_id` and `booking_date` have overlapping `[start_time, end_time)` intervals, paired with `SELECT ... WITH (UPDLOCK, HOLDLOCK)` locking in transactions.
 > - **Check Constraints:** `CHECK (end_time > start_time)`, `CHECK (pitch_amount >= 0 AND service_amount >= 0)`, `CHECK (quantity > 0)` (CHECK constraints also replace MySQL ENUM domains for roles, statuses, and payment types; `total_amount`/`subtotal` are `PERSISTED` computed columns).
+> - **Service stock:** Adding an extra reserves its quantity. Cancellation and no-show return all extras, while completion returns only extras recorded as reusable.
 > - **Transactions:** Creating a booking, adding a service (with its stock deduction) and recording a payment each run in their own SQL Server transaction.
 
 ---
@@ -281,7 +284,9 @@ flowchart LR
 | `GET` | `/api/maintenance?field_id=` | List maintenance windows | Admin |
 | `POST` | `/api/maintenance` | Close a pitch for a period (Vietnam wall-clock times). 409 if an active booking overlaps | Admin |
 | `DELETE` | `/api/maintenance/{id}` | Remove a maintenance window | Admin |
-| `GET` | `/api/services` | List active add-on services | Public |
+| `GET` | `/api/services` | List active add-on services with stock and classification. Use `?active_only=false` to include inactive services | Public |
+| `POST` | `/api/services` | Create an add-on service with a unit, price, initial stock and classification | Admin |
+| `PATCH` | `/api/services/{id}` | Update service details or availability. Use `stock_delta` to add or remove stock | Admin |
 | `POST` | `/api/bookings` | Create a new field reservation (transactional). `walk_in: {name, phone}` records a confirmed desk booking for a guest | Authenticated; `walk_in` Admin |
 | `GET` | `/api/bookings/{id}/invoice` | Invoice data: customer, pitch, services, payments, balance due | Owner / Admin |
 | `GET` | `/api/bookings` | List own bookings, or all with `?scope=all` (Admin only) | Authenticated |

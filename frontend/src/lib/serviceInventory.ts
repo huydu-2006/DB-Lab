@@ -1,5 +1,20 @@
 import type { ApiServiceItem, ServiceInput, ServiceUpdate } from './api'
 
+export function buildServiceUpdate(
+  existing: ApiServiceItem,
+  values: Omit<ServiceInput, 'stock_quantity'>,
+  stockDelta: number,
+): ServiceUpdate {
+  const changes: ServiceUpdate = {}
+  if (values.name !== existing.name) changes.name = values.name
+  if (values.unit !== existing.unit) changes.unit = values.unit
+  if (values.unit_price !== existing.unitPrice) changes.unit_price = values.unit_price
+  if (values.is_consumable !== existing.isConsumable) changes.is_consumable = values.is_consumable
+  if (values.is_active !== existing.isActive) changes.is_active = values.is_active
+  if (stockDelta !== 0) changes.stock_delta = stockDelta
+  return changes
+}
+
 export function updateOfflineCatalogue(
   catalogue: readonly ApiServiceItem[],
   id: number | null,

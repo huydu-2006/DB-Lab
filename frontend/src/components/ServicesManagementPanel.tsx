@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { ApiServiceItem, ServiceInput } from '../lib/api'
 import { formatCurrency } from '../lib/format'
-import type { SaveService } from '../lib/serviceInventory'
+import { buildServiceUpdate, type SaveService } from '../lib/serviceInventory'
 import { Badge } from './ui/Badge'
 import { buttonClass } from './ui/button'
 import { inputClass } from './ui/Field'
@@ -47,8 +47,16 @@ export function ServicesManagementPanel({
     setSaving(true)
     setError(null)
     try {
-      if (existing) await onSave(existing.id, { ...values, stock_delta: quantity })
-      else await onSave(null, { ...values, stock_quantity: quantity })
+      if (existing) {
+        const changes = buildServiceUpdate(existing, values, quantity)
+        if (Object.keys(changes).length === 0) {
+          setEditor(null)
+          return
+        }
+        await onSave(existing.id, changes)
+      } else {
+        await onSave(null, { ...values, stock_quantity: quantity })
+      }
       setEditor(null)
       setNotice(existing ? 'Service updated.' : 'Service added.')
     } catch (err) {
@@ -59,7 +67,7 @@ export function ServicesManagementPanel({
   }
 
   return (
-    <section className="plate-frame mb-6 rounded-[2px] bg-surface p-[4px]" aria-labelledby="service-stock-heading">
+    <section className="plate-frame mt-6 rounded-[2px] bg-surface p-[4px]" aria-labelledby="service-stock-heading">
       <div className="p-4 sm:p-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h3 id="service-stock-heading" className="font-display text-xl text-ink">
