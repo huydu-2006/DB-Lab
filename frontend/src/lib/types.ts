@@ -41,6 +41,7 @@ export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED'
 
 export type BookingLineService = {
   serviceId?: number
+  isConsumableSnapshot?: boolean
   name: string
   unit?: string
   unitPrice?: number

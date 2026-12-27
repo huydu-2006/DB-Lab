@@ -1,3 +1,4 @@
+import { Badge } from './ui/Badge'
 import { useMemo, useState } from 'react'
 import {
   PRIME_START_HOUR,
@@ -223,12 +224,10 @@ export function BookingDialog({
     apiError ??
     (slotsLoading || slotsFailed || start === null ? null : startProblem(slots, start))
 
-  const extras: BookingExtra[] = Object.entries(quantities)
-    .filter(([, quantity]) => quantity > 0)
-    .map(([serviceId, quantity]) => ({
-      serviceId: Number(serviceId),
-      quantity,
-    }))
+  const extras: BookingExtra[] = (services ?? []).flatMap((service) => {
+    const quantity = Math.min(quantities[service.id] ?? 0, service.stock)
+    return quantity > 0 ? [{ serviceId: service.id, quantity }] : []
+  })
   const extrasTotal = extras.reduce((sum, extra) => {
     const service = services?.find((item) => item.id === extra.serviceId)
     return sum + (service ? service.unitPrice * extra.quantity : 0)
@@ -343,7 +342,7 @@ export function BookingDialog({
             </h3>
             <ul className="mt-2 flex flex-col gap-2">
               {services.map((service) => {
-                const quantity = quantities[service.id] ?? 0
+                const quantity = Math.min(quantities[service.id] ?? 0, service.stock)
                 return (
                   <li
                     key={service.id}
@@ -352,9 +351,10 @@ export function BookingDialog({
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-ink">{service.name}</p>
                       <p className="text-xs text-ink-muted">
-                        {formatCurrency(service.unitPrice)} / {service.unit.toLowerCase()} ·{' '}
-                        {service.stock} in stock
+                        {formatCurrency(service.unitPrice)} / {service.unit.toLowerCase()}
+                        {service.stock > 0 && ` · ${service.stock} in stock`}
                       </p>
+                      {service.stock <= 0 && <Badge className="mt-1">Out of stock</Badge>}
                     </div>
                     <QuantityInput
                       id={`booking-extra-${service.id}`}
@@ -362,7 +362,7 @@ export function BookingDialog({
                       value={quantity}
                       min={0}
                       max={service.stock}
-                      disabled={submitting}
+                      disabled={submitting || service.stock <= 0}
                       onChange={(next) =>
                         setQuantities((current) => ({ ...current, [service.id]: next }))
                       }

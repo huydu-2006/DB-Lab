@@ -110,20 +110,20 @@ GO
 -- SERVICES — add-on matchday catalogue (Water, Ball Rental, Bibs, Referee)
 -- ----------------------------------------------------------------------------
 IF NOT EXISTS (SELECT 1 FROM dbo.SERVICES WHERE name = N'Bottled Water')
-INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity)
-VALUES (N'Bottled Water', N'BOTTLE', 10000.00, 480);
+INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity, is_consumable)
+VALUES (N'Bottled Water', N'BOTTLE', 10000.00, 480, 1);
 GO
 IF NOT EXISTS (SELECT 1 FROM dbo.SERVICES WHERE name = N'Ball Rental')
-INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity)
-VALUES (N'Ball Rental', N'MATCH', 50000.00, 40);
+INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity, is_consumable)
+VALUES (N'Ball Rental', N'MATCH', 50000.00, 40, 0);
 GO
 IF NOT EXISTS (SELECT 1 FROM dbo.SERVICES WHERE name = N'Bibs / Vests')
-INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity)
-VALUES (N'Bibs / Vests', N'MATCH', 20000.00, 60);
+INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity, is_consumable)
+VALUES (N'Bibs / Vests', N'MATCH', 20000.00, 60, 0);
 GO
 IF NOT EXISTS (SELECT 1 FROM dbo.SERVICES WHERE name = N'Referee')
-INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity)
-VALUES (N'Referee', N'MATCH', 300000.00, 10);
+INSERT INTO dbo.SERVICES (name, unit, unit_price, stock_quantity, is_consumable)
+VALUES (N'Referee', N'MATCH', 300000.00, 10, 0);
 GO
 
 -- ----------------------------------------------------------------------------

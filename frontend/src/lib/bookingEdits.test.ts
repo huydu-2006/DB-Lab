@@ -16,10 +16,10 @@ import {
 import type { Booking } from './types'
 
 const catalogue: ApiServiceItem[] = [
-  { id: 1, name: 'Bottled Water', unit: 'BOTTLE', unitPrice: 10_000, stock: 20 },
-  { id: 2, name: 'Ball Rental', unit: 'MATCH', unitPrice: 50_000, stock: 5 },
-  { id: 3, name: 'Bibs / Vests', unit: 'MATCH', unitPrice: 20_000, stock: 0 },
-  { id: 4, name: 'Referee', unit: 'MATCH', unitPrice: 300_000, stock: 2 },
+  { id: 1, name: 'Bottled Water', unit: 'BOTTLE', unitPrice: 10_000, stock: 20, isActive: true, isConsumable: true },
+  { id: 2, name: 'Ball Rental', unit: 'MATCH', unitPrice: 50_000, stock: 5, isActive: true, isConsumable: false },
+  { id: 3, name: 'Bibs / Vests', unit: 'MATCH', unitPrice: 20_000, stock: 0, isActive: true, isConsumable: false },
+  { id: 4, name: 'Referee', unit: 'MATCH', unitPrice: 300_000, stock: 2, isActive: true, isConsumable: false },
 ]
 
 const baseApiBooking: ApiBooking = {
@@ -227,6 +227,21 @@ describe('applyOfflineAddService and stock restoration', () => {
     const restored = restoreOfflineServiceStock(step2.catalogue, step2.services)
     expect(restored.find((item) => item.id === 2)?.stock).toBe(5)
     expect(restored.find((item) => item.id === 1)?.stock).toBe(20)
+  })
+
+  it.each([
+    ['NO_SHOW', 20],
+    ['COMPLETED', 16],
+  ])('restores the correct stock for %s using the booking classification', (status, waterStock) => {
+    const rental = applyOfflineAddService(catalogue, baseApiBooking, 2, 2)
+    const booked = applyOfflineAddService(
+      rental.catalogue, syncApiBookingWithServices(baseApiBooking, rental.services), 1, 4,
+    )
+    const edited = booked.catalogue.map((item) =>
+      item.id === 2 ? { ...item, isActive: false, isConsumable: true } : item,
+    )
+    const restored = restoreOfflineServiceStock(edited, booked.services, status)
+    expect(restored.map((item) => item.stock)).toEqual([waterStock, 5, 0, 2])
   })
 
   it('rejects adding services to completed/cancelled bookings or beyond stock', () => {

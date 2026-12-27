@@ -172,3 +172,39 @@ def test_legacy_venue_columns_and_amenity_list_migrate(client, seeded):  # noqa:
         ("A1 Lê Thanh Nghị, Bạch Mai, Hà Nội", "Bạch Mai", 21.002535)}
     with engine.connect() as conn:
         assert conn.execute(text("SELECT COUNT(*) FROM VENUES")).scalar() == 1
+
+
+def test_service_inventory_backfill_and_seed_preserve_catalogue_edits(client, seeded):  # noqa: F811
+    customer = make_user(client, "legacy-inventory@example.com")["user"]["user_id"]
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE BOOKING_SERVICES DROP COLUMN is_consumable_snapshot"))
+        conn.execute(text("ALTER TABLE SERVICES DROP CONSTRAINT DF_SERVICES_consumable"))
+        conn.execute(text("ALTER TABLE SERVICES DROP COLUMN is_consumable"))
+        conn.execute(text("INSERT INTO SERVICES (name, unit, unit_price, stock_quantity) "
+                          "VALUES ('Ball Rental', 'MATCH', 23456, 0)"))
+        conn.execute(text("INSERT INTO BOOKINGS (user_id, field_id, booking_date, start_time, end_time) "
+                          "VALUES (:u, :f, '2030-01-02', '10:00', '11:00')"),
+                     {"u": customer, "f": seeded["field_id"]})
+        conn.execute(text("INSERT INTO BOOKING_SERVICES (booking_id, service_id, quantity, unit_price_snapshot) "
+                          "SELECT b.booking_id, s.service_id, 1, 12345 FROM BOOKINGS b "
+                          "CROSS JOIN SERVICES s WHERE s.name = 'Ball Rental'"))
+    schema = init_db.SQL_DIR / "01_schema.sql"
+    seed = init_db.SQL_DIR / "02_seed.sql"
+    init_db.run_script(engine, schema)
+    with engine.begin() as conn:
+        assert conn.execute(text("SELECT is_consumable_snapshot FROM BOOKING_SERVICES")).scalar_one() == 0
+        assert conn.execute(text("SELECT is_consumable FROM SERVICES WHERE name = 'Ball Rental'")).scalar_one() == 0
+        conn.execute(text("UPDATE SERVICES SET is_consumable = 1, is_active = 0 WHERE name = 'Ball Rental'"))
+    for _ in range(2):
+        init_db.run_script(engine, schema)
+        init_db.run_script(engine, seed)
+    rows = {row["name"]: row for row in client.get("/api/services?active_only=false").json()}
+    assert (rows["Ball Rental"]["stock"], rows["Ball Rental"]["unitPrice"],
+            rows["Ball Rental"]["isConsumable"], rows["Ball Rental"]["isActive"]) == (0, 23456, True, False)
+    assert rows["Bottled Water"]["isConsumable"] is True
+    assert rows["Bibs / Vests"]["isConsumable"] is False
+    assert rows["Referee"]["isConsumable"] is False
+    with engine.connect() as conn:
+        assert tuple(conn.execute(text(
+            "SELECT unit_price_snapshot, is_consumable_snapshot FROM BOOKING_SERVICES"
+        )).one()) == (12345, 0)
