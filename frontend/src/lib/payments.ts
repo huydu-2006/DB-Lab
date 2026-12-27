@@ -136,10 +136,17 @@ export type BookingPaymentSummary = {
 
 /** One-line payment summary shown on admin rows and customer booking plates. */
 export function describeBookingPayment(input: {
+  bookingStatus: string
   totalAmount: number
   paidAmount: number
   pendingDepositAmount?: number
 }): BookingPaymentSummary {
+  // Cancelled and no-show bookings owe nothing, as on their invoice.
+  if (!PAYABLE_BOOKING_STATUSES.has(input.bookingStatus)) {
+    return input.paidAmount > 0
+      ? { label: `Paid ${formatCurrency(input.paidAmount)}`, tone: 'partial' }
+      : { label: 'Nothing due', tone: 'unpaid' }
+  }
   if (input.pendingDepositAmount && input.pendingDepositAmount > 0) {
     return {
       label: `Deposit pending · ${formatCurrency(input.pendingDepositAmount)}`,

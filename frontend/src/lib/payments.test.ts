@@ -40,6 +40,7 @@ const baseBooking: ApiBooking = {
 describe('describeBookingPayment', () => {
   it('shows Deposit pending instead of Unpaid when a pending deposit exists', () => {
     const summary = describeBookingPayment({
+      bookingStatus: 'PENDING',
       totalAmount: 483_000,
       paidAmount: 0,
       pendingDepositAmount: 144_900,
@@ -50,19 +51,29 @@ describe('describeBookingPayment', () => {
   })
 
   it('distinguishes unpaid, partially paid, and settled bookings', () => {
-    expect(describeBookingPayment({ totalAmount: 483_000, paidAmount: 0 })).toEqual({
+    expect(describeBookingPayment({ bookingStatus: 'CONFIRMED', totalAmount: 483_000, paidAmount: 0 })).toEqual({
       label: 'Unpaid',
       tone: 'unpaid',
     })
-    const partial = describeBookingPayment({ totalAmount: 483_000, paidAmount: 144_900 })
+    const partial = describeBookingPayment({ bookingStatus: 'CONFIRMED', totalAmount: 483_000, paidAmount: 144_900 })
     expect(partial.tone).toBe('partial')
     expect(partial.label).toContain('144.900')
     expect(partial.label).toContain('338.100')
 
-    expect(describeBookingPayment({ totalAmount: 483_000, paidAmount: 483_000 })).toEqual({
+    expect(describeBookingPayment({ bookingStatus: 'CONFIRMED', totalAmount: 483_000, paidAmount: 483_000 })).toEqual({
       label: 'Paid in full',
       tone: 'paid',
     })
+  })
+
+  it('shows no debt or pending deposit on cancelled and no-show bookings', () => {
+    const base = { totalAmount: 322_000, pendingDepositAmount: 96_600 }
+    for (const bookingStatus of ['CANCELLED', 'NO_SHOW']) {
+      expect(describeBookingPayment({ ...base, bookingStatus, paidAmount: 0 }).label).toBe('Nothing due')
+      expect(describeBookingPayment({ ...base, bookingStatus, paidAmount: 96_600 }).label).toBe(
+        'Paid 96.600 ₫',
+      )
+    }
   })
 })
 

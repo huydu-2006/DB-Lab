@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-27 (branch `fix/ui-polish`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-27 (branch `fix/void-balance`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -10,7 +10,7 @@ Last checked: 2026-12-27 (branch `fix/ui-polish`). Read this before starting wor
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, header `ProfileModal` (desktop & mobile), My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, `PitchManagementPanel`, `PricingRulesModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-27): backend 100 passed (0 skipped, SQL Server); frontend 149 passed, lint and build clean.
+Last full check (2026-12-27): backend 100 passed (0 skipped, SQL Server); frontend 150 passed, lint and build clean.
 
 ## Known issues & bugs
 
@@ -29,6 +29,12 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-27 · No debt on cancelled bookings (branch `fix/void-balance`)
+
+- Cancelled and no-show bookings showed `… due` in the Admin rows, `PaymentLedgerModal` and My bookings while their invoice said 0. `describeBookingPayment` now needs the booking status and never shows a balance for them.
+- `TimePicker` labels the day bar every six hours on phones; `06:00` and `09:00` touched.
+- Found by a Playwright run of `fix/ui-polish` in live mode on a scratch database: booking, row actions, deposit, cancel and refund all passed. Not checked: a real Clerk account, Firefox, Safari.
 
 ### 2026-12-27 · UI polish: phone tabs, revenue chart, admin rows (branch `fix/ui-polish`)
 
@@ -90,8 +96,3 @@ Newest first.
 
 - `BookingDialog` and `WalkInBookingModal`: any free slot can be picked, then `DurationPicker` offers the lengths that fit from it and says why longer ones do not. Changing the duration no longer clears the chosen start.
 - Matchday extras quantities can be typed (`ui/QuantityInput`), in the dialog and in `AddServiceForm`.
-
-### 2026-12-22 · Header bar copy (branch `fix/header-bar-copy`)
-
-- The bar under the header now speaks to players: courts with free time, next match, opening hours. `Live DB lock`, court ranges and serial ranges are gone; the right side only speaks up while connecting or in demo mode.
-- Fixed a stray `0` under bookings without a pending deposit in the Admin table.

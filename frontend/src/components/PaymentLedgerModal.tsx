@@ -392,12 +392,14 @@ export function PaymentLedgerModal({
   if (!booking) return null
 
   const mapped = apiBookingToBooking(booking)
-  const balanceDue = computeBalanceDue(booking.total_amount, booking.paid_amount)
+  const voided = FINAL_STATUSES.has(booking.status)
+  const balanceDue = voided ? 0 : computeBalanceDue(booking.total_amount, booking.paid_amount)
   const pendingFromHistory = payments ? findPendingDeposit(payments) : null
   const pendingAmount = pendingFromHistory?.amount ?? booking.pending_deposit_amount ?? 0
   const pendingMethod = pendingFromHistory?.payment_method ?? booking.pending_deposit_method ?? null
-  const hasPendingDeposit = pendingAmount > 0 && !FINAL_STATUSES.has(booking.status)
+  const hasPendingDeposit = pendingAmount > 0 && !voided
   const summary = describeBookingPayment({
+    bookingStatus: booking.status,
     totalAmount: booking.total_amount,
     paidAmount: booking.paid_amount,
     pendingDepositAmount: hasPendingDeposit ? pendingAmount : 0,
@@ -464,8 +466,9 @@ export function PaymentLedgerModal({
             {
               label: 'Remaining',
               value: formatCurrency(balanceDue),
-              hint:
-                balanceDue === 0 && booking.paid_amount > 0
+              hint: voided
+                ? 'nothing to collect'
+                : balanceDue === 0 && booking.paid_amount > 0
                   ? 'settled in full'
                   : hasPendingDeposit
                     ? 'deposit awaiting check'

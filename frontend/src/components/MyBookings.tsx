@@ -83,9 +83,10 @@ const paymentToneClass = {
 function bookingPaymentSummary(booking: Booking) {
   if (booking.paidAmount === undefined && !booking.pendingDepositAmount) return null
   return describeBookingPayment({
+    bookingStatus: booking.status ?? 'CONFIRMED',
     totalAmount: booking.total,
     paidAmount: booking.paidAmount ?? 0,
-    pendingDepositAmount: isVoid(booking) ? 0 : booking.pendingDepositAmount,
+    pendingDepositAmount: booking.pendingDepositAmount,
   })
 }
 
@@ -356,7 +357,7 @@ export function MyBookings({
     const historyLoading = isLiveBooking && Boolean(loadingPayments[booking.dbId!])
     const historyError = isLiveBooking ? (paymentErrors[booking.dbId!] ?? null) : null
     const paidAmount = booking.paidAmount ?? 0
-    const balanceDue = computeBalanceDue(booking.total, paidAmount)
+    const balanceDue = isVoid(booking) ? 0 : computeBalanceDue(booking.total, paidAmount)
     const addableServices = availableServicesForBooking(services, booking.services)
     const canEditExtras =
       Boolean(onAddService) &&

@@ -134,9 +134,10 @@ const paymentToneClass = {
 
 function paymentSummary(row: ApiBooking) {
   return describeBookingPayment({
+    bookingStatus: row.status,
     totalAmount: row.total_amount,
     paidAmount: row.paid_amount,
-    pendingDepositAmount: FINAL.has(row.status) ? 0 : row.pending_deposit_amount,
+    pendingDepositAmount: row.pending_deposit_amount,
   })
 }
 
