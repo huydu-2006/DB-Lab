@@ -820,6 +820,38 @@ def test_terminal_booking_returns_service_stock_once(client, seeded, monkeypatch
     assert reused.status_code == 201, reused.text
 
 
+@pytest.mark.parametrize("target, deposit_status", [
+    ("CANCELLED", "FAILED"), ("NO_SHOW", "FAILED"), ("COMPLETED", "PENDING"),
+])
+def test_void_booking_closes_pending_deposit(client, seeded, monkeypatch, target, deposit_status):
+    from datetime import datetime
+
+    from app.routers import bookings
+
+    admin = auth(make_user(client, "deposit-admin@example.com", role="ADMIN")["token"])
+    customer = auth(make_user(client, "deposit-player@example.com")["token"])
+    booking = client.post("/api/bookings", headers=customer, json={
+        "field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
+        "start_time": "18:00", "duration_minutes": 60,
+    })
+    assert booking.status_code == 201, booking.text
+    bid = booking.json()["booking_id"]
+    deposit = client.post("/api/payments", headers=customer, json={
+        "booking_id": bid, "payment_type": "DEPOSIT", "payment_method": "CASH",
+    })
+    assert deposit.json()["payment_status"] == "PENDING", deposit.text
+    path = f"/api/bookings/{bid}/status"
+    assert client.patch(path, headers=admin, json={"status": "CONFIRMED"}).status_code == 200
+
+    end = datetime.combine(TOMORROW, datetime.strptime("19:00", "%H:%M").time(), now_vn().tzinfo)
+    monkeypatch.setattr(bookings, "now_vn", lambda: end)
+    updated = client.patch(path, headers=admin, json={"status": target})
+    assert updated.status_code == 200, updated.text
+    assert (updated.json()["pending_deposit_amount"] > 0) == (deposit_status == "PENDING")
+    payments = client.get(f"/api/bookings/{bid}/payments", headers=admin).json()
+    assert [p["payment_status"] for p in payments] == [deposit_status]
+
+
 def test_admin_service_management(client, seeded):
     admin = auth(make_user(client, "catalogue-admin@example.com", role="ADMIN")["token"])
     customer = auth(make_user(client, "catalogue-player@example.com")["token"])

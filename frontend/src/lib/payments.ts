@@ -400,7 +400,7 @@ export function applyOfflinePayment(
   }
 }
 
-/** Mirrors booking cancellation: any pending deposit request becomes FAILED. */
+/** Mirrors booking cancellation and no-show: any pending deposit request becomes FAILED. */
 export function failPendingPayments(existing: readonly ApiPayment[]): ApiPayment[] {
   return existing.map((entry) =>
     entry.payment_status === 'PENDING' ? { ...entry, payment_status: 'FAILED' } : entry,

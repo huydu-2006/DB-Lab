@@ -1705,7 +1705,7 @@ function Dashboard({
                             restoreOfflineServiceStock(current, targetRow.services, nextStatus),
                           )
                         }
-                        if (nextStatus === 'CANCELLED') {
+                        if (nextStatus === 'CANCELLED' || nextStatus === 'NO_SHOW') {
                           const existing = sampleSchedule.paymentsByBooking[bookingId]
                           if (existing) {
                             const updatedPayments = failPendingPayments(existing)
