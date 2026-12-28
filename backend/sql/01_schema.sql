@@ -201,6 +201,7 @@ CREATE TABLE dbo.SERVICES (
   unit_price     DECIMAL(12, 2) NOT NULL,
   stock_quantity INT             NOT NULL DEFAULT 0,
   is_active      BIT             NOT NULL DEFAULT 1,
+  is_consumable  BIT             NOT NULL CONSTRAINT DF_SERVICES_consumable DEFAULT 1,
   created_at     DATETIME2       NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_SERVICES PRIMARY KEY (service_id),
   CONSTRAINT UQ_SERVICES_name UNIQUE (name),
@@ -208,6 +209,14 @@ CREATE TABLE dbo.SERVICES (
   CONSTRAINT CHK_SERVICES_price CHECK (unit_price >= 0),
   CONSTRAINT CHK_SERVICES_stock CHECK (stock_quantity >= 0)
 );
+GO
+
+IF COL_LENGTH(N'dbo.SERVICES', N'is_consumable') IS NULL
+BEGIN
+  ALTER TABLE dbo.SERVICES ADD is_consumable BIT NOT NULL
+    CONSTRAINT DF_SERVICES_consumable DEFAULT 1;
+  EXEC(N'UPDATE dbo.SERVICES SET is_consumable = 0 WHERE unit IN (''MATCH'', ''HOUR'')');
+END;
 GO
 
 -- ----------------------------------------------------------------------------
@@ -266,6 +275,7 @@ CREATE TABLE dbo.BOOKING_SERVICES (
   service_id          INT             NOT NULL,
   quantity            INT             NOT NULL,
   unit_price_snapshot DECIMAL(12, 2)  NOT NULL,
+  is_consumable_snapshot BIT NULL,
   subtotal            AS (quantity * unit_price_snapshot) PERSISTED,
   created_at          DATETIME2       NOT NULL DEFAULT DATEADD(HOUR, 7, SYSUTCDATETIME()),
   CONSTRAINT PK_BOOKING_SERVICES PRIMARY KEY (booking_service_id),
@@ -276,6 +286,14 @@ CREATE TABLE dbo.BOOKING_SERVICES (
   CONSTRAINT CHK_BSVC_quantity CHECK (quantity > 0),
   CONSTRAINT CHK_BSVC_price CHECK (unit_price_snapshot >= 0)
 );
+GO
+
+IF COL_LENGTH(N'dbo.BOOKING_SERVICES', N'is_consumable_snapshot') IS NULL
+BEGIN
+  ALTER TABLE dbo.BOOKING_SERVICES ADD is_consumable_snapshot BIT NULL;
+  EXEC(N'UPDATE bs SET is_consumable_snapshot = s.is_consumable
+    FROM dbo.BOOKING_SERVICES bs JOIN dbo.SERVICES s ON s.service_id = bs.service_id');
+END;
 GO
 
 -- ----------------------------------------------------------------------------

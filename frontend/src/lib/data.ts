@@ -5,10 +5,10 @@ import type { Pitch } from './types'
 
 /** Offline add-on services mirroring the 4 seeded rows in backend/sql/02_seed.sql. */
 export const sampleServices: ApiServiceItem[] = [
-  { id: 1, name: 'Bottled Water', unit: 'BOTTLE', unitPrice: 10_000, stock: 480 },
-  { id: 2, name: 'Ball Rental', unit: 'MATCH', unitPrice: 50_000, stock: 40 },
-  { id: 3, name: 'Bibs / Vests', unit: 'MATCH', unitPrice: 20_000, stock: 60 },
-  { id: 4, name: 'Referee', unit: 'MATCH', unitPrice: 300_000, stock: 10 },
+  { id: 1, name: 'Bottled Water', unit: 'BOTTLE', unitPrice: 10_000, stock: 480, isActive: true, isConsumable: true },
+  { id: 2, name: 'Ball Rental', unit: 'MATCH', unitPrice: 50_000, stock: 40, isActive: true, isConsumable: false },
+  { id: 3, name: 'Bibs / Vests', unit: 'MATCH', unitPrice: 20_000, stock: 60, isActive: true, isConsumable: false },
+  { id: 4, name: 'Referee', unit: 'MATCH', unitPrice: 300_000, stock: 10, isActive: true, isConsumable: false },
 ]
 
 /** Every slot start in [from, to). */

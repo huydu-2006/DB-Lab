@@ -135,7 +135,7 @@ export function applyOfflineAddService(
     throw new Error('Services can only be added to pending or confirmed bookings')
   }
   const service = catalogue.find((item) => item.id === serviceId)
-  if (!service) {
+  if (!service?.isActive) {
     throw new Error('Service not found')
   }
   const validationError = validateServiceAddition(service, quantity, booking.services)
@@ -148,6 +148,7 @@ export function applyOfflineAddService(
   const added: ApiBookingLineService = {
     id: nextId,
     service_id: service.id,
+    is_consumable_snapshot: service.isConsumable,
     name: service.name,
     unit: service.unit,
     quantity,
@@ -168,20 +169,27 @@ export function applyOfflineAddService(
   }
 }
 
-/** Restores stock when an offline booking with extras is cancelled. */
+/** Applies the inventory return for a newly terminal offline booking. */
 export function restoreOfflineServiceStock(
   catalogue: readonly ApiServiceItem[],
-  attached: readonly { serviceId?: number; service_id?: number; quantity: number }[] | undefined,
+  attached: readonly {
+    serviceId?: number
+    service_id?: number
+    isConsumableSnapshot?: boolean
+    is_consumable_snapshot?: boolean
+    quantity: number
+  }[] | undefined,
+  status: string = 'CANCELLED',
 ): ApiServiceItem[] {
-  if (!attached || attached.length === 0) return [...catalogue]
-  const deltas = new Map<number, number>()
-  for (const line of attached) {
-    const id = line.serviceId ?? line.service_id
-    if (id !== undefined) deltas.set(id, (deltas.get(id) ?? 0) + line.quantity)
+  if (!attached?.length || !['CANCELLED', 'NO_SHOW', 'COMPLETED'].includes(status)) {
+    return [...catalogue]
   }
-  if (deltas.size === 0) return [...catalogue]
   return catalogue.map((item) => {
-    const restored = deltas.get(item.id)
+    const restored = attached.reduce((total, line) => {
+      if ((line.serviceId ?? line.service_id) !== item.id) return total
+      const consumable = line.isConsumableSnapshot ?? line.is_consumable_snapshot ?? item.isConsumable
+      return status === 'COMPLETED' && consumable ? total : total + line.quantity
+    }, 0)
     return restored ? { ...item, stock: item.stock + restored } : item
   })
 }
@@ -205,6 +213,7 @@ export function apiLineServicesToBookingServices(
 ): BookingLineService[] {
   return lines.map((line) => ({
     serviceId: line.service_id,
+    isConsumableSnapshot: line.is_consumable_snapshot,
     name: line.name,
     unit: line.unit,
     unitPrice: line.unit_price,

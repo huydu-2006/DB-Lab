@@ -1,3 +1,5 @@
+import { ServicesManagementPanel } from '../components/ServicesManagementPanel'
+import { updateOfflineCatalogue, type SaveService } from '../lib/serviceInventory'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Logo from '../Logo'
 import { AdminDashboard } from '../components/AdminDashboard'
@@ -308,7 +310,7 @@ function Dashboard({
 
   const refreshServices = async () => {
     if (!token || token === 'demo') return
-    setApiServices(await servicesApi.list())
+    setApiServices(await servicesApi.list(!isAdmin))
   }
 
   useEffect(() => {
@@ -318,7 +320,7 @@ function Dashboard({
       try {
         const [fields, services, mine, summary] = await Promise.all([
           fieldsApi.list(),
-          servicesApi.list(),
+          servicesApi.list(!isAdmin),
           bookingsApi.mine(token),
           fieldsApi.availability(date),
         ])
@@ -816,6 +818,7 @@ function Dashboard({
       })()
       return
     }
+    if (booking.status === 'CANCELLED') return
     const numericId = bookingNumericId(booking)
     if (booking.services && booking.services.length > 0) {
       setOfflineServices((current) => restoreOfflineServiceStock(current, booking.services))
@@ -927,7 +930,23 @@ function Dashboard({
     samplePaymentOverrides,
   ])
 
-  const activeServices = apiUp ? (apiServices ?? []) : offlineServices
+  const catalogue = apiUp ? (apiServices ?? []) : offlineServices
+  const activeServices = catalogue.filter((service) => service.isActive)
+  const saveService: SaveService = async (...args) => {
+    if (apiUp && token && token !== 'demo') {
+      const saved = args[0] === null
+        ? await servicesApi.create(token, args[1])
+        : await servicesApi.update(token, args[0], args[1])
+      setApiServices((current) => {
+        const items = current ?? []
+        return items.some((item) => item.id === saved.id)
+          ? items.map((item) => item.id === saved.id ? saved : item)
+          : [...items, saved]
+      })
+      return
+    }
+    setOfflineServices(updateOfflineCatalogue(offlineServices, args[0], args[1]))
+  }
 
   const addSampleService = (row: ApiBooking, serviceId: number, quantity: number) => {
     const applied = applyOfflineAddService(offlineServices, row, serviceId, quantity)
@@ -1003,6 +1022,7 @@ function Dashboard({
         service_id: line.serviceId ?? index + 1,
         name: line.name,
         unit: line.unit ?? 'ITEM',
+        is_consumable_snapshot: line.isConsumableSnapshot,
         quantity: line.quantity,
         unit_price: line.unitPrice ?? Math.round(line.subtotal / Math.max(line.quantity, 1)),
         subtotal: line.subtotal,
@@ -1678,13 +1698,14 @@ function Dashboard({
                           (row) => row.booking_id === bookingId,
                         )
                         const key = `${targetRow?.booking_date ?? adminDate}:${bookingId}`
+                        if (!targetRow || targetRow.status === nextStatus) return
                         setSampleOverrides((current) => ({ ...current, [key]: nextStatus }))
+                        if (['CANCELLED', 'NO_SHOW', 'COMPLETED'].includes(nextStatus)) {
+                          setOfflineServices((current) =>
+                            restoreOfflineServiceStock(current, targetRow.services, nextStatus),
+                          )
+                        }
                         if (nextStatus === 'CANCELLED') {
-                          if (targetRow && targetRow.services.length > 0) {
-                            setOfflineServices((current) =>
-                              restoreOfflineServiceStock(current, targetRow.services),
-                            )
-                          }
                           const existing = sampleSchedule.paymentsByBooking[bookingId]
                           if (existing) {
                             const updatedPayments = failPendingPayments(existing)
@@ -1717,6 +1738,7 @@ function Dashboard({
                     }}
                   />
                 )}
+                {isAdmin && <ServicesManagementPanel services={catalogue} onSave={saveService} />}
               </section>
             ) : (
               <section className="mt-6" aria-labelledby="bookings-heading">

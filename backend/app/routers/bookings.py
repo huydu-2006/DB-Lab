@@ -395,14 +395,16 @@ async def update_status(
                      "WHERE booking_id = :bid AND payment_status = 'PENDING'"),
                 {"bid": booking_id},
             )
+        if target in ("CANCELLED", "NO_SHOW", "COMPLETED"):
             conn.execute(
                 text(
                     "UPDATE s SET stock_quantity = s.stock_quantity + bs.quantity "
                     "FROM SERVICES s WITH (UPDLOCK, HOLDLOCK) "
                     "JOIN BOOKING_SERVICES bs ON bs.service_id = s.service_id "
-                    "WHERE bs.booking_id = :bid"
+                    "WHERE bs.booking_id = :bid AND (:all_services = 1 "
+                    "OR COALESCE(bs.is_consumable_snapshot, s.is_consumable) = 0)"
                 ),
-                {"bid": booking_id},
+                {"bid": booking_id, "all_services": int(target != "COMPLETED")},
             )
         try:
             conn.execute(
@@ -451,7 +453,7 @@ async def add_booking_service(
             )
 
         service = conn.execute(
-            text("SELECT service_id, unit_price, stock_quantity FROM SERVICES "
+            text("SELECT service_id, unit_price, stock_quantity, is_consumable FROM SERVICES "
                  "WITH (UPDLOCK, HOLDLOCK) WHERE service_id = :sid AND is_active = 1"),
             {"sid": payload.service_id},
         ).mappings().first()
@@ -474,14 +476,15 @@ async def add_booking_service(
             conn.execute(
                 text(
                     "INSERT INTO BOOKING_SERVICES (booking_id, service_id, quantity, "
-                    "                               unit_price_snapshot) "
-                    "VALUES (:bid, :sid, :q, :p)"
+                    "                               unit_price_snapshot, is_consumable_snapshot) "
+                    "VALUES (:bid, :sid, :q, :p, :consumable)"
                 ),
                 {
                     "bid": booking_id,
                     "sid": payload.service_id,
                     "q": payload.quantity,
-                    "p": float(service["unit_price"]),
+                    "p": service["unit_price"],
+                    "consumable": service["is_consumable"],
                 },
             )
         except IntegrityError as exc:  # duplicate (booking_id, service_id)

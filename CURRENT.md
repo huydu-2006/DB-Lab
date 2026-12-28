@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-27 (branch `fix/void-balance`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-27 (branch `fix/service-inventory`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -10,7 +10,7 @@ Last checked: 2026-12-27 (branch `fix/void-balance`). Read this before starting 
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, header `ProfileModal` (desktop & mobile), My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, `PitchManagementPanel`, `PricingRulesModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-27): backend 100 passed (0 skipped, SQL Server); frontend 150 passed, lint and build clean.
+Last full check (2026-12-27): backend 106 passed (0 skipped, Microsoft SQL Server 2019 in Docker). Frontend 156 passed, lint and build clean.
 
 ## Known issues & bugs
 
@@ -29,6 +29,12 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-27 · Matchday service inventory (branch `fix/service-inventory`)
+
+- Cancellation and no-show release all reserved extras. Completion releases reusable extras using the classification captured when they were added. Admin can manage the catalogue and adjust stock in live and offline modes.
+- Apply the updated schema to migrate an existing database. The migration and seed preserve stock counts. For services depleted before the fix, reconcile available stock against a physical count or staff capacity, subtract outstanding reservations already held, and apply the difference with **Stock adjustment**. Reusable stock stays reserved until the booking reaches a terminal status.
+- Regression coverage includes legacy migration, reruns, repeated status updates, disabled services, unchanged booking prices, admin permissions, concurrent restocking, and rebooking returned stock. PR #55 follow-up keeps the booking ledger first and sends only edited catalogue fields. A live browser regression verified that a stale restock preserves a price changed while the form was open. Chrome smoke checks passed in live and offline mode at 1440×900 and 390×844.
 
 ### 2026-12-27 · No debt on cancelled bookings (branch `fix/void-balance`)
 

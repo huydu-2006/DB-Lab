@@ -220,11 +220,25 @@ export type ApiServiceItem = {
   unit: string
   unitPrice: number
   stock: number
+  isActive: boolean
+  isConsumable: boolean
 }
+
+export type ServiceInput = {
+  name: string
+  unit: 'BOTTLE' | 'MATCH' | 'HOUR' | 'PIECE'
+  unit_price: number
+  stock_quantity: number
+  is_active: boolean
+  is_consumable: boolean
+}
+
+export type ServiceUpdate = Partial<ServiceInput> & { stock_delta?: number }
 
 export type ApiBookingLineService = {
   id: number
   service_id: number
+  is_consumable_snapshot?: boolean
   name: string
   unit: string
   quantity: number
@@ -425,7 +439,12 @@ export const fieldsApi = {
 }
 
 export const servicesApi = {
-  list: () => apiFetch<ApiServiceItem[]>('/api/services'),
+  list: (activeOnly = true) =>
+    apiFetch<ApiServiceItem[]>(activeOnly ? '/api/services' : '/api/services?active_only=false'),
+  create: (token: string, body: ServiceInput) =>
+    apiFetch<ApiServiceItem>('/api/services', { token, method: 'POST', body }),
+  update: (token: string, id: number, body: ServiceUpdate) =>
+    apiFetch<ApiServiceItem>(`/api/services/${id}`, { token, method: 'PATCH', body }),
 }
 
 export const bookingsApi = {

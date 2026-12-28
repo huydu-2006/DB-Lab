@@ -765,3 +765,116 @@ def test_maintenance_crud_and_bidirectional_overlap_409(client, seeded):
         },
     )
     assert reopened.status_code == 201
+
+
+@pytest.mark.parametrize("target, water_stock", [("NO_SHOW", 5), ("COMPLETED", 3), ("CANCELLED", 5)])
+def test_terminal_booking_returns_service_stock_once(client, seeded, monkeypatch, target, water_stock):
+    from datetime import datetime
+
+    from app.routers import bookings
+
+    admin = auth(make_user(client, "stock-admin@example.com", role="ADMIN")["token"])
+    customer = auth(make_user(client, "stock-player@example.com")["token"])
+    ball = client.post("/api/services", headers=admin, json={
+        "name": "Ball", "unit": "MATCH", "unit_price": 12000,
+        "stock_quantity": 3, "is_consumable": False,
+    })
+    assert ball.status_code == 201, ball.text
+    ball_id = ball.json()["id"]
+    booking = client.post("/api/bookings", headers=customer, json={
+        "field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
+        "start_time": "18:00", "duration_minutes": 60,
+    })
+    assert booking.status_code == 201, booking.text
+    path = f"/api/bookings/{booking.json()['booking_id']}"
+    for service_id in (seeded["service_id"], ball_id):
+        added = client.post(path + "/services", headers=customer, json={
+            "service_id": service_id, "quantity": 2,
+        })
+        assert added.status_code == 201, added.text
+    assert client.patch(path + "/status", headers=admin, json={"status": "CONFIRMED"}).status_code == 200
+
+    changed = client.patch(f"/api/services/{ball_id}", headers=admin, json={
+        "unit_price": 99999, "is_active": False, "is_consumable": True,
+    })
+    assert changed.status_code == 200, changed.text
+    end = datetime.combine(TOMORROW, datetime.strptime("19:00", "%H:%M").time(), now_vn().tzinfo)
+    monkeypatch.setattr(bookings, "now_vn", lambda: end)
+    for _ in range(2):
+        updated = client.patch(path + "/status", headers=admin, json={"status": target})
+        assert updated.status_code == 200, updated.text
+        assert updated.json()["service_amount"] == 44000
+    stock = {row["id"]: row["stock"] for row in
+             client.get("/api/services", params={"active_only": "false"}).json()}
+    assert stock == {seeded["service_id"]: water_stock, ball_id: 3}
+
+    assert client.patch(f"/api/services/{ball_id}", headers=admin, json={"is_active": True}).status_code == 200
+    next_booking = client.post("/api/bookings", headers=customer, json={
+        "field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
+        "start_time": "20:00", "duration_minutes": 60,
+    })
+    assert next_booking.status_code == 201, next_booking.text
+    next_id = next_booking.json()["booking_id"]
+    reused = client.post(f"/api/bookings/{next_id}/services", headers=customer,
+                         json={"service_id": ball_id, "quantity": 3})
+    assert reused.status_code == 201, reused.text
+
+
+def test_admin_service_management(client, seeded):
+    admin = auth(make_user(client, "catalogue-admin@example.com", role="ADMIN")["token"])
+    customer = auth(make_user(client, "catalogue-player@example.com")["token"])
+    services = "/api/services"
+    existing = f"{services}/{seeded['service_id']}"
+    payload = {"name": "Referee", "unit": "HOUR", "unit_price": 50000,
+               "stock_quantity": 1, "is_consumable": False}
+    assert client.post(services, headers=customer, json=payload).status_code == 403
+    assert client.patch(existing, headers=customer, json={"stock_delta": 1}).status_code == 403
+    assert client.post(services, headers=admin, json=payload | {"unit_price": -1}).status_code == 422
+    created = client.post(services, headers=admin, json=payload)
+    assert created.status_code == 201, created.text
+    item = created.json()
+    assert item["isConsumable"] is False and item["isActive"] is True
+    assert client.post(services, headers=admin, json=payload).status_code == 409
+    path = f"{services}/{item['id']}"
+    assert client.patch(path, headers=admin, json={"stock_delta": -2}).status_code == 409
+    assert client.patch(path, headers=admin, json={"stock_quantity": 0, "stock_delta": 1}).status_code == 422
+    assert client.patch(existing, headers=admin, json={"name": "Referee"}).status_code == 409
+    assert client.patch(f"{services}/2147483647", headers=admin, json={"is_active": False}).status_code == 404
+    updated = client.patch(path, headers=admin, json={
+        "name": "Match referee", "stock_delta": 4, "unit_price": 90000, "is_active": False,
+    })
+    assert updated.status_code == 200, updated.text
+    assert updated.json() == item | {"name": "Match referee", "stock": 5,
+                                     "unitPrice": 90000, "isActive": False}
+    assert item["id"] not in {row["id"] for row in client.get(services).json()}
+    assert updated.json() in client.get(services, params={"active_only": "false"}).json()
+
+
+def test_stock_delta_and_booking_deduction_compose(client, seeded):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    admin = auth(make_user(client, "restock-admin@example.com", role="ADMIN")["token"])
+    customer = auth(make_user(client, "restock-player@example.com")["token"])
+    draft = client.post("/api/bookings", headers=customer, json={
+        "field_id": seeded["field_id"], "booking_date": TOMORROW.isoformat(),
+        "start_time": "18:00", "duration_minutes": 60,
+    })
+    assert draft.status_code == 201, draft.text
+    bid, sid = draft.json()["booking_id"], seeded["service_id"]
+    start = Barrier(2)
+
+    def restock():
+        start.wait(timeout=5)
+        return client.patch(f"/api/services/{sid}", headers=admin, json={"stock_delta": 4})
+
+    def book():
+        start.wait(timeout=5)
+        return client.post(f"/api/bookings/{bid}/services", headers=customer,
+                           json={"service_id": sid, "quantity": 2})
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        restocked, reserved = pool.submit(restock), pool.submit(book)
+        assert restocked.result(timeout=15).status_code == 200
+        assert reserved.result(timeout=15).status_code == 201
+    assert client.get("/api/services").json()[0]["stock"] == 7

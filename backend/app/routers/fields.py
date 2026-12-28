@@ -349,24 +349,120 @@ async def replace_price_rules(
 services_router = APIRouter(prefix="/api/services", tags=["services"])
 
 
+SERVICE_SELECT = (
+    "SELECT service_id, name, unit, unit_price, stock_quantity, is_active, is_consumable "
+    "FROM SERVICES"
+)
+ServiceName = Annotated[str, Field(min_length=1, max_length=120)]
+ServiceUnit = Literal["BOTTLE", "MATCH", "HOUR", "PIECE"]
+ServicePrice = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+MAX_SERVICE_STOCK = 2_147_483_647
+ServiceStock = Annotated[int, Field(ge=0, le=MAX_SERVICE_STOCK)]
+
+
+class ServiceCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: ServiceName
+    unit: ServiceUnit
+    unit_price: ServicePrice
+    stock_quantity: ServiceStock
+    is_active: bool = True
+    is_consumable: bool
+
+
+class ServiceUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: ServiceName | None = None
+    unit: ServiceUnit | None = None
+    unit_price: ServicePrice | None = None
+    stock_quantity: ServiceStock | None = None
+    stock_delta: Annotated[int, Field(ge=-MAX_SERVICE_STOCK, le=MAX_SERVICE_STOCK)] | None = None
+    is_active: bool | None = None
+    is_consumable: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_update(self):
+        values = self.model_dump(exclude_unset=True)
+        if not values or any(value is None for value in values.values()):
+            raise ValueError("Supply at least one field and omit fields you want to keep")
+        if "stock_quantity" in values and "stock_delta" in values:
+            raise ValueError("Supply either stock_quantity or stock_delta")
+        return self
+
+
+def _service_response(row) -> dict:
+    return {
+        "id": row["service_id"],
+        "name": row["name"],
+        "unit": row["unit"],
+        "unitPrice": float(row["unit_price"]),
+        "stock": row["stock_quantity"],
+        "isActive": bool(row["is_active"]),
+        "isConsumable": bool(row["is_consumable"]),
+    }
+
+
+def _service_conflict(exc: IntegrityError) -> HTTPException:
+    if "UQ_SERVICES_name" not in str(exc.orig):
+        raise exc
+    return HTTPException(409, detail="A service with this name already exists")
+
+
 @services_router.get("")
 async def list_services(active_only: bool = True) -> list[dict]:
     """Add-on matchday service catalogue (public)."""
-    query = (
-        "SELECT service_id, name, unit, unit_price, stock_quantity, is_active "
-        "FROM SERVICES ORDER BY service_id"
-    )
+    where = " WHERE is_active = 1" if active_only else ""
     with engine.connect() as conn:
-        rows = [dict(r) for r in conn.execute(text(query)).mappings().all()]
-    if active_only:
-        rows = [r for r in rows if r["is_active"]]
-    return [
-        {
-            "id": r["service_id"],
-            "name": r["name"],
-            "unit": r["unit"],
-            "unitPrice": float(r["unit_price"]),
-            "stock": int(r["stock_quantity"]),
-        }
-        for r in rows
-    ]
+        rows = conn.execute(text(SERVICE_SELECT + where + " ORDER BY service_id")).mappings()
+        return [_service_response(row) for row in rows]
+
+
+@services_router.post("", status_code=201, dependencies=[Depends(require_role("ADMIN"))])
+async def create_service(payload: ServiceCreateIn) -> dict:
+    try:
+        with engine.begin() as conn:
+            row = conn.execute(
+                text(
+                    "INSERT INTO SERVICES (name, unit, unit_price, stock_quantity, "
+                    "is_active, is_consumable) "
+                    "OUTPUT INSERTED.service_id, INSERTED.name, INSERTED.unit, "
+                    "INSERTED.unit_price, INSERTED.stock_quantity, "
+                    "INSERTED.is_active, INSERTED.is_consumable "
+                    "VALUES (:name, :unit, :unit_price, :stock_quantity, :is_active, :is_consumable)"
+                ),
+                payload.model_dump(),
+            ).mappings().one()
+            return _service_response(row)
+    except IntegrityError as exc:
+        raise _service_conflict(exc) from exc
+
+
+@services_router.patch("/{service_id}", dependencies=[Depends(require_role("ADMIN"))])
+async def update_service(service_id: int, payload: ServiceUpdateIn) -> dict:
+    updates = payload.model_dump(exclude_unset=True)
+    try:
+        with engine.begin() as conn:
+            current = conn.execute(
+                text(SERVICE_SELECT + " WITH (UPDLOCK, HOLDLOCK) WHERE service_id = :sid"),
+                {"sid": service_id},
+            ).mappings().first()
+            if current is None:
+                raise HTTPException(404, detail="Service not found")
+            values = dict(current) | updates
+            if "stock_delta" in updates:
+                values["stock_quantity"] += updates["stock_delta"]
+            if not 0 <= values["stock_quantity"] <= MAX_SERVICE_STOCK:
+                raise HTTPException(409, detail="Stock adjustment exceeds the supported range")
+            conn.execute(
+                text(
+                    "UPDATE SERVICES SET name = :name, unit = :unit, unit_price = :unit_price, "
+                    "stock_quantity = :stock_quantity, is_active = :is_active, "
+                    "is_consumable = :is_consumable WHERE service_id = :service_id"
+                ),
+                values,
+            )
+            return _service_response(values)
+    except IntegrityError as exc:
+        raise _service_conflict(exc) from exc

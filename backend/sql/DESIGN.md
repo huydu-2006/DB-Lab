@@ -48,12 +48,14 @@ Elsewhere:
 | `VENUES` | One row per address (`UNIQUE`). The app serves one venue, so a new court joins the first row. No index on `FIELDS.venue_id`: with one venue it would select every court. `latitude`/`longitude` are nullable WGS-84 `DECIMAL(9,6)` rather than a Google Maps URL or place ID, so any map provider can use them; links are built only in `frontend/src/lib/maps.ts`, which falls back to the address text when coordinates are missing. |
 | `PRICING_RULES` | Time-local windows per field per `day_of_week` (0=Sun..6=Sat), matching the frontend's prime-time concept (≥17:00 → `PEAK`). `CHECK (end_time > start_time)` guards window sanity and `trg_pricing_no_overlap` rejects overlapping windows (`THROW 50001`). The seed fills only pitches that have no rules. |
 | `BOOKINGS` | Central integrity point. `total_amount` = **computed `(pitch_amount + service_amount) PERSISTED`** — desynchronization is structurally impossible. Lifecycle: `PENDING → CONFIRMED → COMPLETED` / `CANCELLED` / `NO_SHOW`. |
-| `SERVICES` | Catalogue + on-site stock (`stock_quantity >= 0` via CHECK; deducted inside the booking transaction). |
-| `BOOKING_SERVICES` | `unit_price_snapshot` preserves historical pricing; `subtotal` is computed. Invoice recalculation (spec §3.2-D) happens automatically via triggers. |
+| `SERVICES` | Catalogue with `is_consumable` and available stock. The booking transaction deducts stock and a CHECK enforces non-negative quantities. |
+| `BOOKING_SERVICES` | `unit_price_snapshot` preserves historical pricing. `is_consumable_snapshot` controls which items return on completion. `subtotal` is computed. Invoice recalculation (spec §3.2-D) happens automatically via triggers. |
 | `PAYMENTS` | Deposit (30%), full, remainder, refund flows. `recorded_by` → `USERS` (SET NULL on delete) identifies the admin who processed it. `REFUND` rows are positive amounts with type `REFUND`. |
 | `MAINTENANCE_LOGS` | Datetime windows (not date+time) because maintenance routinely crosses midnight. Drives the "unavailable" state in the admin UI and availability queries. |
 
 **Note on `updated_at`:** MySQL's `ON UPDATE CURRENT_TIMESTAMP` has no SQL Server equivalent as a column default, so the only audit column is `created_at`. Status changes overwrite the old value; no history is stored. Every table except `PRICING_RULES` and `FIELD_AMENITIES` carries `created_at DATETIME2`, defaulting to Vietnam time; `updated_at` was removed rather than left untrustworthy.
+
+Cancellation and no-show return all reserved stock. Completion returns only reusable stock. Returns are part of the status-change transaction.
 
 ## 3. Integrity Strategy (defense in depth)
 
