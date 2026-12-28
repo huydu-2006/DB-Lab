@@ -1,6 +1,6 @@
 # CURRENT: where the project stands
 
-Last checked: 2026-12-27 (branch `fix/service-inventory`). Read this before starting work. Older notes are in the git history and the PRs.
+Last checked: 2026-12-28 (branch `fix/no-show-pending-deposit`). Read this before starting work. Older notes are in the git history and the PRs.
 
 ## State
 
@@ -10,7 +10,7 @@ Last checked: 2026-12-27 (branch `fix/service-inventory`). Read this before star
 - **Frontend:** Find a pitch (with maintenance slots & reasons), booking dialog, header `ProfileModal` (desktop & mobile), My bookings (payment history, pending deposits, post-booking extras, deposit retry & printable `InvoiceModal`), Admin & revenue (search, past-date lookup, `WalkInBookingModal`, `PaymentLedgerModal`, `InvoiceModal`, `BookingExtrasModal`, `AdminAnalyticsPanel` 7/30/90-day SVG/CSS charts, `MaintenancePanel`, `PitchManagementPanel`, `PricingRulesModal`, record payment & Admin refunds). Look: "Grounds Lexicon & Plate" (`frontend/DESIGN.md`).
 - **No CI.** Run the checks in `AGENTS.md` locally before opening a PR.
 
-Last full check (2026-12-27): backend 106 passed (0 skipped, Microsoft SQL Server 2019 in Docker). Frontend 156 passed, lint and build clean.
+Last full check (2026-12-28): backend 109 passed (0 skipped, SQL Server in Docker). Frontend 156 passed, lint and build clean.
 
 ## Known issues & bugs
 
@@ -29,6 +29,11 @@ Reproduced against live SQL Server. Remove a line when you fix it.
 ## Recent work
 
 Newest first.
+
+### 2026-12-28 · No-show closes a pending deposit (branch `fix/no-show-pending-deposit`)
+
+- Marking a booking no-show left its deposit request `PENDING` for good: the ledger said `Nothing due`, and the API refuses payments on no-shows. It now becomes `FAILED`, as on cancellation, in live and offline mode.
+- Rows stuck before this fix are not changed; the local database had none. Not checked: the offline path in the browser.
 
 ### 2026-12-27 · Matchday service inventory (branch `fix/service-inventory`)
 
@@ -97,8 +102,3 @@ Newest first.
 - `TimePicker` replaces the slot grid and `DurationPicker` in both booking dialogs: day bar, free times, start selects, duration stepper, and a hint when the choice strands a gap under 1h. Gaps under 1h no longer count as free.
 - `slot_rates` reads a day's prices in one query instead of one per slot. Refusals now show in the dialog footer and clear when the time changes.
 - Checked: backend pytest 96/96 (0 skipped), vitest 135/135, lint, build. Chrome at `1440×900` / `390×844` against an API on the test database: booking, limits, gap hint, 409 race, maintenance, walk-in in the running quarter hour; also a booking in offline demo mode.
-
-### 2026-12-22 · Start first, then duration; typed quantities (branch `feat/dialog-court-picker`)
-
-- `BookingDialog` and `WalkInBookingModal`: any free slot can be picked, then `DurationPicker` offers the lengths that fit from it and says why longer ones do not. Changing the duration no longer clears the chosen start.
-- Matchday extras quantities can be typed (`ui/QuantityInput`), in the dialog and in `AddServiceForm`.

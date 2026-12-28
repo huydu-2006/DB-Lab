@@ -389,7 +389,7 @@ async def update_status(
             raise HTTPException(status.HTTP_409_CONFLICT,
                                 detail="This status change is unavailable at this time")
 
-        if target == "CANCELLED":
+        if target in ("CANCELLED", "NO_SHOW"):
             conn.execute(
                 text("UPDATE PAYMENTS SET payment_status = 'FAILED' "
                      "WHERE booking_id = :bid AND payment_status = 'PENDING'"),
